@@ -1,0 +1,313 @@
+{
+  "domain": "backend",
+  "category": "Messaging i komunikacja asynchroniczna",
+  "categorySlug": "messaging",
+  "questions": [
+    {
+      "id": "be-msg-why-queues",
+      "level": "junior",
+      "question": "Po co używać kolejki wiadomości (message queue) w systemie backendowym?",
+      "questionEn": "Why use a message queue in a backend system?",
+      "answer": "Kolejka pozwala na **asynchroniczną** komunikację: producent wysyła wiadomość i nie czeka na przetworzenie. Korzyści:\n- **Decoupling** – producent nie musi znać konsumentów ani być dostępny w tym samym czasie.\n- **Absorbowanie szczytów (load leveling)** – kolejka buforuje ruch, konsumenci przetwarzają w swoim tempie.\n- **Skalowanie** – wielu konsumentów (competing consumers) dzieli pracę.\n- **Niezawodność** – wiadomość przetrwa chwilową awarię konsumenta; retry, DLQ.\n- **Szybsza odpowiedź** dla użytkownika – wysyłka maila, generowanie PDF, przetwarzanie obrazów w tle.\n\nKoszty: eventual consistency, trudniejsze debugowanie i tracing, duplikaty wiadomości (konsumenci muszą być idempotentni), kolejność nie zawsze gwarantowana, dodatkowa infrastruktura (RabbitMQ, SQS, Kafka, Redis Streams, pg-boss).",
+      "followUps": [
+        "Co się stanie, gdy konsument padnie w trakcie przetwarzania?",
+        "Jak pokazać użytkownikowi status zadania asynchronicznego?"
+      ],
+      "links": [
+        {
+          "title": "Azure: Competing Consumers pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers"
+        },
+        {
+          "title": "RabbitMQ Tutorials",
+          "url": "https://www.rabbitmq.com/tutorials"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "queues",
+        "async"
+      ]
+    },
+    {
+      "id": "be-msg-queue-vs-topic",
+      "level": "junior",
+      "question": "Czym różni się kolejka (point-to-point) od tematu (publish-subscribe)?",
+      "questionEn": "What is the difference between a queue (point-to-point) and a topic (publish-subscribe)?",
+      "answer": "**Point-to-point (queue)**: każda wiadomość jest dostarczana do **jednego** konsumenta spośród wielu nasłuchujących (competing consumers). Model „zadań do wykonania”: wyślij email, przetwórz zamówienie.\n\n**Publish-subscribe (topic)**: każda wiadomość trafia do **wszystkich** subskrybentów (każdy subskrybent dostaje kopię). Model „zdarzeń”: `OrderPlaced` interesuje magazyn, fakturowanie i analitykę niezależnie.\n\nImplementacje: w RabbitMQ – exchange (fanout/topic/direct) routuje do kolejek, każda kolejka ma swoich competing consumers; w Kafce – topic + **consumer groups**: każda grupa dostaje wszystkie wiadomości (pub-sub), a w obrębie grupy partycje są dzielone między konsumentów (kolejka). AWS: SNS (pub-sub) + SQS (kolejki), często łączone fan-outem.\n\nRozróżnienie **command** (rozkaz do konkretnego odbiorcy, „ZrobToCo”) vs **event** (fakt, który się wydarzył, „ToSięStało”) dobrze mapuje się na te dwa modele.",
+      "followUps": [
+        "Jak w Kafce osiągnąć semantykę kolejki i pub-sub jednocześnie?",
+        "Czym różni się command od eventu?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Point-to-Point Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/PointToPointChannel.html"
+        },
+        {
+          "title": "EIP: Publish-Subscribe Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/PublishSubscribeChannel.html"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "pub-sub",
+        "queues"
+      ]
+    },
+    {
+      "id": "be-msg-delivery-semantics",
+      "level": "mid",
+      "question": "Wyjaśnij semantyki dostarczania: at-most-once, at-least-once, exactly-once.",
+      "questionEn": "Explain delivery semantics: at-most-once, at-least-once, exactly-once.",
+      "answer": "- **At-most-once** – wiadomość dostarczona 0 lub 1 raz. Ack/commit offsetu *przed* przetworzeniem; awaria w trakcie = utrata. Akceptowalne dla metryk, logów niekrytycznych.\n- **At-least-once** – wiadomość dostarczona 1 lub więcej razy. Ack *po* przetworzeniu; awaria po przetworzeniu, a przed ackiem = ponowne dostarczenie. Standard w większości systemów (SQS, RabbitMQ z manual ack, Kafka z commitem po przetworzeniu) – **wymaga idempotentnych konsumentów**.\n- **Exactly-once** – w ogólnym przypadku (z efektami ubocznymi w zewnętrznych systemach) niemożliwe do zagwarantowania przez sam broker. W praktyce osiąga się **effectively-once processing**: at-least-once delivery + idempotentne przetwarzanie (deduplikacja po ID wiadomości) lub transakcyjne powiązanie odczytu, przetworzenia i zapisu w jednym systemie (Kafka transactions dla read-process-write w obrębie Kafki, zapis offsetu w tej samej transakcji DB co wynik).\n\nNa rozmowie dobrze brzmi: „Zakładam at-least-once i projektuję konsumentów jako idempotentnych”.",
+      "followUps": [
+        "Co dokładnie gwarantuje exactly-once w Kafce?",
+        "Jak zapisać offset atomowo z wynikiem przetwarzania?"
+      ],
+      "links": [
+        {
+          "title": "Confluent: Exactly-once semantics in Apache Kafka",
+          "url": "https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/"
+        },
+        {
+          "title": "RabbitMQ: Consumer Acknowledgements and Publisher Confirms",
+          "url": "https://www.rabbitmq.com/docs/confirms"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "delivery-semantics",
+        "kafka"
+      ]
+    },
+    {
+      "id": "be-msg-idempotent-consumer",
+      "level": "mid",
+      "question": "Jak zaimplementować idempotentnego konsumenta wiadomości?",
+      "questionEn": "How do you implement an idempotent message consumer?",
+      "answer": "Skoro wiadomości mogą przyjść wielokrotnie, przetworzenie tej samej wiadomości drugi raz nie może zmienić wyniku.\n\nTechniki:\n1. **Tabela przetworzonych wiadomości**: w tej samej transakcji co efekt biznesowy wstaw `message_id` do tabeli z unikalnym kluczem. Duplikat → naruszenie unikalności → pomiń (ack). Klucz: ID wiadomości od producenta (nie od brokera, bo przy ponownej publikacji może się zmienić) lub klucz biznesowy.\n2. **Naturalnie idempotentne operacje**: `UPSERT`, ustawienie stanu (`status = 'shipped'`) zamiast inkrementacji, warunkowy update (`WHERE status = 'pending'`).\n3. **Wersjonowanie / sekwencje**: ignoruj zdarzenie o wersji ≤ ostatnio zastosowanej (chroni też przed złą kolejnością).\n4. Dla efektów zewnętrznych (email, płatność) – przekaż klucz idempotencji do zewnętrznego API albo zapisz „wysłano” przed/po z akceptacją ryzyka.\n\nPułapka: sprawdzenie „czy przetworzone” i zapis efektu w *osobnych* transakcjach – wyścig przy równoległym przetwarzaniu duplikatów.",
+      "example": "```ts\nasync function handle(msg: { id: string; orderId: string }) {\n  await db.tx(async (t) => {\n    const r = await t.query(\n      'INSERT INTO processed_messages (consumer, message_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',\n      ['shipping', msg.id]);\n    if (r.rowCount === 0) return;                 // duplikat – już przetworzone\n    await t.query(\"UPDATE orders SET status = 'shipped' WHERE id = $1 AND status = 'paid'\", [msg.orderId]);\n  });\n  // ack dopiero po commit\n}\n```",
+      "followUps": [
+        "Jak długo trzymać ID przetworzonych wiadomości?",
+        "Co jeśli efektem jest wysłanie emaila?"
+      ],
+      "links": [
+        {
+          "title": "Microservices.io: Idempotent Consumer",
+          "url": "https://microservices.io/patterns/communication-style/idempotent-consumer.html"
+        },
+        {
+          "title": "EIP: Idempotent Receiver",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "idempotency",
+        "consumers"
+      ]
+    },
+    {
+      "id": "be-msg-outbox",
+      "level": "senior",
+      "question": "Czym jest Transactional Outbox pattern i jaki problem rozwiązuje?",
+      "questionEn": "What is the Transactional Outbox pattern and what problem does it solve?",
+      "answer": "Problem **dual write**: serwis musi zapisać zmianę w bazie *i* opublikować event do brokera. To dwa systemy bez wspólnej transakcji: commit DB może się udać, a publikacja nie (event zginął – inne serwisy nie wiedzą o zamówieniu), albo publikacja się uda, a commit nie (event o czymś, czego nie ma). Publikacja „po commicie” nie pomaga – proces może paść pomiędzy.\n\n**Outbox**: w *tej samej transakcji* co zmiana biznesowa zapisujemy event do tabeli `outbox`. Osobny proces (**relay**) odczytuje nieopublikowane rekordy i wysyła je do brokera, a potem oznacza jako wysłane. Dwie implementacje relay:\n- **Polling publisher** – cykliczne `SELECT ... FOR UPDATE SKIP LOCKED`; proste.\n- **Transaction log tailing / CDC** – Debezium czyta WAL i publikuje (niższe opóźnienie, mniejsze obciążenie zapytaniami).\n\nGwarancja: **at-least-once** (relay może wysłać event dwukrotnie, jeśli padnie przed oznaczeniem) → konsumenci idempotentni (inbox pattern). Kolejność: zachowana per agregat, jeśli relay publikuje po kolejności i z kluczem partycji = ID agregatu. Sprzątanie tabeli outbox (partycjonowanie, usuwanie starych).",
+      "example": "```ts\nawait db.tx(async (t) => {\n  const order = await t.one('INSERT INTO orders (...) VALUES (...) RETURNING *', [...]);\n  await t.none(\n    `INSERT INTO outbox (id, aggregate_type, aggregate_id, type, payload)\n     VALUES ($1, 'order', $2, 'OrderPlaced', $3)`,\n    [randomUUID(), order.id, JSON.stringify({ orderId: order.id, total: order.total })]);\n});\n// relay: SELECT ... FROM outbox WHERE published_at IS NULL ORDER BY created_at\n//        FOR UPDATE SKIP LOCKED LIMIT 100 -> publish -> UPDATE published_at = now()\n```",
+      "followUps": [
+        "Polling czy CDC – jakie trade-offy?",
+        "Jak zapewnić kolejność eventów dla jednego zamówienia?",
+        "Czym jest inbox pattern?"
+      ],
+      "links": [
+        {
+          "title": "Microservices.io: Transactional Outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        },
+        {
+          "title": "Debezium: Outbox Event Router",
+          "url": "https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "outbox",
+        "consistency",
+        "microservices"
+      ]
+    },
+    {
+      "id": "be-msg-kafka-basics",
+      "level": "mid",
+      "question": "Wyjaśnij podstawowe pojęcia Kafki: topic, partycja, offset, consumer group. Jak Kafka zapewnia kolejność?",
+      "questionEn": "Explain Kafka basics: topic, partition, offset, consumer group. How does Kafka guarantee ordering?",
+      "answer": "Kafka to rozproszony, trwały **log** zdarzeń (append-only), a nie klasyczna kolejka – wiadomości nie znikają po odczycie, tylko po upływie retencji (czas/rozmiar) lub są kompaktowane (log compaction – ostatnia wartość per klucz).\n\n- **Topic** – nazwany strumień, podzielony na **partycje** (jednostka równoległości i skalowania); partycje są replikowane między brokerami (leader + followers, ISR).\n- **Offset** – pozycja wiadomości w partycji. Konsument sam zarządza offsetem (commit) – może też cofnąć się i przetworzyć historię ponownie (replay).\n- **Consumer group** – konsumenci w grupie dzielą się partycjami (jedna partycja = maks. jeden konsument w grupie); różne grupy czytają niezależnie. Liczba partycji ogranicza równoległość grupy.\n- **Rebalancing** – przy dołączeniu/odejściu konsumenta partycje są przydzielane na nowo (przerwa w przetwarzaniu, ryzyko duplikatów).\n\nKolejność jest gwarantowana **tylko w obrębie partycji**. Wiadomości z tym samym **kluczem** (np. `orderId`) trafiają do tej samej partycji (hash klucza), więc zdarzenia jednego zamówienia są uporządkowane. Producent: `acks=all` + `enable.idempotence=true` zapobiega duplikatom i zmianie kolejności przy retry.",
+      "followUps": [
+        "Co się stanie z kolejnością po zwiększeniu liczby partycji?",
+        "Czym jest consumer lag i jak go monitorować?",
+        "Kiedy RabbitMQ, a kiedy Kafka?"
+      ],
+      "links": [
+        {
+          "title": "Apache Kafka: Introduction",
+          "url": "https://kafka.apache.org/intro"
+        },
+        {
+          "title": "Apache Kafka: Documentation",
+          "url": "https://kafka.apache.org/documentation/"
+        }
+      ],
+      "tags": [
+        "kafka",
+        "messaging",
+        "streaming"
+      ]
+    },
+    {
+      "id": "be-msg-dlq-retries",
+      "level": "mid",
+      "question": "Jak obsługiwać błędy przetwarzania wiadomości: retry, backoff i Dead Letter Queue?",
+      "questionEn": "How do you handle message processing failures: retries, backoff and a Dead Letter Queue?",
+      "answer": "Rozróżnij błędy **przejściowe** (timeout bazy, 503 z zewnętrznego API – ponawiaj) od **trwałych** (niepoprawny payload, naruszenie reguły biznesowej – ponawianie nic nie da; tzw. *poison message*).\n\nStrategia: kilka retry z **exponential backoff + jitter** (np. przez opóźnione kolejki / `visibility timeout` w SQS / retry topics w Kafce / delayed exchange w RabbitMQ), a po przekroczeniu limitu przeniesienie do **Dead Letter Queue**. DLQ musi mieć: alerting (rosnąca liczba wiadomości), metadane błędu (stack, liczba prób, oryginalny topic), narzędzie do inspekcji i **redrive** (ponownego wpuszczenia po naprawie buga).\n\nPułapki: natychmiastowy retry w pętli zapychający konsumenta; w Kafce błąd blokuje całą partycję (head-of-line blocking) – stąd retry topics lub zapisywanie porażek gdzie indziej; utrata kolejności przy retry asynchronicznym; ponowienia muszą być bezpieczne → idempotencja.",
+      "followUps": [
+        "Jak w Kafce uniknąć zablokowania partycji przez poison message?",
+        "Kto i jak powinien przeglądać DLQ?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Dead Letter Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DeadLetterChannel.html"
+        },
+        {
+          "title": "AWS SQS: Dead-letter queues",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"
+        },
+        {
+          "title": "RabbitMQ: Dead Letter Exchanges",
+          "url": "https://www.rabbitmq.com/docs/dlx"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "dlq",
+        "retries",
+        "reliability"
+      ]
+    },
+    {
+      "id": "be-msg-saga",
+      "level": "senior",
+      "question": "Jak realizować transakcje obejmujące wiele serwisów? Porównaj 2PC i sagę (choreografia vs orkiestracja).",
+      "questionEn": "How do you implement transactions spanning multiple services? Compare 2PC and sagas (choreography vs orchestration).",
+      "answer": "**2PC (two-phase commit)**: koordynator pyta uczestników „czy możesz zatwierdzić?” (prepare), a potem wysyła commit/rollback. Daje atomowość, ale blokuje zasoby w oczekiwaniu, koordynator jest punktem awarii (uczestnicy mogą utknąć w stanie niepewności), wymaga wsparcia wszystkich systemów (brokery i wiele baz NoSQL go nie wspierają), słabo skaluje się – w mikroserwisach rzadko używany.\n\n**Saga**: sekwencja lokalnych transakcji, każda w jednym serwisie; jeśli krok się nie uda, wykonuje się **transakcje kompensujące** dla poprzednich kroków (anuluj rezerwację, zwróć płatność). Brak izolacji – inne procesy widzą stany pośrednie (stosuje się *semantic locks* typu `status = PENDING`, kolejność kroków: najpierw te, które mogą zawieść, na końcu nieodwracalne – *pivot transaction*).\n- **Choreografia** – serwisy reagują na eventy innych (`OrderCreated` → Payment → `PaymentCompleted` → Inventory...). Luźne sprzężenie, ale przepływ rozproszony i trudny do zrozumienia, ryzyko cykli.\n- **Orkiestracja** – centralny orkiestrator (state machine, np. Temporal, Step Functions) wysyła komendy i zarządza kompensacjami. Czytelny przepływ, łatwiejsze monitorowanie, ale dodatkowy komponent.\n\nKażdy krok musi być idempotentny, a komunikacja niezawodna (outbox). Kompensacja nie zawsze cofa skutki (wysłany email) – czasem to akcja korygująca.",
+      "followUps": [
+        "Co zrobisz, jeśli transakcja kompensująca też się nie powiedzie?",
+        "Jak zapewnić izolację w sadze?"
+      ],
+      "links": [
+        {
+          "title": "Microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        },
+        {
+          "title": "Wikipedia: Two-phase commit protocol",
+          "url": "https://en.wikipedia.org/wiki/Two-phase_commit_protocol"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "saga",
+        "distributed-transactions",
+        "microservices"
+      ]
+    },
+    {
+      "id": "be-msg-kafka-vs-rabbit",
+      "level": "senior",
+      "question": "Kafka czy RabbitMQ (lub SQS)? Jak podejmiesz decyzję?",
+      "questionEn": "Kafka or RabbitMQ (or SQS)? How do you make the decision?",
+      "answer": "**RabbitMQ** – klasyczny broker: elastyczny routing (exchanges, binding keys), per-message ack, priorytety, delayed messages (plugin), TTL, DLX. Wiadomość znika po potwierdzeniu. Dobry do **kolejek zadań** i komunikacji command-style, niskie opóźnienia przy umiarkowanej przepustowości. Skalowanie konsumentów proste (competing consumers), kolejność słabnie przy wielu konsumentach.\n\n**Kafka** – rozproszony log: bardzo wysoka przepustowość, trwałość i **replay** (nowy konsument może przeczytać historię), kolejność per partycja, log compaction, ekosystem stream processing (Kafka Streams, Flink, Connect/CDC). Dobra do **event streaming**, event sourcing, integracji danych, analityki. Wady: złożoność operacyjna (choć managed: MSK, Confluent), brak per-message ack (offset per partycja → poison message blokuje), równoległość ograniczona partycjami, brak natywnych delayed messages.\n\n**SQS/SNS/Pub/Sub** – managed, zero utrzymania, skalują się automatycznie; ograniczenia (rozmiar wiadomości, kolejność tylko w FIFO z limitem przepustowości, brak replay w SQS).\n\nKryteria: potrzeba replay/wielu niezależnych konsumentów historii, przepustowość, wymagania kolejności, routing, kompetencje zespołu i koszt operacyjny. Często najlepszy wybór to managed usługa chmurowa albo... tabela w Postgresie, dopóki skala tego nie wymaga.",
+      "followUps": [
+        "Jak zrealizować opóźnione wiadomości w Kafce?",
+        "Kiedy kolejka na Postgresie wystarczy?"
+      ],
+      "links": [
+        {
+          "title": "Apache Kafka: Introduction",
+          "url": "https://kafka.apache.org/intro"
+        },
+        {
+          "title": "RabbitMQ Tutorials",
+          "url": "https://www.rabbitmq.com/tutorials"
+        },
+        {
+          "title": "AWS SQS: FIFO exactly-once processing",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues-exactly-once-processing.html"
+        }
+      ],
+      "tags": [
+        "kafka",
+        "rabbitmq",
+        "sqs",
+        "architecture"
+      ]
+    },
+    {
+      "id": "be-msg-event-schema-evolution",
+      "level": "senior",
+      "question": "Jak ewoluować schematy eventów, gdy konsumuje je wiele zespołów?",
+      "questionEn": "How do you evolve event schemas when many teams consume them?",
+      "answer": "Eventy to publiczny kontrakt, często trwały (Kafka przechowuje historię, event sourcing odtwarza stan ze starych eventów) – nie można ich „po prostu zmienić”.\n\nZasady:\n- **Zmiany kompatybilne wstecz i w przód**: dodawanie opcjonalnych pól z domyślnymi wartościami; nigdy usuwanie/zmiana typu/znaczenia istniejącego pola w tej samej wersji.\n- **Schema registry** (Confluent, Apicurio) z formatem Avro/Protobuf/JSON Schema i trybem kompatybilności (`BACKWARD`, `FORWARD`, `FULL`) egzekwowanym przy publikacji – zmiana łamiąca zostanie odrzucona w CI/przez producenta.\n- **Breaking change** = nowy typ eventu lub wersja (`OrderPlaced.v2`), publikacja obu w okresie przejściowym, migracja konsumentów, wycofanie starej.\n- **Upcasting** – przy odczycie starych eventów konwersja do aktualnego modelu (event sourcing).\n- Konsumenci jako tolerant readers (ignorują nieznane pola), envelope z metadanymi (`eventId`, `type`, `version`, `occurredAt`, `correlationId`).\n- Projektowanie treści: eventy „fat” (pełny stan – mniej zapytań zwrotnych, ale większe sprzężenie) vs „thin” (tylko ID – konsument dopytuje API). Nie publikuj wewnętrznego modelu bazy (CDC surowych tabel = sprzężenie ze schematem DB).",
+      "followUps": [
+        "Czym różni się kompatybilność BACKWARD od FORWARD?",
+        "Fat events czy thin events?"
+      ],
+      "links": [
+        {
+          "title": "Microservices.io: Event sourcing",
+          "url": "https://microservices.io/patterns/data/event-sourcing.html"
+        },
+        {
+          "title": "Protocol Buffers: proto3 guide",
+          "url": "https://protobuf.dev/programming-guides/proto3/"
+        }
+      ],
+      "tags": [
+        "messaging",
+        "schema-evolution",
+        "events"
+      ]
+    },
+    {
+      "id": "be-msg-event-sourcing-cqrs",
+      "level": "senior",
+      "question": "Czym są Event Sourcing i CQRS? Kiedy warto je stosować, a kiedy to przerost formy?",
+      "questionEn": "What are Event Sourcing and CQRS? When are they worth it and when are they overkill?",
+      "answer": "**CQRS** (Command Query Responsibility Segregation): oddzielny model do zapisu (komendy, walidacja reguł domenowych) i do odczytu (zoptymalizowane widoki/projekcje, np. zdenormalizowane tabele, Elasticsearch). Może działać na jednej bazie (inne modele w kodzie) albo z osobnym magazynem odczytu aktualizowanym asynchronicznie (eventual consistency).\n\n**Event Sourcing**: zamiast przechowywać bieżący stan, zapisujemy **niezmienną sekwencję zdarzeń** (`ItemAdded`, `ItemRemoved`, `OrderPaid`); stan agregatu odtwarza się przez ich odtworzenie (z **snapshotami** dla wydajności). Zalety: pełny audyt i historia, odtwarzanie stanu z dowolnego momentu, nowe projekcje z historii, naturalna integracja przez eventy. Wady: duża złożoność, ewolucja schematów eventów (upcasting), eventual consistency projekcji, trudne zapytania ad hoc, usuwanie danych osobowych (RODO – crypto shredding), mniej doświadczonych ludzi w zespole.\n\nKiedy warto: domeny, gdzie historia jest wartością biznesową (finanse, księgowość, logistyka, audyt), złożone reguły, wiele różnych widoków danych. Przerost formy: prosty CRUD, mały zespół, brak wymagań audytowych. ES prawie zawsze idzie z CQRS, ale CQRS nie wymaga ES.",
+      "followUps": [
+        "Jak obsłużysz prawo do usunięcia danych (RODO) w event store?",
+        "Jak odbudować projekcję po zmianie jej logiki?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: CQRS",
+          "url": "https://martinfowler.com/bliki/CQRS.html"
+        },
+        {
+          "title": "Microservices.io: Event sourcing",
+          "url": "https://microservices.io/patterns/data/event-sourcing.html"
+        },
+        {
+          "title": "Microservices.io: CQRS",
+          "url": "https://microservices.io/patterns/data/cqrs.html"
+        }
+      ],
+      "tags": [
+        "event-sourcing",
+        "cqrs",
+        "architecture"
+      ]
+    }
+  ]
+}

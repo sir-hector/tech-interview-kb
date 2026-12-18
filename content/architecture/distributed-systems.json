@@ -1,0 +1,728 @@
+{
+  "domain": "architecture",
+  "category": "Systemy rozproszone",
+  "categorySlug": "distributed-systems",
+  "questions": [
+    {
+      "id": "arch-dist-fallacies",
+      "level": "junior",
+      "question": "Czym jest system rozproszony i jakie są 'fallacies of distributed computing'?",
+      "questionEn": "What is a distributed system and what are the fallacies of distributed computing?",
+      "answer": "**System rozproszony** to zbiór niezależnych komputerów (węzłów), które komunikują się przez sieć i dla użytkownika wyglądają jak jeden spójny system (np. klaster bazy, mikroserwisy, CDN). Główne wyzwania: **częściowe awarie** (jeden węzeł padł, inne działają), brak wspólnego zegara, nieprzewidywalne opóźnienia sieci.\n\n**Fallacies of distributed computing** (Peter Deutsch i inni, Sun Microsystems) — błędne założenia, które przyjmują programiści:\n1. Sieć jest niezawodna.\n2. Opóźnienie (latency) jest zerowe.\n3. Przepustowość (bandwidth) jest nieskończona.\n4. Sieć jest bezpieczna.\n5. Topologia się nie zmienia.\n6. Jest jeden administrator.\n7. Koszt transportu jest zerowy.\n8. Sieć jest jednorodna.\n\nKonsekwencje praktyczne: każde wywołanie sieciowe potrzebuje **timeoutu**, obsługi błędów i przemyślanych **retry**; operacje powinny być **idempotentne**; trzeba szyfrować ruch (TLS/mTLS) i monitorować opóźnienia. Odpowiedź z \"wywołaniem zdalnym jak lokalną funkcją\" to czerwona flaga na rozmowie.",
+      "followUps": [
+        "Co się dzieje, gdy request przekroczy timeout — czy operacja się wykonała?",
+        "Które z fallacies najczęściej łamałeś w praktyce?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "AWS Builders' Library: Timeouts, retries and backoff with jitter",
+          "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+        }
+      ],
+      "tags": [
+        "distributed-systems",
+        "fundamentals",
+        "networking"
+      ]
+    },
+    {
+      "id": "arch-dist-cap",
+      "level": "junior",
+      "question": "Wyjaśnij twierdzenie CAP prostymi słowami.",
+      "questionEn": "Explain the CAP theorem in simple terms.",
+      "answer": "**CAP** (Eric Brewer, 2000; dowód Gilbert i Lynch, 2002) mówi, że rozproszony system przechowujący dane nie może jednocześnie zagwarantować wszystkich trzech właściwości:\n- **Consistency** — każdy odczyt widzi najnowszy zapis (w sensie **linearizability**, nie \"C\" z ACID),\n- **Availability** — każde żądanie do działającego węzła dostaje (nie-błędną) odpowiedź,\n- **Partition tolerance** — system działa mimo utraty komunikacji między węzłami.\n\nPonieważ **partycje sieciowe w praktyce się zdarzają**, P nie jest opcjonalne — realny wybór dotyczy zachowania **w trakcie partycji**: albo odmawiamy części żądań, by nie zwrócić nieaktualnych danych (**CP** — np. ZooKeeper, etcd, bazy z konsensusem), albo odpowiadamy, ryzykując niespójność, którą później rozwiązujemy (**AP** — np. Cassandra, DynamoDB w domyślnej konfiguracji, DNS).\n\nCzęste błędy: \"wybieram CA\" (bez partycji to nie jest system rozproszony), traktowanie CAP jako cechy całej bazy (wiele baz pozwala konfigurować spójność per zapytanie). Rozszerzeniem CAP jest **PACELC**, który mówi też o kompromisie latency vs consistency, gdy partycji nie ma.",
+      "followUps": [
+        "Dlaczego 'CA' nie ma sensu w systemie rozproszonym?",
+        "Czym różni się C w CAP od C w ACID?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: CAP theorem",
+          "url": "https://en.wikipedia.org/wiki/CAP_theorem"
+        },
+        {
+          "title": "Wikipedia: PACELC design principle",
+          "url": "https://en.wikipedia.org/wiki/PACELC_design_principle"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "cap",
+        "consistency",
+        "availability",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-dist-idempotency-basics",
+      "level": "junior",
+      "question": "Czym jest idempotentność operacji i dlaczego jest kluczowa w systemach rozproszonych?",
+      "questionEn": "What is idempotency and why is it crucial in distributed systems?",
+      "answer": "Operacja jest **idempotentna**, jeśli wykonanie jej wielokrotnie daje ten sam efekt co jednokrotne. Przykłady: `SET balance = 100` (idempotentne) vs `balance = balance + 100` (nie). W HTTP metody `GET`, `PUT`, `DELETE` powinny być idempotentne, `POST` zwykle nie jest.\n\nDlaczego to kluczowe: w sieci nie wiesz, czy żądanie, które zakończyło się timeoutem, **zostało wykonane**. Klient ponawia (retry), broker dostarcza wiadomość ponownie (**at-least-once delivery**), użytkownik klika \"Zapłać\" dwa razy. Bez idempotentności kończy się to podwójną płatnością albo zduplikowanym zamówieniem.\n\nTechniki:\n- **Idempotency key** — klient generuje unikalny klucz (UUID) dla operacji i wysyła go w nagłówku (`Idempotency-Key`, jak w API Stripe); serwer zapisuje wynik i przy powtórzeniu zwraca zapisaną odpowiedź.\n- **Deduplikacja po ID wiadomości** u konsumenta (tabela przetworzonych ID).\n- **Naturalne klucze/unikalne ograniczenia** w bazie (np. unique constraint na `order_id` w tabeli płatności).\n- Projektowanie operacji jako \"ustaw stan\" zamiast \"zmień o delta\", warunkowe aktualizacje (`UPDATE ... WHERE version = 3`).",
+      "followUps": [
+        "Jak długo przechowywać idempotency keys?",
+        "Czy DELETE jest idempotentny, jeśli drugi raz zwraca 404?"
+      ],
+      "links": [
+        {
+          "title": "Stripe: Designing robust and predictable APIs with idempotency",
+          "url": "https://stripe.com/blog/idempotency"
+        },
+        {
+          "title": "Stripe API: Idempotent requests",
+          "url": "https://docs.stripe.com/api/idempotent_requests"
+        }
+      ],
+      "tags": [
+        "idempotency",
+        "retries",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-dist-pacelc",
+      "level": "mid",
+      "question": "Czym jest PACELC i dlaczego jest bardziej praktyczny niż CAP?",
+      "questionEn": "What is PACELC and why is it more practical than CAP?",
+      "answer": "**PACELC** (Daniel Abadi, 2010): jeśli jest **P**artycja, system wybiera między **A**vailability a **C**onsistency; **E**lse (w normalnej pracy, bez partycji) wybiera między **L**atency a **C**onsistency.\n\nDlaczego praktyczniejszy: partycje są rzadkie, a kompromis latency vs consistency występuje **przy każdym żądaniu**. Silna spójność wymaga koordynacji z innymi replikami (quorum, synchroniczna replikacja, konsensus) — to kosztuje czas, szczególnie między regionami. Słabsza spójność pozwala odpowiedzieć z lokalnej repliki natychmiast.\n\nPrzykłady klasyfikacji (typowe konfiguracje):\n- **PA/EL** — Cassandra, DynamoDB (domyślnie): dostępność przy partycji, niskie opóźnienia normalnie, eventual consistency.\n- **PC/EC** — systemy z konsensusem, np. bazy NewSQL (Spanner, CockroachDB), etcd: spójność kosztem latencji i dostępności.\n- **PA/EC** lub **PC/EL** — rzadsze/konfigurowalne kombinacje (np. MongoDB w zależności od read/write concern).\n\nNa rozmowie: pokaż, że wybór poziomu spójności często robi się **per operacja** (np. strong read dla salda konta, eventual dla licznika polubień).",
+      "followUps": [
+        "Jak w DynamoDB/Cassandrze wybierasz poziom spójności per zapytanie?",
+        "Dlaczego spójność między regionami jest tak kosztowna?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: PACELC design principle",
+          "url": "https://en.wikipedia.org/wiki/PACELC_design_principle"
+        },
+        {
+          "title": "Wikipedia: CAP theorem",
+          "url": "https://en.wikipedia.org/wiki/CAP_theorem"
+        }
+      ],
+      "tags": [
+        "pacelc",
+        "cap",
+        "latency",
+        "consistency"
+      ]
+    },
+    {
+      "id": "arch-dist-consistency-models",
+      "level": "mid",
+      "question": "Omów modele spójności: strong (linearizable), sequential, causal, read-your-writes, eventual.",
+      "questionEn": "Discuss consistency models: strong (linearizable), sequential, causal, read-your-writes, eventual.",
+      "answer": "Od najsilniejszego do najsłabszego (uproszczenie):\n- **Linearizability (strong)** — każda operacja wydaje się wykonana atomowo w jakimś momencie między jej startem a końcem, zgodnie z czasem rzeczywistym. Po zakończeniu zapisu **każdy** kolejny odczyt widzi nową wartość. Wymaga koordynacji (konsensus, lider).\n- **Sequential consistency** — wszystkie węzły widzą operacje w tej samej kolejności, zgodnej z kolejnością w każdym procesie, ale niekoniecznie z czasem rzeczywistym.\n- **Causal consistency** — operacje powiązane przyczynowo (odpowiedź na komentarz po komentarzu) są widziane we właściwej kolejności przez wszystkich; niezależne mogą być widziane różnie.\n- **Session guarantees**: **read-your-writes** (widzisz własne zapisy), **monotonic reads** (nie \"cofasz się w czasie\" między odczytami), monotonic writes, writes-follow-reads.\n- **Eventual consistency** — jeśli zapisy ustaną, repliki w końcu się zbiegną; brak gwarancji, co zobaczysz w międzyczasie.\n\nPraktyka: większość aplikacji potrzebuje silnej spójności tylko dla wybranych operacji (salda, rezerwacje, unikalność loginu), a dla reszty wystarczy eventual + **read-your-writes** (np. kieruj odczyty użytkownika do lidera przez kilka sekund po jego zapisie albo używaj wersji/tokenu sesji). Warto znać mapę modeli Jepsena i odróżniać linearizability (pojedyncze obiekty, czas rzeczywisty) od serializability (transakcje).",
+      "followUps": [
+        "Jak zaimplementujesz read-your-writes przy replikacji asynchronicznej?",
+        "Podaj przykład anomalii przy braku monotonic reads."
+      ],
+      "links": [
+        {
+          "title": "Jepsen: Consistency Models",
+          "url": "https://jepsen.io/consistency"
+        },
+        {
+          "title": "Werner Vogels: Eventually Consistent (ACM Queue)",
+          "url": "https://queue.acm.org/detail.cfm?id=1466448"
+        },
+        {
+          "title": "Aphyr: Strong consistency models",
+          "url": "https://aphyr.com/posts/313-strong-consistency-models"
+        }
+      ],
+      "tags": [
+        "consistency-models",
+        "linearizability",
+        "eventual-consistency"
+      ]
+    },
+    {
+      "id": "arch-dist-replication",
+      "level": "mid",
+      "question": "Porównaj modele replikacji: single-leader, multi-leader i leaderless. Czym jest replikacja synchroniczna vs asynchroniczna?",
+      "questionEn": "Compare single-leader, multi-leader and leaderless replication. What is sync vs async replication?",
+      "answer": "**Single-leader (primary-replica)**: wszystkie zapisy idą do lidera, który wysyła zmiany do replik (followers); odczyty mogą iść do replik. Prosty, brak konfliktów zapisów. Problemy: lider jest wąskim gardłem zapisów, **failover** (wybór nowego lidera, ryzyko split-brain, utrata niezreplikowanych zapisów), **replication lag** na replikach. Przykłady: PostgreSQL, MySQL, MongoDB replica set.\n\n**Multi-leader**: zapisy przyjmuje kilka liderów (np. po jednym na region), które replikują się nawzajem. Zalety: niskie opóźnienia zapisu lokalnie, praca offline (aplikacje mobilne/kolaboracyjne). Wada: **konflikty zapisów** — trzeba je rozwiązywać (last-write-wins z utratą danych, merge, CRDT, logika aplikacji).\n\n**Leaderless (Dynamo-style)**: klient pisze/czyta z wielu replik równolegle; używa **quorum** (`W + R > N`, np. N=3, W=2, R=2), read repair i anti-entropy (Merkle trees). Przykłady: Cassandra, DynamoDB (wewnętrznie), Riak. Wysoka dostępność, ale trudniejsza semantyka spójności.\n\n**Synchroniczna** replikacja: zapis potwierdzony dopiero po zapisie na replikach — brak utraty danych przy awarii lidera, ale wyższa latencja i ryzyko blokady, gdy replika nie odpowiada. **Asynchroniczna**: szybka, ale możliwa utrata ostatnich zapisów przy failoverze i odczyty nieaktualnych danych z replik. Często stosuje się **semi-synchronous** (jedna replika synchroniczna, reszta asynchroniczne).",
+      "followUps": [
+        "Co to jest split-brain i jak mu zapobiec?",
+        "Czy W + R > N gwarantuje linearizability?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Replication (computing)",
+          "url": "https://en.wikipedia.org/wiki/Replication_(computing)"
+        },
+        {
+          "title": "Notes: Dynamo - Amazon's Highly Available Key-value Store",
+          "url": "https://mwhittaker.github.io/prelim_notes/html/dynamo-amazons-highly-available-key-value-store.html"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "replication",
+        "databases",
+        "quorum"
+      ]
+    },
+    {
+      "id": "arch-dist-partitioning",
+      "level": "mid",
+      "question": "Jakie są strategie partycjonowania (shardingu) danych i jakie problemy wprowadzają?",
+      "questionEn": "What are data partitioning (sharding) strategies and what problems do they introduce?",
+      "answer": "**Sharding** dzieli dane na rozłączne fragmenty (shardy) rozłożone na różne węzły, by skalować zapisy i rozmiar danych ponad możliwości jednej maszyny.\n\nStrategie:\n- **Range-based** — zakresy klucza (`A–F`, `G–M` lub zakresy dat). Plusy: efektywne zapytania zakresowe. Minusy: **hot spots** (np. wszystkie dzisiejsze zapisy trafiają do jednego sharda przy kluczu-dacie).\n- **Hash-based** — `hash(key) mod N` lub lepiej **consistent hashing**/stała liczba wirtualnych partycji. Plusy: równomierny rozkład. Minusy: brak efektywnych zapytań zakresowych; przy prostym `mod N` zmiana liczby węzłów przenosi prawie wszystkie dane.\n- **Directory/lookup-based** — serwis mapujący klucz → shard. Elastyczne, ale to dodatkowy komponent i potencjalny SPOF.\n- **Geo/tenant-based** — po regionie lub kliencie (multi-tenant SaaS), także z powodów prawnych (data residency).\n\nProblemy:\n- wybór **shard key** jest kluczowy i trudny do zmiany (musi pasować do wzorców dostępu),\n- **zapytania cross-shard** (scatter-gather) i joiny są drogie,\n- **transakcje między shardami** wymagają 2PC/sag,\n- **rebalancing** przy dodaniu węzłów, hot keys (celebryta w social media),\n- globalne indeksy wtórne (lokalne vs globalne secondary indexes),\n- unikalne ID (Snowflake, UUIDv7 zamiast autoincrement).\n\nPrzed shardingiem rozważ tańsze kroki: indeksy, cache, read replicas, partycjonowanie tabel w jednej bazie, skalowanie pionowe.",
+      "followUps": [
+        "Jak wybierzesz shard key dla aplikacji czatu?",
+        "Jak wygenerujesz unikalne, sortowalne ID w systemie shardowanym?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "Wikipedia: Consistent hashing",
+          "url": "https://en.wikipedia.org/wiki/Consistent_hashing"
+        }
+      ],
+      "tags": [
+        "sharding",
+        "partitioning",
+        "databases",
+        "scalability"
+      ]
+    },
+    {
+      "id": "arch-dist-consistent-hashing",
+      "level": "mid",
+      "question": "Jak działa consistent hashing i dlaczego używa się wirtualnych węzłów?",
+      "questionEn": "How does consistent hashing work and why are virtual nodes used?",
+      "answer": "Problem: przy `hash(key) mod N` dodanie/usunięcie węzła zmienia `N`, więc **prawie wszystkie** klucze zmieniają przypisanie — katastrofa dla cache (masowe cache missy) i shardów (masowa migracja danych).\n\n**Consistent hashing** (Karger i in., 1997): węzły i klucze są haszowane na ten sam **pierścień** (np. przestrzeń 0..2^32). Klucz należy do pierwszego węzła napotkanego zgodnie z ruchem wskazówek zegara. Dodanie węzła przejmuje klucze tylko z jednego wycinka pierścienia — przenosi się średnio **~1/N kluczy**.\n\n**Wirtualne węzły (vnodes)**: każdy fizyczny węzeł ma wiele pozycji na pierścieniu (np. 100–256). Dzięki temu:\n- rozkład obciążenia jest bardziej równomierny (bez vnodes losowe pozycje tworzą nierówne wycinki),\n- po awarii węzła jego obciążenie rozkłada się na wiele węzłów, a nie na jednego sąsiada,\n- można przydzielić więcej vnodes mocniejszym maszynom.\n\nZastosowania: Cassandra, DynamoDB, Riak, rozproszone cache (klienci Memcached), load balancery (sticky routing), CDN. Alternatywy: **rendezvous hashing** (HRW), **jump consistent hash**, stała liczba partycji przypisanych do węzłów (Kafka, Redis Cluster — 16384 hash slots). Replikacja: klucz zapisywany na kolejnych N węzłach pierścienia.",
+      "example": "```text\nPierścień (0..359):   A@40  B@150  C@270\nkey \"user:7\" -> hash 100 -> pierwszy węzeł >= 100 -> B\nDodajemy D@200: przejmuje tylko klucze z zakresu (150, 200] od C\n```",
+      "followUps": [
+        "Jak Redis Cluster rozwiązuje ten sam problem bez pierścienia?",
+        "Jak radzić sobie z hot key mimo consistent hashing?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Consistent hashing",
+          "url": "https://en.wikipedia.org/wiki/Consistent_hashing"
+        },
+        {
+          "title": "ByteByteGo: 12 Algorithms for System Design Interviews",
+          "url": "https://blog.bytebytego.com/p/ep150-12-algorithms-for-system-design"
+        },
+        {
+          "title": "ByteByteGo: High Performance Rate Limiting at Databricks",
+          "url": "https://blog.bytebytego.com/p/high-performance-rate-limiting-at"
+        }
+      ],
+      "tags": [
+        "consistent-hashing",
+        "sharding",
+        "caching"
+      ]
+    },
+    {
+      "id": "arch-dist-retries-backoff-jitter",
+      "level": "mid",
+      "question": "Jak poprawnie implementować retry? Czym są exponential backoff i jitter?",
+      "questionEn": "How do you implement retries correctly? What are exponential backoff and jitter?",
+      "answer": "Retry naprawia **przejściowe** błędy (timeout, 503, chwilowy brak połączenia), ale źle zrobiony potrafi położyć system (**retry storm**).\n\nZasady:\n- Retry tylko błędów przejściowych (5xx, timeouty, 429 z `Retry-After`), **nigdy** 4xx typu 400/401/404.\n- Retry tylko operacji **idempotentnych** (lub z idempotency key).\n- **Exponential backoff**: czekaj `base * 2^attempt` (100 ms, 200, 400, 800...) z górnym limitem (cap).\n- **Jitter**: dodaj losowość, by klienci, którzy zawiedli jednocześnie, nie wracali synchronicznie (\"thundering herd\"). AWS pokazuje, że **full jitter** (`random(0, min(cap, base*2^n))`) lub decorrelated jitter znacząco zmniejszają obciążenie.\n- Limit prób i **całkowity deadline** — nie retry'uj w nieskończoność.\n- **Retry budget** / token bucket na retry (np. max 10% ruchu to retry), żeby retry nie zwielokrotniały ruchu podczas awarii.\n- Retry na **jednej warstwie** — jeśli każda z 5 warstw robi 3 próby, mamy 3^5 = 243 wywołań na dole.\n- Łącz z **circuit breakerem** — gdy zależność leży, przestań próbować.",
+      "example": "```ts\nasync function withRetry<T>(fn: () => Promise<T>, { attempts = 4, baseMs = 100, capMs = 2000 } = {}) {\n  for (let i = 0; ; i++) {\n    try { return await fn(); }\n    catch (err) {\n      if (i + 1 >= attempts || !isTransient(err)) throw err;\n      const delay = Math.random() * Math.min(capMs, baseMs * 2 ** i); // full jitter\n      await new Promise((r) => setTimeout(r, delay));\n    }\n  }\n}\n```",
+      "followUps": [
+        "Dlaczego retry na wielu warstwach jest groźny?",
+        "Co to jest retry budget?"
+      ],
+      "links": [
+        {
+          "title": "AWS Builders' Library: Timeouts, retries and backoff with jitter",
+          "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+        },
+        {
+          "title": "AWS Architecture Blog: Exponential Backoff And Jitter",
+          "url": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/"
+        },
+        {
+          "title": "Azure: Retry Storm antipattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/antipatterns/retry-storm/"
+        }
+      ],
+      "tags": [
+        "retries",
+        "backoff",
+        "jitter",
+        "resilience"
+      ]
+    },
+    {
+      "id": "arch-dist-timeouts",
+      "level": "mid",
+      "question": "Jak dobierać timeouty w wywołaniach między serwisami? Czym jest deadline propagation?",
+      "questionEn": "How do you choose timeouts for service-to-service calls? What is deadline propagation?",
+      "answer": "Brak timeoutu = wątek/połączenie może czekać w nieskończoność, wyczerpując pule i prowadząc do kaskadowej awarii. Domyślne timeouty bibliotek bywają bardzo długie lub nieskończone (np. `fetch` w Node nie ma domyślnego timeoutu — używa się `AbortSignal.timeout()`).\n\nJak dobierać:\n- na podstawie **percentyli latencji** zależności (np. p99/p99.9 + margines) i akceptowalnego odsetka fałszywych timeoutów (podejście z AWS Builders' Library),\n- osobno **connect timeout** (krótki) i **request/read timeout**,\n- timeout klienta < timeout serwera wyżej w łańcuchu — inaczej upstream przestaje czekać, a downstream dalej pracuje na marne.\n\n**Deadline propagation**: zamiast niezależnych timeoutów na każdym skoku przekazujesz **pozostały czas** (deadline) w kontekście żądania (gRPC robi to natywnie, w HTTP przez nagłówek). Każdy serwis wie, ile czasu zostało, i może nie rozpoczynać pracy, której wynik i tak nikomu się nie przyda.\n\nDodatkowo: **hedged requests** (wyślij drugi request, jeśli pierwszy nie wrócił po p95 — redukcja tail latency, tylko dla idempotentnych odczytów), timeouty w kolejkach (TTL wiadomości), anulowanie pracy po timeoutcie.",
+      "example": "```ts\nconst res = await fetch(url, { signal: AbortSignal.timeout(800) });\n```",
+      "followUps": [
+        "Co się stanie, gdy timeout klienta jest dłuższy niż timeout load balancera?",
+        "Kiedy hedged requests szkodzą?"
+      ],
+      "links": [
+        {
+          "title": "AWS Builders' Library: Timeouts, retries and backoff with jitter",
+          "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+        },
+        {
+          "title": "Google SRE Book: Addressing Cascading Failures",
+          "url": "https://sre.google/sre-book/addressing-cascading-failures/"
+        }
+      ],
+      "tags": [
+        "timeouts",
+        "resilience",
+        "latency"
+      ]
+    },
+    {
+      "id": "arch-dist-circuit-breaker",
+      "level": "mid",
+      "question": "Jak działa circuit breaker? Opisz stany i parametry.",
+      "questionEn": "How does a circuit breaker work? Describe its states and parameters.",
+      "answer": "**Circuit breaker** (spopularyzowany przez Michaela Nygarda w *Release It!*) opakowuje wywołania zdalnej zależności i **przestaje je wykonywać**, gdy ta wyraźnie zawodzi — zamiast czekać na timeouty, od razu zwraca błąd lub fallback (**fail fast**). Chroni zarówno wywołującego (nie blokuje wątków/połączeń), jak i zależność (daje jej czas na powrót).\n\nStany:\n- **Closed** — normalna praca, liczymy błędy/timeouty (np. w oknie przesuwnym).\n- **Open** — po przekroczeniu progu (np. >50% błędów przy min. 20 żądaniach w 10 s) wywołania są od razu odrzucane przez określony czas (cool-down).\n- **Half-open** — po cool-down przepuszczamy ograniczoną liczbę żądań testowych; sukces → Closed, porażka → znowu Open.\n\nParametry: próg błędów, minimalna liczba żądań, rozmiar okna, czas otwarcia, liczba prób w half-open, co liczymy jako błąd (timeouty i 5xx tak, 4xx raczej nie).\n\nFallbacki: dane z cache, wartość domyślna, degradacja funkcji (np. ukrycie rekomendacji), kolejkowanie do późniejszego przetworzenia. Biblioteki: opossum (Node), Resilience4j (JVM), Polly (.NET); w service mesh (Istio/Envoy) — outlier detection. Breaker powinien być **per zależność** (a czasem per endpoint/instancja) i dobrze monitorowany (alert przy zmianie stanu).",
+      "followUps": [
+        "Jak circuit breaker współpracuje z retry?",
+        "Gdzie umieścić breaker — w kliencie czy w service mesh?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "Azure Well-Architected: Reliability design patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/well-architected/reliability/design-patterns"
+        },
+        {
+          "title": "microservices.io: API Gateway / Backends for Frontends",
+          "url": "https://microservices.io/patterns/apigateway.html"
+        }
+      ],
+      "tags": [
+        "circuit-breaker",
+        "resilience",
+        "fault-tolerance"
+      ],
+      "source": "Release It! (Michael Nygard)"
+    },
+    {
+      "id": "arch-dist-bulkhead",
+      "level": "mid",
+      "question": "Czym jest wzorzec bulkhead i jak chroni przed kaskadowymi awariami?",
+      "questionEn": "What is the bulkhead pattern and how does it protect against cascading failures?",
+      "answer": "**Bulkhead** (gródź — przegrody w kadłubie statku, by zalanie jednego przedziału nie zatopiło całości) polega na **izolowaniu zasobów** dla różnych zależności, klientów lub typów ruchu, aby awaria lub przeciążenie jednego nie wyczerpało zasobów wszystkich.\n\nPrzykłady:\n- **osobne pule połączeń/wątków/semafory** per zależność: jeśli wolny serwis rekomendacji zajmie wszystkie 50 połączeń z puli, serwis płatności nadal ma swoje,\n- limit współbieżności per endpoint lub per tenant (noisy neighbor w SaaS),\n- **osobne instancje/klastry** dla krytycznego i niekrytycznego ruchu (np. API dla klientów vs batch/raporty), osobne kolejki dla priorytetów,\n- **cell-based architecture** — system podzielony na niezależne komórki obsługujące podzbiory klientów; awaria dotyka tylko jednej komórki (ograniczenie blast radius),\n- w Kubernetes: resource limits, osobne node pools.\n\nBulkhead często łączy się z timeoutem, circuit breakerem i **load sheddingiem**. Koszt: gorsze wykorzystanie zasobów (zarezerwowana pojemność może stać bezczynnie) i więcej konfiguracji.",
+      "followUps": [
+        "Czym jest cell-based architecture?",
+        "Jak chronić system SaaS przed noisy neighbor?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "Azure: Design patterns for microservices",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/patterns"
+        },
+        {
+          "title": "Google SRE Book: Addressing Cascading Failures",
+          "url": "https://sre.google/sre-book/addressing-cascading-failures/"
+        }
+      ],
+      "tags": [
+        "bulkhead",
+        "resilience",
+        "isolation"
+      ]
+    },
+    {
+      "id": "arch-dist-saga",
+      "level": "mid",
+      "question": "Czym jest saga? Porównaj choreografię i orkiestrację.",
+      "questionEn": "What is a saga? Compare choreography and orchestration.",
+      "answer": "**Saga** realizuje transakcję biznesową obejmującą wiele serwisów jako **sekwencję lokalnych transakcji**. Każdy krok zatwierdza zmiany lokalnie i publikuje zdarzenie/komunikat uruchamiający kolejny krok. Jeśli krok się nie powiedzie, saga wykonuje **transakcje kompensujące** cofające wcześniejsze kroki (np. `RefundPayment`, `ReleaseInventory`). Brak izolacji jak w ACID — pośrednie stany są widoczne.\n\n**Choreografia**: brak centralnego koordynatora; serwisy reagują na zdarzenia innych (`OrderCreated` → Payment pobiera płatność → `PaymentCompleted` → Inventory rezerwuje...). Plusy: luźne powiązanie, prostota dla 2–3 kroków. Minusy: przepływ rozproszony po wielu serwisach — trudno go zrozumieć, monitorować i zmieniać; ryzyko cyklicznych zależności.\n\n**Orkiestracja**: centralny **orchestrator** (np. `OrderSaga`) wysyła komendy do uczestników i na podstawie odpowiedzi decyduje o kolejnym kroku lub kompensacji. Plusy: jawny przepływ w jednym miejscu, łatwiejsze monitorowanie, timeouty, wersjonowanie. Minusy: orkiestrator może stać się zbyt \"mądry\" (logika biznesowa ucieka z serwisów). Narzędzia: Temporal, AWS Step Functions, Camunda.\n\nWymagania techniczne: kroki i kompensacje muszą być **idempotentne**, publikacja zdarzeń atomowa z zapisem (**transactional outbox**), obsługa stanów pośrednich (semantic lock, np. status `PENDING`). Kompensacja to nie zawsze \"undo\" — wysłanego e-maila nie cofniesz, wyślesz korektę.",
+      "followUps": [
+        "Jak radzisz sobie z brakiem izolacji w sagach (np. dirty reads)?",
+        "Kiedy wybierzesz Temporal zamiast choreografii na Kafce?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        },
+        {
+          "title": "microservices.io: Developing sagas part 2 - coordinating sagas",
+          "url": "https://microservices.io/post/sagas/2019/08/04/developing-sagas-part-2.html"
+        }
+      ],
+      "tags": [
+        "saga",
+        "distributed-transactions",
+        "microservices"
+      ]
+    },
+    {
+      "id": "arch-dist-two-phase-commit",
+      "level": "mid",
+      "question": "Jak działa two-phase commit (2PC) i dlaczego rzadko stosuje się go w mikroserwisach?",
+      "questionEn": "How does two-phase commit (2PC) work and why is it rarely used in microservices?",
+      "answer": "**2PC** to protokół atomowego zatwierdzania transakcji obejmującej wielu uczestników (np. dwie bazy):\n1. **Prepare (voting)**: koordynator pyta uczestników, czy mogą zatwierdzić. Każdy wykonuje pracę, zapisuje ją trwale (log), blokuje zasoby i odpowiada YES/NO.\n2. **Commit/Abort**: jeśli wszyscy odpowiedzieli YES — koordynator wysyła COMMIT, w przeciwnym razie ABORT.\n\nProblemy:\n- **Blokowanie**: jeśli koordynator padnie po fazie prepare, uczestnicy trzymają blokady i **nie mogą sami zdecydować** (in-doubt transactions) — czekają na jego powrót.\n- Latencja (kilka round-tripów) i przepustowość (blokady trzymane przez cały protokół).\n- Dostępność całości = iloczyn dostępności uczestników.\n- Wymaga wsparcia XA od wszystkich uczestników — brokery wiadomości, API HTTP i wiele baz NoSQL go nie mają.\n- Silne sprzężenie serwisów, sprzeczne z ich autonomią.\n\nDlatego w mikroserwisach stosuje się **sagi + outbox + idempotentność** i akceptuje eventual consistency. 2PC (lub jego warianty oparte na konsensusie, jak w Spanner/CockroachDB — tam koordynator jest replikowany przez Paxos/Raft, co usuwa problem blokowania) nadal działa **wewnątrz** rozproszonych baz danych. **3PC** teoretycznie usuwa blokowanie, ale nie działa poprawnie przy partycjach sieci.",
+      "followUps": [
+        "Jak Spanner/CockroachDB łagodzą problemy 2PC?",
+        "Czym jest XA transaction?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Two-phase commit protocol",
+          "url": "https://en.wikipedia.org/wiki/Two-phase_commit_protocol"
+        },
+        {
+          "title": "microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        }
+      ],
+      "tags": [
+        "2pc",
+        "distributed-transactions",
+        "consensus"
+      ]
+    },
+    {
+      "id": "arch-dist-outbox",
+      "level": "mid",
+      "question": "Czym jest problem dual write i jak rozwiązuje go transactional outbox?",
+      "questionEn": "What is the dual write problem and how does the transactional outbox solve it?",
+      "answer": "**Dual write**: serwis musi zapisać zmianę do bazy **i** opublikować zdarzenie do brokera (Kafka/RabbitMQ). Te dwa systemy nie mają wspólnej transakcji:\n- zapis do bazy OK, publikacja pada → inne serwisy nigdy się nie dowiedzą (niespójność),\n- publikacja OK, commit bazy pada → zdarzenie o czymś, co się nie wydarzyło.\nKolejność \"najpierw publish\" czy \"najpierw commit\" nie rozwiązuje problemu.\n\n**Transactional outbox**: w **tej samej lokalnej transakcji** co zmiana biznesowa zapisujesz wiadomość do tabeli `outbox`. Osobny proces (**message relay**) odczytuje outbox i publikuje do brokera, a potem oznacza wiadomość jako wysłaną. Relay może:\n- **pollować** tabelę (`SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`),\n- używać **CDC / transaction log tailing** (Debezium czyta WAL/binlog) — mniejsze obciążenie, niższe opóźnienie.\n\nGwarancja: wiadomość zostanie wysłana **wtedy i tylko wtedy**, gdy transakcja się zatwierdzi — ale **co najmniej raz** (relay może paść po publikacji, przed oznaczeniem). Konsumenci muszą być **idempotentni** (np. tabela `inbox`/processed_messages z ID wiadomości). Kolejność: zachowana per agregat, jeśli relay publikuje w kolejności i z kluczem partycji = ID agregatu.",
+      "example": "```sql\nBEGIN;\nUPDATE orders SET status = 'PAID' WHERE id = 42;\nINSERT INTO outbox (id, aggregate_id, type, payload)\n  VALUES (gen_random_uuid(), 42, 'OrderPaid', '{\"orderId\":42}');\nCOMMIT;\n```",
+      "followUps": [
+        "Polling vs CDC dla relay'a — kiedy co?",
+        "Jak konsument zapewni idempotentność (inbox pattern)?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Transactional outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        },
+        {
+          "title": "Azure: Transactional Outbox pattern with Cosmos DB",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos"
+        },
+        {
+          "title": "Debezium User Guide: High level overview",
+          "url": "https://docs.redhat.com/en/documentation/red_hat_build_of_debezium/2.1.4/html/debezium_user_guide/high-level-overview-of-debezium"
+        }
+      ],
+      "tags": [
+        "outbox",
+        "dual-write",
+        "messaging",
+        "cdc"
+      ]
+    },
+    {
+      "id": "arch-dist-delivery-semantics",
+      "level": "mid",
+      "question": "Wyjaśnij at-most-once, at-least-once i exactly-once delivery. Dlaczego exactly-once nazywa się mitem?",
+      "questionEn": "Explain at-most-once, at-least-once and exactly-once delivery. Why is exactly-once called a myth?",
+      "answer": "- **At-most-once** — wiadomość dostarczona 0 lub 1 raz (fire-and-forget, ack przed przetworzeniem). Możliwa utrata. OK dla metryk, logów niekrytycznych.\n- **At-least-once** — ponawiamy do skutku, ack po przetworzeniu. Brak utraty, ale możliwe **duplikaty** (konsument przetworzył, ale padł przed ack). Domyślny tryb większości brokerów (SQS, RabbitMQ, Kafka domyślnie).\n- **Exactly-once** — każda wiadomość ma efekt dokładnie raz.\n\nDlaczego \"mit\": w ogólnym przypadku **dostarczenie** dokładnie raz przez zawodną sieć jest niemożliwe (problem dwóch generałów) — nadawca nie odróżni utraty wiadomości od utraty potwierdzenia. To, co da się osiągnąć, to **exactly-once processing / effectively-once**: at-least-once delivery + **idempotentne przetwarzanie** (deduplikacja po ID, idempotentne zapisy, transakcyjne zapisywanie offsetu razem z wynikiem).\n\nKafka oferuje \"exactly-once semantics\" (idempotent producer + transakcje), ale **w obrębie Kafki** (consume-transform-produce między topicami, Kafka Streams z `processing.guarantee=exactly_once_v2`). Gdy efekt uboczny wychodzi poza Kafkę (zapis do bazy, wywołanie API, e-mail), wracasz do at-least-once + idempotentność po swojej stronie. To odpowiedź, którą rekruter chce usłyszeć.",
+      "followUps": [
+        "Jak zapewnisz effectively-once przy zapisie z Kafki do PostgreSQL?",
+        "Co to jest idempotent producer w Kafce?"
+      ],
+      "links": [
+        {
+          "title": "Confluent: Kafka message delivery guarantees",
+          "url": "https://docs.confluent.io/kafka/design/delivery-semantics.html"
+        },
+        {
+          "title": "Confluent: Exactly-once Semantics Are Possible",
+          "url": "https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/"
+        },
+        {
+          "title": "microservices.io: Transactional outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        }
+      ],
+      "tags": [
+        "exactly-once",
+        "messaging",
+        "kafka",
+        "idempotency"
+      ]
+    },
+    {
+      "id": "arch-dist-quorum",
+      "level": "mid",
+      "question": "Czym jest quorum w systemach replikowanych i co oznacza W + R > N?",
+      "questionEn": "What is a quorum in replicated systems and what does W + R > N mean?",
+      "answer": "W systemach leaderless (Dynamo-style) dane są przechowywane na **N** replikach. Zapis uznajemy za udany, gdy potwierdzi go **W** replik, a odczyt pyta **R** replik i wybiera najnowszą wersję.\n\nJeśli **W + R > N**, zbiory replik zapisu i odczytu muszą się przecinać — przynajmniej jedna odpytywana replika ma najnowszy zapis. Typowo N=3, W=2, R=2 (toleruje awarię jednej repliki zarówno dla zapisu, jak i odczytu).\n\nKonfiguracje:\n- W=N, R=1 — szybkie odczyty, zapisy wrażliwe na awarię dowolnej repliki,\n- W=1, R=N — odwrotnie,\n- W=1, R=1 — maksymalna dostępność i szybkość, brak gwarancji (eventual).\n\nZastrzeżenia (ważne na mid/senior): quorum **nie gwarantuje linearizability** w każdym przypadku — sloppy quorum i hinted handoff (zapis na \"zastępczych\" węzłach przy awarii), współbieżne zapisy z konfliktem (last-write-wins oparte na zegarach), zapis, który się częściowo powiódł i nie został wycofany, odczyt równoległy z zapisem. Mechanizmy naprawcze: **read repair**, **anti-entropy** z Merkle trees, wersjonowanie (vector clocks). W Cassandrze: consistency level `QUORUM`, `LOCAL_QUORUM` (w ramach DC), `ONE`, `ALL`.",
+      "followUps": [
+        "Czym jest sloppy quorum i hinted handoff?",
+        "Dlaczego LOCAL_QUORUM jest popularne w multi-DC?"
+      ],
+      "links": [
+        {
+          "title": "Notes: Dynamo - Amazon's Highly Available Key-value Store",
+          "url": "https://mwhittaker.github.io/prelim_notes/html/dynamo-amazons-highly-available-key-value-store.html"
+        },
+        {
+          "title": "Wikipedia: Replication (computing)",
+          "url": "https://en.wikipedia.org/wiki/Replication_(computing)"
+        }
+      ],
+      "tags": [
+        "quorum",
+        "replication",
+        "consistency"
+      ]
+    },
+    {
+      "id": "arch-dist-raft",
+      "level": "senior",
+      "question": "Wyjaśnij podstawy algorytmu konsensusu Raft: wybór lidera, replikacja logu, bezpieczeństwo.",
+      "questionEn": "Explain the basics of the Raft consensus algorithm: leader election, log replication, safety.",
+      "answer": "**Konsensus** pozwala grupie węzłów uzgodnić tę samą sekwencję wartości (replikowany log) mimo awarii części z nich. Raft (Ongaro, Ousterhout, 2014) został zaprojektowany jako **zrozumiała** alternatywa dla Paxosa. Używają go etcd (Kubernetes), Consul, CockroachDB, TiKV, Kafka KRaft.\n\n**Role i terminy**: węzeł jest follower, candidate lub leader. Czas dzieli się na **terms** (numerowane kadencje), każda z co najwyżej jednym liderem.\n\n**Leader election**: lider wysyła heartbeaty. Follower, który nie dostał heartbeatu przez **losowy election timeout** (np. 150–300 ms — losowość ogranicza remisy), zwiększa term, staje się kandydatem i prosi o głosy. Węzeł głosuje raz na term i tylko na kandydata z logiem co najmniej tak aktualnym jak własny. Większość głosów (**majority**, np. 3 z 5) → lider.\n\n**Log replication**: klient wysyła komendę do lidera; lider dopisuje ją do logu i wysyła `AppendEntries` do followerów. Wpis jest **committed**, gdy zapisała go większość — wtedy lider stosuje go do maszyny stanów i odpowiada klientowi. Followerzy z niespójnym logiem są \"naprawiani\" przez nadpisanie od lidera.\n\n**Safety**: dzięki regułom głosowania nowy lider zawsze ma wszystkie zatwierdzone wpisy (Leader Completeness). Klaster 2f+1 węzłów toleruje f awarii (3 → 1, 5 → 2). Bez większości (np. partycja) mniejszość nie może zatwierdzać zapisów — to system **CP**. Dodatkowo: snapshoty logu, zmiany członkostwa klastra (joint consensus / single-server changes).",
+      "followUps": [
+        "Dlaczego klastry konsensusu mają nieparzystą liczbę węzłów?",
+        "Co się dzieje ze starym liderem po partycji sieci?"
+      ],
+      "links": [
+        {
+          "title": "The Raft Consensus Algorithm",
+          "url": "https://raft.github.io/"
+        },
+        {
+          "title": "Ongaro, Ousterhout: In Search of an Understandable Consensus Algorithm (PDF)",
+          "url": "https://www.scs.stanford.edu/~zyedidia/docs/papers/raft.pdf"
+        }
+      ],
+      "tags": [
+        "raft",
+        "consensus",
+        "leader-election",
+        "replication"
+      ]
+    },
+    {
+      "id": "arch-dist-clocks",
+      "level": "senior",
+      "question": "Dlaczego nie można ufać zegarom w systemach rozproszonych? Omów Lamport clocks, vector clocks i TrueTime.",
+      "questionEn": "Why can't you trust clocks in distributed systems? Discuss Lamport clocks, vector clocks and TrueTime.",
+      "answer": "**Zegary fizyczne** dryfują, NTP synchronizuje je z dokładnością do ms–dziesiątek ms (gorzej przy problemach sieci), mogą **skakać wstecz** (korekta NTP, leap seconds), a VM może zostać zapauzowana. Dlatego \"ostatni zapis wygrywa\" po timestampie (**LWW**) potrafi zgubić dane, a porównywanie czasów z różnych maszyn nie daje pewnej kolejności. Do mierzenia odstępów używaj **monotonic clock**, nie wall clock.\n\n**Lamport clocks** (1978): licznik logiczny; zwiększany przy każdym zdarzeniu, wysyłany w wiadomościach, odbiorca ustawia `max(local, received) + 1`. Gwarantuje: jeśli A **happened-before** B, to `L(A) < L(B)` — ale nie odwrotnie (nie wykryje współbieżności). Daje spójny porządek całkowity (z tie-breakerem po ID węzła).\n\n**Vector clocks**: każdy węzeł utrzymuje wektor liczników wszystkich węzłów. Pozwalają stwierdzić, czy zdarzenia są przyczynowo uporządkowane, czy **współbieżne** (konflikt do rozwiązania) — używane w Dynamo/Riak. Wada: rozmiar rośnie z liczbą węzłów.\n\n**Hybrid Logical Clocks (HLC)** — łączą czas fizyczny z licznikiem logicznym (CockroachDB, YugabyteDB).\n\n**TrueTime** (Google Spanner): API zwraca przedział `[earliest, latest]` z jawną niepewnością (zwykle kilka ms dzięki zegarom atomowym i GPS). Spanner przy commicie **czeka**, aż niepewność minie (commit wait), co daje zewnętrzną spójność (linearizability transakcji) w skali globalnej.",
+      "followUps": [
+        "Dlaczego last-write-wins jest ryzykowne?",
+        "Jak CockroachDB radzi sobie bez zegarów atomowych?"
+      ],
+      "links": [
+        {
+          "title": "Spanner: Google's Globally-Distributed Database (PDF)",
+          "url": "https://www.cs.princeton.edu/courses/archive/fall15/cos518/papers/spanner.pdf"
+        },
+        {
+          "title": "Notes: Dynamo - Amazon's Highly Available Key-value Store",
+          "url": "https://mwhittaker.github.io/prelim_notes/html/dynamo-amazons-highly-available-key-value-store.html"
+        },
+        {
+          "title": "Martin Kleppmann: How to do distributed locking",
+          "url": "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html"
+        }
+      ],
+      "tags": [
+        "clocks",
+        "lamport",
+        "vector-clocks",
+        "truetime"
+      ]
+    },
+    {
+      "id": "arch-dist-distributed-locks",
+      "level": "senior",
+      "question": "Jak zaimplementować rozproszony lock i dlaczego potrzebne są fencing tokens?",
+      "questionEn": "How do you implement a distributed lock and why are fencing tokens needed?",
+      "answer": "Rozproszony lock zapewnia, że tylko jeden proces naraz wykonuje sekcję krytyczną (np. tylko jeden worker przetwarza dany job). Implementacje: Redis `SET key value NX PX 30000` (lock z TTL), Redlock, ZooKeeper/etcd (ephemeral nodes/leases oparte na konsensusie), advisory locks w PostgreSQL, `SELECT ... FOR UPDATE`.\n\nFundamentalny problem (Martin Kleppmann): lock w systemie rozproszonym to **lease z wygaśnięciem**. Klient może zostać wstrzymany (GC pause, pauza VM, opóźnienie sieci) **dłużej niż TTL** — lock wygasa, przejmuje go inny klient, a pierwszy \"budzi się\" przekonany, że nadal ma lock, i nadpisuje dane. Żadne sprawdzanie zegara po stronie klienta tego nie wyeliminuje.\n\n**Fencing token**: serwis locków przy każdym przydzieleniu zwraca **monotonicznie rosnący numer**. Klient dołącza go do każdego zapisu do zasobu, a **zasób (np. storage) odrzuca zapisy z tokenem niższym niż już widziany**. Wymaga to aktywnego udziału zasobu (np. warunkowy zapis `WHERE fencing_token < $new`).\n\nKleppmann krytykuje Redlock m.in. za brak fencing tokenów i założenia dotyczące zegarów. Praktyczne rozróżnienie:\n- lock dla **efektywności** (uniknięcie podwójnej pracy, okazjonalny duplikat nieszkodliwy) — wystarczy pojedynczy Redis,\n- lock dla **poprawności** — użyj systemu z konsensusem (etcd/ZooKeeper) **i** fencing tokenów, albo przeprojektuj na optimistic concurrency/idempotentność, by w ogóle nie potrzebować locka.",
+      "followUps": [
+        "Jak zastąpić rozproszony lock optimistic concurrency control?",
+        "Kiedy PostgreSQL advisory lock wystarczy?"
+      ],
+      "links": [
+        {
+          "title": "Martin Kleppmann: How to do distributed locking",
+          "url": "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html"
+        }
+      ],
+      "tags": [
+        "distributed-locks",
+        "fencing-token",
+        "redis",
+        "correctness"
+      ]
+    },
+    {
+      "id": "arch-dist-split-brain",
+      "level": "senior",
+      "question": "Czym jest split-brain i jakie mechanizmy mu zapobiegają?",
+      "questionEn": "What is split-brain and which mechanisms prevent it?",
+      "answer": "**Split-brain** występuje, gdy w wyniku partycji sieci lub błędnej detekcji awarii **dwa węzły jednocześnie uważają się za lidera** i przyjmują zapisy. Efekt: rozbieżne dane, które trudno lub nie da się scalić (np. dwa razy sprzedany ten sam towar, podwójnie przydzielone ID).\n\nPrzyczyny: failover oparty na prostym heartbeacie (stary lider nie padł, tylko był chwilowo niedostępny — GC pause, przeciążenie, problem sieci), ręczny failover bez wyłączenia starego primary, konfiguracja z dwoma węzłami.\n\nMechanizmy zapobiegania:\n- **Quorum / majority** — lider musi mieć poparcie większości (dlatego 3 lub 5 węzłów, a nie 2); mniejszościowa część partycji przestaje przyjmować zapisy (Raft, Paxos, ZooKeeper).\n- **Terms/epochs/generation numbers** — każdy nowy lider ma wyższy numer kadencji; węzły i zasoby odrzucają polecenia ze starszą epoką (to samo co fencing tokens).\n- **Fencing / STONITH** (\"Shoot The Other Node In The Head\") — przed promocją nowego primary odcinamy stary (wyłączenie zasilania, odebranie dostępu do storage, odebranie wirtualnego IP).\n- **Leases** z marginesem bezpieczeństwa — stary lider przestaje działać jako lider, zanim nowy może zostać wybrany.\n- Witness/arbiter node w konfiguracjach dwuwęzłowych.\n\nW praktyce: używaj gotowych systemów z konsensusem (Patroni + etcd dla PostgreSQL, zarządzane bazy w chmurze), zamiast pisać własny failover.",
+      "followUps": [
+        "Dlaczego klaster z 2 węzłami jest problematyczny?",
+        "Jak Patroni zarządza failoverem PostgreSQL?"
+      ],
+      "links": [
+        {
+          "title": "The Raft Consensus Algorithm",
+          "url": "https://raft.github.io/"
+        },
+        {
+          "title": "Martin Kleppmann: How to do distributed locking",
+          "url": "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html"
+        },
+        {
+          "title": "Wikipedia: Replication (computing)",
+          "url": "https://en.wikipedia.org/wiki/Replication_(computing)"
+        }
+      ],
+      "tags": [
+        "split-brain",
+        "failover",
+        "consensus",
+        "replication"
+      ]
+    },
+    {
+      "id": "arch-dist-crdt",
+      "level": "senior",
+      "question": "Czym są CRDT i kiedy rozwiązują problem konfliktów lepiej niż last-write-wins?",
+      "questionEn": "What are CRDTs and when do they solve conflicts better than last-write-wins?",
+      "answer": "**CRDT (Conflict-free Replicated Data Types)** to struktury danych, które można niezależnie modyfikować na wielu replikach (nawet offline), a potem **automatycznie scalić** do tego samego stanu bez koordynacji i bez utraty aktualizacji. Matematycznie: operacja merge jest przemienna, łączna i idempotentna (state-based CvRDT), albo operacje są przemienne (op-based CmRDT). Dają **strong eventual consistency** — repliki, które widziały te same aktualizacje, mają identyczny stan.\n\nPrzykłady:\n- **G-Counter / PN-Counter** — liczniki (każda replika ma własny licznik, wartość = suma),\n- **OR-Set** (observed-remove set), **LWW-Register**, **MV-Register** (zachowuje współbieżne wartości),\n- sekwencje/tekst (RGA, Yjs, Automerge) — edytory kolaboracyjne.\n\nKiedy lepsze niż **LWW**: LWW po timestampie po cichu **gubi** współbieżne zapisy (dwa urządzenia dodają różne produkty do koszyka — jeden znika) i zależy od zawodnych zegarów. CRDT zachowują intencję obu stron (koszyk ma oba produkty).\n\nZastosowania: aplikacje local-first i offline-first, kolaboracja w czasie rzeczywistym (Figma-like, Notion-like, Yjs), liczniki w multi-region (Redis Enterprise Active-Active, Riak).\n\nOgraniczenia: nie wyrażą każdego inwariantu (np. \"saldo nie może spaść poniżej zera\" wymaga koordynacji), narzut metadanych (tombstones), złożoność semantyki (co znaczy \"usuń\" przy współbieżnym \"dodaj\").",
+      "followUps": [
+        "Jak zaimplementować G-Counter?",
+        "Czym CRDT różnią się od Operational Transformation (Google Docs)?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Conflict-free replicated data type",
+          "url": "https://en.wikipedia.org/wiki/Conflict-free_replicated_data_type"
+        },
+        {
+          "title": "Wikipedia: Eventual consistency",
+          "url": "https://en.wikipedia.org/wiki/Eventual_consistency"
+        }
+      ],
+      "tags": [
+        "crdt",
+        "eventual-consistency",
+        "local-first",
+        "replication"
+      ]
+    },
+    {
+      "id": "arch-dist-linearizability-vs-serializability",
+      "level": "senior",
+      "question": "Czym różni się linearizability od serializability i czym jest strict serializability?",
+      "questionEn": "What is the difference between linearizability, serializability and strict serializability?",
+      "answer": "Dwa często mylone pojęcia:\n\n**Serializability** (bazy danych, izolacja transakcji): wynik współbieżnego wykonania **transakcji** (wieloobiektowych) jest równoważny **jakiemuś** sekwencyjnemu wykonaniu tych transakcji. Nie mówi nic o czasie rzeczywistym — porządek seryjny może być \"dziwny\" (transakcja zakończona wcześniej może być uporządkowana po późniejszej).\n\n**Linearizability** (systemy rozproszone, CAP \"C\"): dotyczy **pojedynczych operacji na pojedynczych obiektach** (rejestr, klucz). Każda operacja wydaje się wykonać atomowo w punkcie między wywołaniem a odpowiedzią, zgodnie z **czasem rzeczywistym** — po zakończonym zapisie każdy odczyt widzi nową (lub nowszą) wartość.\n\n**Strict serializability** = serializability + porządek zgodny z czasem rzeczywistym (linearizability dla transakcji). Oferują ją np. Spanner (\"external consistency\"), FoundationDB, CockroachDB (w pewnych warunkach).\n\nPrzykłady anomalii:\n- baza serializable z asynchronicznymi replikami odczytowymi może zwrócić nieaktualne dane (brak linearizability),\n- **snapshot isolation** (PostgreSQL REPEATABLE READ, wiele baz jako \"SERIALIZABLE\") dopuszcza **write skew** — dwie transakcje czytają ten sam stan i zapisują różne wiersze łamiąc inwariant (klasyk: dwóch lekarzy schodzi z dyżuru jednocześnie).\n\nSenior powinien umieć wskazać, jaki poziom gwarancji naprawdę daje jego baza (dokumentacja + Jepsen), a nie polegać na nazwie poziomu izolacji.",
+      "followUps": [
+        "Jak zapobiec write skew w PostgreSQL?",
+        "Jaki poziom izolacji ma domyślnie PostgreSQL i MySQL?"
+      ],
+      "links": [
+        {
+          "title": "Jepsen: Consistency Models",
+          "url": "https://jepsen.io/consistency"
+        },
+        {
+          "title": "Jepsen: Linearizability",
+          "url": "https://jepsen.io/consistency/models/linearizable"
+        },
+        {
+          "title": "Aphyr: Strong consistency models",
+          "url": "https://aphyr.com/posts/313-strong-consistency-models"
+        }
+      ],
+      "tags": [
+        "linearizability",
+        "serializability",
+        "isolation",
+        "consistency"
+      ]
+    },
+    {
+      "id": "arch-dist-cascading-failures",
+      "level": "senior",
+      "question": "Jak powstają kaskadowe awarie i jakie techniki (load shedding, backpressure, graceful degradation) je ograniczają?",
+      "questionEn": "How do cascading failures occur and which techniques (load shedding, backpressure, graceful degradation) limit them?",
+      "answer": "**Kaskadowa awaria** to sprzężenie zwrotne: przeciążenie jednego komponentu zwiększa obciążenie innych, aż pada cały system. Najczęstsza przyczyna wg Google SRE to **przeciążenie**. Typowy scenariusz: wolna baza → rosną czasy odpowiedzi → wątki/połączenia się wyczerpują → timeouty → klienci retry'ują (ruch x3) → load balancer usuwa \"niezdrowe\" instancje → pozostałe dostają jeszcze więcej ruchu → padają.\n\nTechniki:\n- **Load shedding** — odrzucanie nadmiarowych żądań **wcześnie i tanio** (429/503), najlepiej według priorytetu (najpierw ruch batch/niekrytyczny), zamiast przyjmować wszystko i obsługiwać wszystko wolno.\n- **Backpressure** — sygnalizowanie producentowi, by zwolnił (ograniczone kolejki, reactive streams, HTTP/2 flow control); **ograniczone (bounded) kolejki** zamiast nieograniczonych.\n- **Graceful degradation** — tańsza odpowiedź zamiast żadnej: dane z cache, wyłączenie personalizacji, mniej wyników, tryb read-only.\n- **Timeouty + deadline propagation**, **retry budgets** i jitter, **circuit breakery**, **bulkheady**.\n- **Adaptive concurrency limits** (np. algorytmy oparte na latencji jak w Netflix concurrency-limits).\n- Ostrożne health checki (liveness nie powinien zależeć od zależności downstream, inaczej restartujesz zdrowe instancje).\n- Testowanie: load tests poza punkt nasycenia, chaos engineering, game days.\n- Plan odzyskiwania: wyłączenie ruchu, stopniowe przywracanie (cold cache!), feature flags/kill switches.",
+      "followUps": [
+        "Dlaczego liveness probe sprawdzający bazę danych to zły pomysł?",
+        "Jak priorytetyzować ruch przy load sheddingu?"
+      ],
+      "links": [
+        {
+          "title": "Google SRE Book: Addressing Cascading Failures",
+          "url": "https://sre.google/sre-book/addressing-cascading-failures/"
+        },
+        {
+          "title": "Google SRE Book: Handling Overload",
+          "url": "https://sre.google/sre-book/handling-overload/"
+        },
+        {
+          "title": "Azure: Retry Storm antipattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/antipatterns/retry-storm/"
+        }
+      ],
+      "tags": [
+        "cascading-failures",
+        "load-shedding",
+        "backpressure",
+        "resilience"
+      ]
+    },
+    {
+      "id": "arch-dist-idempotency-key-design",
+      "level": "senior",
+      "question": "Zaprojektuj mechanizm idempotency keys dla API płatności. Jakie są przypadki brzegowe?",
+      "questionEn": "Design an idempotency-key mechanism for a payments API. What are the edge cases?",
+      "answer": "Projekt (inspirowany API Stripe):\n1. Klient generuje unikalny klucz (UUIDv4) per **intencję operacji** i wysyła `Idempotency-Key` w nagłówku przy `POST /payments`.\n2. Serwer w tabeli `idempotency_keys` zapisuje: klucz, ID klienta/konta (klucz unikalny w obrębie klienta), **hash parametrów żądania**, status (`IN_PROGRESS`/`COMPLETED`), zapisaną odpowiedź (kod + body), `created_at`, ewentualnie `locked_at`.\n3. Przy pierwszym żądaniu: `INSERT` z unikalnym ograniczeniem (atomowe \"zajęcie\" klucza), wykonanie operacji, zapis odpowiedzi i statusu — najlepiej w tej samej transakcji co efekt biznesowy.\n4. Przy powtórzeniu: zwróć zapisaną odpowiedź (ten sam status i body).\n\nPrzypadki brzegowe:\n- **Współbieżne żądania z tym samym kluczem** — drugie dostaje 409 Conflict (żądanie w toku) albo czeka; nie może wykonać operacji drugi raz.\n- **Ten sam klucz, inne parametry** — błąd (422/400), bo to bug klienta.\n- **Awaria w trakcie** (po wywołaniu zewnętrznego procesora płatności, przed zapisem wyniku) — potrzebne **recovery points**/stany pośrednie i przekazanie idempotency key dalej do procesora, aby retry nie obciążył karty drugi raz; worker sprzątający zawieszone `IN_PROGRESS`.\n- Czy cache'ować błędy? 4xx walidacyjne — tak; 5xx/błędy przejściowe — zwykle nie (pozwól ponowić).\n- **TTL kluczy** (Stripe usuwa po ≥24 h) — retry po wygaśnięciu traktowany jako nowe żądanie.\n- Klucz ograniczony do konta/tenant, by uniknąć kolizji i wycieku odpowiedzi między klientami.\n- Spójność przy replikacji — sprawdzanie klucza musi iść do primary, nie do repliki z lagiem.",
+      "followUps": [
+        "Jak przekazać idempotentność do zewnętrznego dostawcy płatności, który jej nie wspiera?",
+        "Gdzie przechowujesz klucze: Redis czy baza transakcyjna? Dlaczego?"
+      ],
+      "links": [
+        {
+          "title": "Stripe: Designing robust and predictable APIs with idempotency",
+          "url": "https://stripe.com/blog/idempotency"
+        },
+        {
+          "title": "Stripe API: Idempotent requests",
+          "url": "https://docs.stripe.com/api/idempotent_requests"
+        }
+      ],
+      "tags": [
+        "idempotency",
+        "payments",
+        "api-design",
+        "edge-cases"
+      ]
+    }
+  ]
+}

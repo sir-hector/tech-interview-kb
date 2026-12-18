@@ -1,0 +1,287 @@
+{
+  "domain": "backend",
+  "category": "Zasady projektowania",
+  "categorySlug": "design-principles",
+  "questions": [
+    {
+      "id": "be-design-solid",
+      "level": "junior",
+      "question": "Wyjaśnij zasady SOLID na przykładach z backendu.",
+      "questionEn": "Explain the SOLID principles with backend examples.",
+      "answer": "- **S – Single Responsibility**: moduł ma jeden powód do zmiany. `OrderService` nie powinien jednocześnie liczyć podatków, wysyłać maili i generować PDF – to różni „aktorzy” zmian.\n- **O – Open/Closed**: otwarte na rozszerzenie, zamknięte na modyfikację. Nowa metoda płatności to nowa implementacja `PaymentProvider`, a nie kolejny `case` w gigantycznym `switch`.\n- **L – Liskov Substitution**: podtyp musi dać się użyć wszędzie tam, gdzie typ bazowy, bez zaskoczeń. `ReadOnlyRepository` rzucający wyjątek w `save()` łamie LSP.\n- **I – Interface Segregation**: małe, specyficzne interfejsy zamiast jednego „grubego”. Serwis raportów potrzebuje `OrderReader`, nie całego `OrderRepository` z zapisem i usuwaniem.\n- **D – Dependency Inversion**: logika wysokiego poziomu zależy od abstrakcji, nie od konkretnej infrastruktury. `OrderService` zależy od interfejsu `PaymentGateway`, a implementacja Stripe jest wstrzykiwana – łatwe testy i wymiana dostawcy.\n\nSOLID to heurystyki, nie dogmaty – nadmierna abstrakcja (interfejs dla każdej klasy z jedną implementacją) też szkodzi.",
+      "example": "```ts\ninterface PaymentGateway {\n  charge(amountCents: number, currency: string, idempotencyKey: string): Promise<ChargeResult>;\n}\n\nclass OrderService {\n  constructor(private readonly payments: PaymentGateway, private readonly orders: OrderRepository) {}\n  async pay(orderId: string) { /* zależy od abstrakcji, nie od Stripe SDK */ }\n}\n\nclass StripeGateway implements PaymentGateway { /* adapter do SDK */ }\n```",
+      "followUps": [
+        "Podaj przykład łamania LSP.",
+        "Kiedy abstrakcja jest przedwczesna?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: SOLID",
+          "url": "https://en.wikipedia.org/wiki/SOLID"
+        }
+      ],
+      "tags": [
+        "solid",
+        "design",
+        "oop"
+      ]
+    },
+    {
+      "id": "be-design-di",
+      "level": "junior",
+      "question": "Czym jest Dependency Injection i jakie daje korzyści? Czy potrzebny jest kontener DI?",
+      "questionEn": "What is Dependency Injection and what are its benefits? Do you need a DI container?",
+      "answer": "**Dependency Injection** – obiekt nie tworzy swoich zależności sam (`new PgClient()` w środku), tylko otrzymuje je z zewnątrz, najczęściej przez **konstruktor** (constructor injection – zależności jawne i wymagane). To konkretna technika realizacji Dependency Inversion / Inversion of Control.\n\nKorzyści: **testowalność** (podstawiasz fake/stub), luźne sprzężenie, możliwość wymiany implementacji (inny dostawca maili), jawny graf zależności, konfiguracja w jednym miejscu (composition root).\n\nKontener DI (NestJS, InversifyJS, tsyringe, awilix) automatyzuje tworzenie grafu i zarządza cyklem życia (singleton, per request). Nie jest konieczny – w wielu serwisach Node wystarczy **ręczne łączenie** w composition root (`main.ts`) lub funkcje fabryczne z domknięciami. Kontener ma koszty: magia dekoratorów, `reflect-metadata`, błędy dopiero w runtime. Antywzorzec: **Service Locator** (pobieranie zależności z globalnego rejestru wewnątrz klasy) – ukrywa zależności.",
+      "example": "```ts\n// composition root (main.ts) – ręczne DI\nconst db = new Pool({ connectionString: config.databaseUrl });\nconst orders = new PgOrderRepository(db);\nconst payments = new StripeGateway(config.stripeKey);\nconst orderService = new OrderService(payments, orders);\nconst app = buildApp({ orderService });\n\n// w teście\nconst service = new OrderService(new FakePaymentGateway(), new InMemoryOrderRepository());\n```",
+      "followUps": [
+        "Czym jest composition root?",
+        "Dlaczego Service Locator uważa się za antywzorzec?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Inversion of Control Containers and the Dependency Injection pattern",
+          "url": "https://martinfowler.com/articles/injection.html"
+        }
+      ],
+      "tags": [
+        "dependency-injection",
+        "design",
+        "testing"
+      ]
+    },
+    {
+      "id": "be-design-layered",
+      "level": "junior",
+      "question": "Jak zorganizować warstwy w serwisie backendowym (controller, service, repository)?",
+      "questionEn": "How do you organize layers in a backend service (controller, service, repository)?",
+      "answer": "Typowy podział:\n- **Warstwa transportowa / controller (handler)** – HTTP, gRPC, konsument kolejki: parsowanie i walidacja wejścia, uwierzytelnienie, mapowanie wyniku/błędów na odpowiedź. Bez logiki biznesowej.\n- **Warstwa aplikacji / service (use case)** – orkiestracja przypadku użycia: transakcja, wywołanie domeny, repozytoriów, publikacja eventów.\n- **Domena** – encje, value objects, reguły biznesowe; niezależna od frameworka i bazy (w prostych aplikacjach bywa połączona z warstwą serwisów).\n- **Infrastruktura / repository** – dostęp do bazy, klienci zewnętrznych API, kolejki; implementuje interfejsy potrzebne wyższym warstwom.\n\nZależności skierowane są do środka (controller → service → domena; infrastruktura implementuje porty). Korzyści: testowalność, wymienialność infrastruktury, czytelność. Alternatywny podział **po funkcjonalnościach** (feature/module folders: `orders/`, `billing/`, każdy z własnymi warstwami) zwykle lepiej skaluje się w dużym kodzie niż globalne foldery `controllers/`, `services/`. Uwaga na „anemiczne” warstwy przepychające dane bez wartości.",
+      "followUps": [
+        "Gdzie umieścić transakcję bazodanową?",
+        "Podział po warstwach czy po funkcjonalnościach?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Presentation Domain Data Layering",
+          "url": "https://martinfowler.com/bliki/PresentationDomainDataLayering.html"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "layers",
+        "design"
+      ]
+    },
+    {
+      "id": "be-design-hexagonal-clean",
+      "level": "mid",
+      "question": "Czym jest architektura heksagonalna (ports & adapters) i Clean Architecture? Kiedy warto je stosować?",
+      "questionEn": "What are hexagonal architecture (ports & adapters) and Clean Architecture? When are they worth it?",
+      "answer": "**Hexagonal (Alistair Cockburn)**: rdzeń aplikacji (domena + przypadki użycia) komunikuje się ze światem wyłącznie przez **porty** (interfejsy) – *driving* (wejściowe: API przypadków użycia wołane przez HTTP, CLI, testy) i *driven* (wyjściowe: `OrderRepository`, `PaymentGateway`, `EventPublisher`). **Adaptery** implementują porty dla konkretnych technologii (Express controller, Postgres repository, Stripe client).\n\n**Clean Architecture (Uncle Bob)**: koncentryczne kręgi – Entities, Use Cases, Interface Adapters, Frameworks & Drivers – z **regułą zależności**: kod wewnętrzny nic nie wie o zewnętrznym. W duchu to samo co heksagonalna/onion.\n\nZalety: logika biznesowa testowalna bez bazy i frameworka, wymienialność infrastruktury, framework jako szczegół. Koszty: więcej plików, interfejsów i mapowań (DTO ↔ domena ↔ encje ORM), ryzyko ceremonii w prostym CRUD-zie. Warto w serwisach ze złożoną domeną i długim cyklem życia; w prostych CRUD-ach wystarczy cienka warstwowość.",
+      "example": "```ts\n// port (driven) – zdefiniowany w rdzeniu\nexport interface OrderRepository {\n  findById(id: OrderId): Promise<Order | null>;\n  save(order: Order): Promise<void>;\n}\n// use case – zależy tylko od portów\nexport class PlaceOrder {\n  constructor(private orders: OrderRepository, private events: EventPublisher) {}\n  async execute(cmd: PlaceOrderCommand) { /* ... */ }\n}\n// adapter – infrastruktura\nexport class PgOrderRepository implements OrderRepository { /* SQL */ }\n```",
+      "followUps": [
+        "Czy encja ORM może być encją domenową?",
+        "Jak uniknąć ceremonii w prostych modułach?"
+      ],
+      "links": [
+        {
+          "title": "Alistair Cockburn: Hexagonal Architecture",
+          "url": "https://alistair.cockburn.us/hexagonal-architecture/"
+        },
+        {
+          "title": "Uncle Bob: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "hexagonal",
+        "clean-architecture"
+      ]
+    },
+    {
+      "id": "be-design-error-strategies",
+      "level": "mid",
+      "question": "Wyjątki czy Result/Either? Jak projektować obsługę błędów w TypeScript na backendzie?",
+      "questionEn": "Exceptions or Result/Either? How do you design error handling in TypeScript backends?",
+      "answer": "**Wyjątki**: naturalne w JS, przerywają przepływ, łatwe propagowanie do globalnego error handlera. Wady: w TS nie są częścią sygnatury (`throws` nie istnieje, `catch (e: unknown)`), łatwo zapomnieć o obsłudze, używanie ich do przepływu sterowania dla oczekiwanych sytuacji (walidacja, „nie znaleziono”) zaciemnia kod.\n\n**Result/Either** (`{ ok: true, value } | { ok: false, error }`, biblioteki neverthrow, Effect): błędy **oczekiwane** są jawne w typie, kompilator wymusza obsługę (discriminated unions + narrowing), łatwiej zwracać wiele błędów walidacji naraz. Wady: więcej kodu, „zarażanie” sygnatur, niezgodność z ekosystemem rzucającym wyjątki.\n\nPragmatyczne podejście: **błędy domenowe/oczekiwane** jako Result lub dedykowane klasy błędów (`OrderNotFound`, `InsufficientStock`) z kodem; **błędy nieoczekiwane** (bugi, infrastruktura) jako wyjątki łapane globalnie → 500 + log + alert. Jedno miejsce mapowania błędów na HTTP. Zawsze `Error` z `cause`, nie stringi.",
+      "example": "```ts\ntype PlaceOrderError =\n  | { type: 'OUT_OF_STOCK'; sku: string }\n  | { type: 'CUSTOMER_BLOCKED' };\ntype Result<T, E> = { ok: true; value: T } | { ok: false; error: E };\n\nasync function placeOrder(cmd: Cmd): Promise<Result<Order, PlaceOrderError>> { /* ... */ }\n\nconst r = await placeOrder(cmd);\nif (!r.ok) {\n  switch (r.error.type) {                  // exhaustive dzięki narrowing\n    case 'OUT_OF_STOCK': return res.status(409).json(r.error);\n    case 'CUSTOMER_BLOCKED': return res.status(403).end();\n  }\n}\n```",
+      "followUps": [
+        "Jak zapewnić exhaustive check w switch w TypeScript?",
+        "Kiedy wyjątek jest właściwszy niż Result?"
+      ],
+      "links": [
+        {
+          "title": "TypeScript Handbook: Narrowing",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html"
+        },
+        {
+          "title": "Khalil Stemmler: Functional Error Handling with Express.js and DDD",
+          "url": "https://khalilstemmler.com/articles/enterprise-typescript-nodejs/functional-error-handling/"
+        },
+        {
+          "title": "Martin Fowler: Replacing Throwing Exceptions with Notification in Validations",
+          "url": "https://martinfowler.com/articles/replaceThrowWithNotification.html"
+        }
+      ],
+      "tags": [
+        "error-handling",
+        "typescript",
+        "design"
+      ]
+    },
+    {
+      "id": "be-design-clean-code",
+      "level": "junior",
+      "question": "Co dla Ciebie oznacza czysty kod w serwisie backendowym? Podaj konkretne zasady.",
+      "questionEn": "What does clean code mean to you in a backend service? Give concrete rules.",
+      "answer": "- **Nazwy** mówiące o intencji w języku domeny (`calculateInvoiceTotal`, nie `processData`); spójny słownik z biznesem.\n- **Małe funkcje** robiące jedną rzecz, na jednym poziomie abstrakcji; wczesne returny (guard clauses) zamiast głębokiego zagnieżdżenia.\n- **Jawne zależności** i brak ukrytego globalnego stanu; czyste funkcje tam, gdzie się da.\n- **Typy jako dokumentacja**: brak `any`, typy domenowe (`Money`, `OrderId` – branded types) zamiast gołych `number`/`string`, discriminated unions dla stanów.\n- **Obsługa błędów** spójna i nie połykająca wyjątków (`catch {}`).\n- **DRY z rozsądkiem** – duplikacja jest tańsza niż zła abstrakcja; YAGNI i KISS.\n- **Testy** jako zabezpieczenie refaktoryzacji; kod łatwy do przetestowania to zwykle dobrze zaprojektowany kod.\n- Komentarze wyjaśniają *dlaczego*, nie *co*; magic numbers jako nazwane stałe; konsekwentne formatowanie automatyczne (Prettier, ESLint).\n\nOstatecznie: kod czyta się znacznie częściej, niż pisze – optymalizujemy pod czytelnika i pod łatwość zmiany.",
+      "followUps": [
+        "Kiedy duplikacja jest lepsza niż abstrakcja?",
+        "Czym są branded types w TypeScript?"
+      ],
+      "links": [
+        {
+          "title": "Node.js Best Practices (goldbergyoni)",
+          "url": "https://github.com/goldbergyoni/nodebestpractices"
+        }
+      ],
+      "tags": [
+        "clean-code",
+        "design"
+      ]
+    },
+    {
+      "id": "be-design-monolith-vs-microservices",
+      "level": "senior",
+      "question": "Monolit, modularny monolit czy mikroserwisy? Jak uzasadnisz wybór dla nowego produktu?",
+      "questionEn": "Monolith, modular monolith or microservices? How do you justify the choice for a new product?",
+      "answer": "**Mikroserwisy** rozwiązują głównie problem **organizacyjny**: wiele zespołów wdrażających niezależnie, różne wymagania skalowania i technologii, izolacja awarii. Koszty są ogromne: sieć zamiast wywołań funkcji (latencja, awarie częściowe), spójność danych rozproszonych (saga, outbox, eventual consistency), observability, CI/CD i infrastruktura per serwis, testowanie kontraktów, wersjonowanie API, trudny refaktoring granic.\n\n**Modularny monolit**: jeden deployowalny artefakt, ale wyraźne moduły z jasnymi granicami (bounded contexts), publicznymi API modułów, zakazem sięgania do cudzych tabel (osobne schematy), komunikacją przez interfejsy/eventy in-process. Daje większość korzyści projektowych przy prostocie operacyjnej, a dobrze wydzielony moduł łatwo później wyjąć jako serwis (strangler fig).\n\nDla nowego produktu z małym zespołem i niepewną domeną zwykle najlepszy jest **modularny monolit** – granice domenowe są jeszcze nieznane, a pomyłka w granicach mikroserwisów jest bardzo droga („distributed monolith”). Przejście na mikroserwisy, gdy pojawią się konkretne bodźce: wiele zespołów blokujących się w deployach, moduł o radykalnie innym profilu obciążenia, wymagania izolacji (compliance, bezpieczeństwo). Granice wyznaczaj wg domeny biznesowej (DDD), nie warstw technicznych.",
+      "followUps": [
+        "Czym jest distributed monolith i jak go rozpoznać?",
+        "Jak egzekwować granice modułów w monolicie?",
+        "Jak działa wzorzec Strangler Fig?"
+      ],
+      "links": [
+        {
+          "title": "Azure: Strangler Fig pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/strangler-fig"
+        },
+        {
+          "title": "Microservices.io: Database per service",
+          "url": "https://microservices.io/patterns/data/database-per-service.html"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "microservices",
+        "monolith",
+        "senior"
+      ]
+    },
+    {
+      "id": "be-design-transaction-boundaries",
+      "level": "senior",
+      "question": "Gdzie powinny przebiegać granice transakcji w serwisie i jak unikać wywołań zewnętrznych wewnątrz transakcji?",
+      "questionEn": "Where should transaction boundaries lie in a service and how do you avoid external calls inside transactions?",
+      "answer": "Transakcja powinna obejmować **jeden przypadek użycia** w warstwie aplikacji (use case), a w duchu DDD najlepiej modyfikować **jeden agregat** na transakcję – spójność między agregatami osiąga się eventami (eventual consistency). Repozytoria nie powinny same otwierać transakcji, bo nie znają kontekstu biznesowego; transakcja jest przekazywana (parametr `tx`, Unit of Work, AsyncLocalStorage).\n\n**Wywołania zewnętrzne (HTTP, płatności, email) wewnątrz transakcji DB** to antywzorzec: transakcja trzyma locki i połączenie z puli przez czas trwania wywołania sieciowego (sekundy, timeouty) → wyczerpanie puli, blokady, deadlocki; a jeśli zewnętrzne wywołanie się uda, a commit nie – rozjazd stanu (i odwrotnie).\n\nWzorce: 1) najpierw zapisz intencję w DB (status `PENDING` + **outbox**), commit, potem wywołanie zewnętrzne w workerze, idempotentnie, z aktualizacją statusu w osobnej krótkiej transakcji; 2) dla synchronicznego flow: krótka transakcja → wywołanie zewnętrzne z idempotency key → krótka transakcja z wynikiem, plus job naprawczy (reconciliation) dla zawieszonych `PENDING`; 3) **saga** dla wielu kroków. Dodatkowo `idle_in_transaction_session_timeout` jako zabezpieczenie.",
+      "example": "```ts\n// ZŁE\nawait db.tx(async (t) => {\n  const order = await t.orders.create(cmd);\n  await stripe.charge(order.total);      // sieć w środku transakcji!\n  await t.orders.markPaid(order.id);\n});\n\n// LEPSZE\nconst order = await db.tx((t) => t.orders.create({ ...cmd, status: 'PENDING_PAYMENT' }));\nconst charge = await stripe.charge(order.total, { idempotencyKey: `order-${order.id}` });\nawait db.tx((t) => t.orders.markPaid(order.id, charge.id));\n// + reconciliation job dla zamówień PENDING_PAYMENT starszych niż X minut\n```",
+      "followUps": [
+        "Jak zaimplementować Unit of Work w Node?",
+        "Czym jest reconciliation job?"
+      ],
+      "links": [
+        {
+          "title": "Microservices.io: Transactional Outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        },
+        {
+          "title": "Microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        }
+      ],
+      "tags": [
+        "transactions",
+        "architecture",
+        "consistency"
+      ]
+    },
+    {
+      "id": "be-design-ddd-aggregates",
+      "level": "senior",
+      "question": "Czym są agregaty, value objects i bounded contexts w DDD i jak przekładają się na kod backendu?",
+      "questionEn": "What are aggregates, value objects and bounded contexts in DDD and how do they translate into backend code?",
+      "answer": "- **Value Object** – obiekt definiowany przez wartości, niemutowalny, bez tożsamości (`Money(amount, currency)`, `Email`, `DateRange`); waliduje się przy tworzeniu, więc w systemie nie istnieje „niepoprawny email”. Eliminuje primitive obsession.\n- **Entity** – obiekt z tożsamością trwałą w czasie (`Order#123`).\n- **Aggregate** – klaster encji i VO traktowany jako jednostka spójności, z **aggregate root** jako jedynym punktem wejścia (`Order` z `OrderLine`s). Root pilnuje **niezmienników** („suma pozycji ≤ limit kredytowy”, „nie można dodać pozycji do wysłanego zamówienia”). Zasady: jedna transakcja = jeden agregat, referencje do innych agregatów po ID, agregaty małe (duże → rywalizacja o locki i wolne ładowanie); optimistic locking na wersji agregatu.\n- **Bounded Context** – granica, w której model i język (ubiquitous language) mają jednoznaczne znaczenie. „Produkt” w katalogu, magazynie i fakturowaniu to różne modele. Konteksty komunikują się przez kontrakty (API, eventy), z **anti-corruption layer** przy integracji z obcymi modelami. Bounded contexts to naturalni kandydaci na moduły/mikroserwisy.\n\nW kodzie: metody domenowe zamiast setterów (`order.addLine(...)`, `order.ship()`), repozytorium per agregat, eventy domenowe emitowane przez agregat.",
+      "example": "```ts\nclass Order {\n  private constructor(readonly id: OrderId, private lines: OrderLine[], private status: OrderStatus, readonly version: number) {}\n\n  addLine(product: ProductId, qty: Quantity, price: Money) {\n    if (this.status !== 'DRAFT') throw new DomainError('ORDER_NOT_EDITABLE');\n    this.lines.push(new OrderLine(product, qty, price));\n  }\n\n  total(): Money {\n    return this.lines.reduce((sum, l) => sum.add(l.subtotal()), Money.zero('PLN'));\n  }\n}\n```",
+      "followUps": [
+        "Jak duży powinien być agregat?",
+        "Czym jest anti-corruption layer?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Presentation Domain Data Layering",
+          "url": "https://martinfowler.com/bliki/PresentationDomainDataLayering.html"
+        },
+        {
+          "title": "Microservices.io: Database per service",
+          "url": "https://microservices.io/patterns/data/database-per-service.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "architecture",
+        "modeling"
+      ],
+      "source": "Domain-Driven Design (Eric Evans); Implementing Domain-Driven Design (Vaughn Vernon)"
+    },
+    {
+      "id": "be-design-config-validation",
+      "level": "junior",
+      "question": "Jak zarządzać konfiguracją aplikacji Node.js w różnych środowiskach?",
+      "questionEn": "How do you manage configuration of a Node.js application across environments?",
+      "answer": "Konfiguracja (URL bazy, klucze, flagi, limity) pochodzi ze **zmiennych środowiskowych** (12-factor), a lokalnie z pliku `.env` (nie commitowanego; commitujemy `.env.example`). Ten sam zbudowany artefakt działa na każdym środowisku – różni się tylko konfiguracją.\n\nDobre praktyki: **walidacja konfiguracji przy starcie** schematem (Zod/envalid) – aplikacja powinna od razu się wyłożyć z czytelnym błędem, zamiast paść godzinę później przy pierwszym użyciu brakującej zmiennej („fail fast”); jeden moduł `config` eksportujący typowany, niemutowalny obiekt, zamiast `process.env.X` rozsianego po kodzie (łatwiejsze testy); sensowne wartości domyślne tylko dla niekrytycznych ustawień; sekrety z secret managera; brak logiki „if production” rozsianej w kodzie – zamiast tego konkretne ustawienia.",
+      "example": "```ts\nimport { z } from 'zod';\n\nconst Env = z.object({\n  NODE_ENV: z.enum(['development', 'test', 'production']),\n  PORT: z.coerce.number().default(3000),\n  DATABASE_URL: z.string().url(),\n  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),\n});\n\nexport const config = Object.freeze(Env.parse(process.env)); // fail fast przy starcie\n```",
+      "followUps": [
+        "Dlaczego walidować konfigurację przy starcie?",
+        "Gdzie trzymać sekrety w produkcji?"
+      ],
+      "links": [
+        {
+          "title": "12factor: Config",
+          "url": "https://12factor.net/config"
+        },
+        {
+          "title": "Kubernetes: ConfigMaps",
+          "url": "https://kubernetes.io/docs/concepts/configuration/configmap/"
+        }
+      ],
+      "tags": [
+        "configuration",
+        "nodejs",
+        "12-factor"
+      ]
+    },
+    {
+      "id": "be-design-code-review-tradeoffs",
+      "level": "senior",
+      "question": "Jako senior przeglądasz PR, w którym junior dodał warstwę abstrakcji (generyczne repozytorium, fabryki, interfejsy) do prostego CRUD-a. Jak reagujesz?",
+      "questionEn": "As a senior you review a PR where a junior added abstraction layers (generic repository, factories, interfaces) to a simple CRUD. How do you respond?",
+      "answer": "Ocena merytoryczna: abstrakcje mają koszt (więcej kodu do czytania, indirection, trudniejsze debugowanie) i powinny być uzasadnione **realną** zmiennością lub potrzebą (testowalność, wiele implementacji, izolacja domeny), a nie hipotetyczną (YAGNI). Generyczne repozytorium (`Repository<T>` z `findAll/findById/save`) często jest przeciekającą abstrakcją nad ORM-em, który już jest repozytorium, i utrudnia pisanie wydajnych, specyficznych zapytań. Interfejs z jedną implementacją bywa uzasadniony na granicy infrastruktury (port do zewnętrznego API), rzadziej wewnątrz prostego modułu.\n\nSposób przekazania: zadaj pytania zamiast wyroków („jaką zmianę ta abstrakcja ma ułatwić?”), odróżnij blokery od sugestii (nit/optional), zaproponuj konkretną prostszą alternatywę, odwołaj się do ustalonych w zespole konwencji (ADR, style guide) zamiast osobistego gustu. Jeśli temat jest szerszy – krótka rozmowa/pairing zamiast długiego wątku komentarzy. Doceń dobre elementy PR. Celem jest kod łatwy do zmiany i rozwój juniora, nie wygranie dyskusji; czasem warto zaakceptować rozwiązanie „wystarczająco dobre” i zostawić ticket.\n\nRekruter sprawdza tu zarówno wyczucie trade-offów technicznych, jak i umiejętności mentoringowe.",
+      "followUps": [
+        "Kiedy zablokujesz PR, a kiedy zaakceptujesz z komentarzami?",
+        "Jak spisujecie decyzje architektoniczne w zespole (ADR)?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Presentation Domain Data Layering",
+          "url": "https://martinfowler.com/bliki/PresentationDomainDataLayering.html"
+        }
+      ],
+      "tags": [
+        "code-review",
+        "mentoring",
+        "design",
+        "senior"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,709 @@
+{
+  "domain": "architecture",
+  "category": "DDD: Strategic Design (Evans)",
+  "categorySlug": "ddd-strategic",
+  "questions": [
+    {
+      "id": "arch-ddd-what-is-ddd",
+      "level": "junior",
+      "question": "Czym jest Domain-Driven Design i jaki problem rozwiązuje?",
+      "questionEn": "What is Domain-Driven Design and what problem does it solve?",
+      "answer": "**Domain-Driven Design (DDD)** to podejście do projektowania oprogramowania, w którym centrum jest **model domeny** — wspólne, precyzyjne rozumienie biznesu tworzone razem przez developerów i **domain experts**. Eric Evans opisał je w 2003 r. jako odpowiedź na problem: w złożonych systemach to nie technologia jest największym ryzykiem, tylko **złożoność samej dziedziny** i rozjazd między tym, co myśli biznes, a tym, co jest w kodzie.\n\nDDD ma dwie warstwy:\n- **Strategic design** — jak podzielić duży system na *bounded contexts*, jak je ze sobą zintegrować (*context mapping*) i gdzie inwestować najwięcej (*core domain*).\n- **Tactical design** — wzorce budulcowe modelu w kodzie: *entities*, *value objects*, *aggregates*, *repositories*, *domain events*, *domain services*.\n\nKluczowe idee: **ubiquitous language** (jeden język w rozmowach i w kodzie), model i kod są ze sobą ściśle związane (*model-driven design*), model ewoluuje przez ciągłe **knowledge crunching**. Rekruter chce usłyszeć, że DDD to przede wszystkim *sposób myślenia i współpracy*, a nie zestaw klas typu `Repository` — i że opłaca się głównie przy złożonej logice biznesowej, a nie w prostym CRUD-zie.",
+      "followUps": [
+        "Czym różni się strategic od tactical DDD?",
+        "Kiedy DDD jest przerostem formy nad treścią?",
+        "Czym jest knowledge crunching?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: DomainDrivenDesign",
+          "url": "https://martinfowler.com/bliki/DomainDrivenDesign.html"
+        },
+        {
+          "title": "Domain Language: What is DDD",
+          "url": "https://www.domainlanguage.com/ddd/"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "basics"
+      ],
+      "source": "DDD (Evans), przedmowa i część I"
+    },
+    {
+      "id": "arch-ddd-ubiquitous-language",
+      "level": "junior",
+      "question": "Czym jest Ubiquitous Language i dlaczego jest tak ważny?",
+      "questionEn": "What is the Ubiquitous Language and why is it so important?",
+      "answer": "**Ubiquitous Language** to wspólny, rygorystyczny język budowany przez zespół developerski i ekspertów domenowych, używany **wszędzie**: w rozmowach, dokumentacji, testach, nazwach klas, metod i eventów. Nie jest to słownik narzucony z góry — rodzi się z modelowania i zmienia się razem z modelem.\n\nDlaczego to ważne:\n- eliminuje „tłumaczenie” między biznesem a kodem (każde tłumaczenie gubi znaczenie i rodzi bugi),\n- gdy w rozmowie pojawia się niezręczność lub sprzeczność w języku, to sygnał, że **model jest niekompletny** — to narzędzie odkrywania wiedzy,\n- kod czytany na głos powinien brzmieć jak zdanie eksperta: `policy.renew()` zamiast `policyService.updateStatus(id, 3)`.\n\nWażne: język jest ubiquitous **w obrębie jednego bounded contextu**. To samo słowo (np. „Klient”) może znaczyć co innego w Sprzedaży i w Fakturowaniu — i to jest OK. Typowa pułapka: zespoły tworzą glosariusz, ale kod dalej używa technicznych nazw (`DataManager`, `status=3`) — wtedy UL tylko udaje, że istnieje.",
+      "example": "Ekspert mówi: „Po przekroczeniu limitu zamówienie trafia do **akceptacji kierownika**”. Kod w duchu UL:\n```ts\nif (order.exceedsCreditLimit()) {\n  order.submitForManagerApproval();\n}\n```\nzamiast `if (o.total > cfg.lim) o.state = 'PENDING_2';`",
+      "followUps": [
+        "Co robisz, gdy dwa działy używają tego samego słowa w różnych znaczeniach?",
+        "Jak utrzymać UL w kodzie w czasie?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: UbiquitousLanguage",
+          "url": "https://martinfowler.com/bliki/UbiquitousLanguage.html"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "ubiquitous-language",
+        "strategic"
+      ],
+      "source": "DDD (Evans), część I, rozdz. 2"
+    },
+    {
+      "id": "arch-ddd-knowledge-crunching",
+      "level": "mid",
+      "question": "Czym jest knowledge crunching i jak wygląda w praktyce?",
+      "questionEn": "What is knowledge crunching and what does it look like in practice?",
+      "answer": "**Knowledge crunching** to iteracyjny proces, w którym zespół wraz z ekspertami domenowymi przetwarza dużą ilość chaotycznej wiedzy (rozmowy, dokumenty, scenariusze, wyjątki) w **zwięzły, użyteczny model**. Evans podkreśla, że to nie jest jednorazowa analiza wymagań przekazana „przez ścianę” — developerzy uczestniczą w nim bezpośrednio, bo to oni muszą zrozumieć domenę na tyle, żeby ją zakodować.\n\nW praktyce: warsztaty (dziś najczęściej **EventStorming**), szkicowanie diagramów, przechodzenie konkretnych scenariuszy („co się dzieje, gdy klient anuluje po wysyłce?”), szybkie prototypy, a potem refaktoryzacja kodu, gdy pojawia się nowe zrozumienie. Model jest *destylowany*: odrzuca się szczegóły, które nie pomagają rozwiązywać problemu.\n\nCo chce usłyszeć rekruter: model nie jest „prawdą o świecie”, tylko **narzędziem do rozwiązania konkretnego problemu**; wiedza jest ciągle pogłębiana, a kod musi za nią nadążać (*refactoring toward deeper insight*). Pułapka: modelowanie bez ekspertów albo z ekspertami tylko na początku projektu.",
+      "followUps": [
+        "Jak zaangażować ekspertów domenowych, gdy mają mało czasu?",
+        "Jakie techniki warsztatowe znasz poza EventStormingiem?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "ddd-crew: DDD Starter Modelling Process",
+          "url": "https://github.com/ddd-crew/ddd-starter-modelling-process"
+        },
+        {
+          "title": "EventStorming (Alberto Brandolini)",
+          "url": "https://www.eventstorming.com/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "modeling",
+        "collaboration"
+      ],
+      "source": "DDD (Evans), część I, rozdz. 1"
+    },
+    {
+      "id": "arch-ddd-model-driven-design",
+      "level": "mid",
+      "question": "Co Evans rozumie przez Model-Driven Design i Hands-On Modelers?",
+      "questionEn": "What does Evans mean by Model-Driven Design and Hands-On Modelers?",
+      "answer": "**Model-Driven Design** oznacza, że model domeny i implementacja są **ściśle powiązane**: struktura kodu bezpośrednio odzwierciedla model, a zmiana w modelu oznacza zmianę w kodzie (i odwrotnie — trudność w kodzie wskazuje problem w modelu). Odrzuca to podział na „model analityczny” robiony przez analityków i osobny „model projektowy” robiony przez programistów, bo te dwa modele zawsze się rozjeżdżają.\n\n**Hands-On Modelers** to zasada, że osoby modelujące muszą też dotykać kodu, a programiści muszą czuć się odpowiedzialni za model. Architekt, który tylko rysuje UML i nie programuje, traci feedback z implementacji; programista, który „tylko koduje”, nieświadomie psuje model.\n\nKonsekwencja praktyczna: potrzebujesz paradygmatu, który pozwala wyrazić model w kodzie (najczęściej OOP lub dobrze zrobione FP z bogatymi typami). Rekruter chce usłyszeć, że DDD nie jest metodą „big design up front” — model i kod ewoluują razem.",
+      "followUps": [
+        "Czy DDD da się robić w programowaniu funkcyjnym?",
+        "Jak dbasz o to, żeby kod nie odjechał od modelu?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Domain Model",
+          "url": "https://martinfowler.com/eaaCatalog/domainModel.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "modeling"
+      ],
+      "source": "DDD (Evans), część I, rozdz. 3"
+    },
+    {
+      "id": "arch-ddd-subdomains",
+      "level": "junior",
+      "question": "Czym są subdomeny i jak dzielimy je na core, supporting i generic?",
+      "questionEn": "What are subdomains and how do we classify them as core, supporting and generic?",
+      "answer": "**Domena** to obszar działalności, w którym działa firma; dzieli się ją na **subdomeny** — mniejsze obszary problemowe. Klasyczna klasyfikacja:\n- **Core domain** — to, co daje firmie **przewagę konkurencyjną** i odróżnia ją od innych (np. algorytm wyceny w insurtechu, dopasowanie kierowców w Uberze). Tu idą najlepsi ludzie i najbogatsze modelowanie.\n- **Supporting subdomain** — potrzebna biznesowi, specyficzna dla firmy, ale nie daje przewagi (np. panel do zarządzania katalogiem). Robi się ją prościej, czasem CRUD-em, czasem outsourcuje.\n- **Generic subdomain** — problem rozwiązany wiele razy przez innych (uwierzytelnianie, płatności, wysyłka maili, księgowość). Kupujesz gotowe rozwiązanie / SaaS / bibliotekę.\n\nEvans w oryginale mówi głównie o *core domain* i *generic subdomains*; termin *supporting* spopularyzowali Vernon i Khononov. Subdomena to przestrzeń **problemu**, a bounded context to przestrzeń **rozwiązania** — nie zawsze mapują się 1:1. Rekruter chce usłyszeć, że klasyfikacja służy do **decyzji inwestycyjnych**: gdzie budować, gdzie kupić, gdzie stosować pełne DDD.",
+      "example": "Sklep internetowy z unikalnym silnikiem rekomendacji: core = rekomendacje i personalizowane ceny; supporting = zarządzanie katalogiem, zwroty; generic = płatności (Stripe), auth (Auth0/Cognito), maile (SES).",
+      "followUps": [
+        "Czy subdomena może zmienić klasyfikację w czasie?",
+        "Jaka jest różnica między subdomeną a bounded contextem?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Core Domain Charts",
+          "url": "https://github.com/ddd-crew/core-domain-charts"
+        },
+        {
+          "title": "microservices.io: Decompose by subdomain",
+          "url": "https://microservices.io/patterns/decomposition/decompose-by-subdomain.html"
+        },
+        {
+          "title": "Vlad Khononov: Learning Domain-Driven Design (O'Reilly)",
+          "url": "https://oreilly.com/library/view/learning-domain-driven-design/9781098100124"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "subdomains",
+        "strategic"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 15"
+    },
+    {
+      "id": "arch-ddd-bounded-context",
+      "level": "junior",
+      "question": "Czym jest Bounded Context?",
+      "questionEn": "What is a Bounded Context?",
+      "answer": "**Bounded Context** to jawnie wyznaczona granica, wewnątrz której obowiązuje **jeden spójny model** i jeden ubiquitous language. Poza granicą te same słowa mogą znaczyć coś innego i model może wyglądać zupełnie inaczej.\n\nDlaczego to potrzebne: w dużej organizacji próba zbudowania jednego, zunifikowanego modelu całej firmy kończy się modelem niespójnym, przeładowanym i niezrozumiałym dla nikogo. Evans zamiast tego proponuje: zaakceptuj wiele modeli, ale **wyznacz jasne granice** każdego z nich i zarządzaj relacjami między nimi.\n\nGranica jest zwykle wyrażona przez: osobny zespół, osobny moduł/repo/serwis, osobny schemat bazy danych. Przykład: „Produkt” w kontekście Katalogu ma opis, zdjęcia, kategorie; w kontekście Magazynu — wymiary, wagę, lokalizację na półce; w Fakturowaniu — stawkę VAT. To trzy różne modele tej samej „rzeczy”.\n\nPułapka: utożsamianie bounded contextu z mikroserwisem 1:1 lub z tabelą w bazie — BC to granica **semantyczna/językowa**, a nie techniczna.",
+      "followUps": [
+        "Jak wyznaczasz granice bounded contextów?",
+        "Czy bounded context = mikroserwis?",
+        "Co się dzieje, gdy granice są źle wyznaczone?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: BoundedContext",
+          "url": "https://martinfowler.com/bliki/BoundedContext.html"
+        },
+        {
+          "title": "ddd-crew: Bounded Context Canvas",
+          "url": "https://github.com/ddd-crew/bounded-context-canvas"
+        },
+        {
+          "title": ".NET Microservices: Identify domain-model boundaries",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/architect-microservice-container-applications/identify-microservice-domain-model-boundaries"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "bounded-context",
+        "strategic"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-bc-boundaries-heuristics",
+      "level": "senior",
+      "question": "Jak wyznaczasz granice bounded contextów w praktyce? Jakie heurystyki stosujesz?",
+      "questionEn": "How do you identify bounded context boundaries in practice? What heuristics do you use?",
+      "answer": "Nie ma algorytmu, ale jest zestaw heurystyk, które warto łączyć:\n- **Język**: tam, gdzie to samo słowo zmienia znaczenie (albo eksperci zaczynają mówić innym słownictwem), zwykle przebiega granica.\n- **Pivotal events** z EventStormingu: zdarzenia, które zmieniają fazę procesu („Zamówienie złożone” → „Paczka wysłana”), często dzielą konteksty.\n- **Różni eksperci / działy / właściciele** decyzji biznesowych — kontekst powinien mieć jednego „właściciela” języka.\n- **Spójność i rate of change**: rzeczy zmieniające się razem i z tych samych powodów trzymamy razem.\n- **Wymagania niefunkcjonalne** (skalowanie, dostępność, compliance) mogą wymusić podział.\n- **Conway's Law**: granice kontekstów powinny być zgodne ze strukturą zespołów (lub świadomie ją kształtować — *inverse Conway maneuver*).\n\nNarzędzia: **Bounded Context Canvas** (ddd-crew), **Domain Message Flow Modelling**, **Context Mapper**. Kluczowe trade-offy: za małe konteksty → chatty integracja, rozproszone transakcje; za duże → model-błoto i kolizje zespołów. Seniorska odpowiedź: granice są hipotezą, którą weryfikujesz (np. ile wiadomości/wywołań przechodzi przez granicę przy typowym use case) i którą zmieniasz, gdy wiedza się pogłębia — taniej zacząć od modularnego monolitu.",
+      "followUps": [
+        "Jak rozpoznajesz, że granica jest źle wyznaczona?",
+        "Jak zmieniasz granicę kontekstu w działającym systemie?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Bounded Context Canvas",
+          "url": "https://github.com/ddd-crew/bounded-context-canvas"
+        },
+        {
+          "title": "ddd-crew: Domain Message Flow Modelling",
+          "url": "https://github.com/ddd-crew/domain-message-flow-modelling"
+        },
+        {
+          "title": "Martin Fowler: ConwaysLaw",
+          "url": "https://martinfowler.com/bliki/ConwaysLaw.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "bounded-context",
+        "strategic",
+        "microservices"
+      ],
+      "source": "DDD (Evans), część IV; ddd-crew"
+    },
+    {
+      "id": "arch-ddd-context-map",
+      "level": "mid",
+      "question": "Czym jest Context Map i po co ją rysować?",
+      "questionEn": "What is a Context Map and why draw one?",
+      "answer": "**Context Map** to dokument (zwykle diagram + opis), który pokazuje **wszystkie bounded contexty** w systemie i **relacje między nimi** — nie tylko techniczne (kto kogo wywołuje), ale przede wszystkim organizacyjne i polityczne: kto jest upstream, a kto downstream, kto komu się podporządkowuje, gdzie jest tłumaczenie modeli.\n\nPo co: pokazuje **stan faktyczny** (nie idealny), więc pozwala zauważyć ryzyka — np. kluczowy core domain zależny jako *conformist* od legacy systemu, brak ACL tam, gdzie model z zewnątrz „przecieka”, albo dwa zespoły dzielące model bez ustaleń. Jest też narzędziem komunikacji z managementem.\n\nRelacje oznacza się wzorcami: **Partnership, Shared Kernel, Customer/Supplier, Conformist, Anticorruption Layer, Open Host Service, Published Language, Separate Ways, Big Ball of Mud**. Kierunek: **upstream (U)** wpływa na downstream (D), bo zmiany płyną w dół.\n\nPułapka: rysowanie mapy „jak powinno być” zamiast „jak jest” — Evans wprost zaleca mapowanie rzeczywistości.",
+      "followUps": [
+        "Jaka jest różnica między upstream a downstream?",
+        "Które relacje są najbardziej ryzykowne?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Context Mapper: Context Map",
+          "url": "https://contextmapper.org/docs/context-map/"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping",
+        "strategic"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-upstream-downstream",
+      "level": "mid",
+      "question": "Co oznaczają upstream i downstream w context mappingu?",
+      "questionEn": "What do upstream and downstream mean in context mapping?",
+      "answer": "W relacji między dwoma bounded contextami **upstream** to ten, którego decyzje i zmiany **wpływają** na drugi, a **downstream** to ten, który od niego zależy. Metafora rzeki: zanieczyszczenie wpuszczone w górze płynie w dół, ale nie odwrotnie.\n\nNie chodzi o kierunek przepływu danych ani o to, kto kogo wywołuje (downstream często woła API upstreamu, ale upstream może też publikować eventy, które downstream konsumuje). Chodzi o **zależność i władzę**: jeśli upstream zmieni model/kontrakt, downstream musi się dostosować.\n\nOd tego, jak wygląda relacja sił, zależy wybór wzorca: jeśli upstream chce dbać o potrzeby downstreamu → **Customer/Supplier**; jeśli upstream nie ma motywacji → downstream albo staje się **Conformist**, albo broni się **Anticorruption Layer**; jeśli upstream ma wielu klientów → **Open Host Service + Published Language**. Seniorzy dodają, że relacja upstream/downstream to fakt organizacyjny i ma wpływ na planowanie: zespół downstream musi znać roadmapę upstreamu.",
+      "followUps": [
+        "Czy relacja może być dwukierunkowa?",
+        "Jak wygląda relacja z zewnętrznym dostawcą SaaS?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-shared-kernel",
+      "level": "senior",
+      "question": "Czym jest Shared Kernel i jakie niesie ryzyka?",
+      "questionEn": "What is a Shared Kernel and what are its risks?",
+      "answer": "**Shared Kernel** to relacja, w której dwa (rzadziej więcej) bounded contexty **świadomie współdzielą wydzielony fragment modelu** — kod, schemat bazy lub bibliotekę — i uzgadniają, że żaden zespół nie zmienia go bez konsultacji z drugim. Zwykle jest to mały, stabilny podzbiór, np. wspólne value objects (`Money`, `Currency`) albo identyfikatory.\n\nZalety: mniej duplikacji i tłumaczenia, spójność kluczowych pojęć. Ryzyka: silne **coupling** — każda zmiana wymaga koordynacji, wspólnych testów (Evans zaleca CI uruchamiające testy obu stron) i często spowalnia oba zespoły. Kernel ma tendencję do rozrastania się („dorzućmy jeszcze to”), aż staje się wspólnym big ball of mud.\n\nKiedy ma sens: dwa zespoły blisko współpracujące, mała część wspólna, wysoki koszt duplikacji. W mikroserwisach shared kernel jako współdzielona biblioteka domenowa bywa antywzorcem (rozproszony monolit) — lepiej współdzielić **kontrakty** (Published Language), nie model.",
+      "followUps": [
+        "Czym różni się Shared Kernel od Published Language?",
+        "Czy współdzielona biblioteka `common` w mikroserwisach to shared kernel?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping",
+        "coupling"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-customer-supplier",
+      "level": "mid",
+      "question": "Na czym polega relacja Customer/Supplier między zespołami?",
+      "questionEn": "What is the Customer/Supplier relationship between teams?",
+      "answer": "**Customer/Supplier** to relacja upstream/downstream, w której zespół upstream (**supplier**) traktuje potrzeby zespołu downstream (**customer**) jak wymagania klienta: są one negocjowane, priorytetyzowane i budżetowane w planie upstreamu. Downstream ma realny wpływ na roadmapę dostawcy.\n\nKluczowe elementy według Evansa: wspólnie ustalone **automatyczne testy akceptacyjne** (dziś: *consumer-driven contract tests*, np. Pact), które upstream uruchamia w swoim CI, żeby nie złamać klienta; regularna komunikacja; jasny proces zgłaszania potrzeb.\n\nDziała, gdy oba zespoły są pod wspólnym kierownictwem lub mają zbieżne cele. Gdy upstream nie ma motywacji ani zasobów, relacja degeneruje się do **Conformist** albo downstream musi się bronić **ACL**. Pułapka: deklarowanie customer/supplier na mapie, choć w rzeczywistości upstream ignoruje zgłoszenia — mapa ma odzwierciedlać rzeczywistość.",
+      "followUps": [
+        "Jak wdrożyć consumer-driven contracts?",
+        "Co robisz, gdy supplier nie realizuje Twoich potrzeb?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping",
+        "teams"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-conformist",
+      "level": "mid",
+      "question": "Kiedy zespół staje się Conformist i czy to zawsze źle?",
+      "questionEn": "When does a team become a Conformist and is it always bad?",
+      "answer": "**Conformist** to relacja, w której downstream **przyjmuje model upstreamu bez tłumaczenia** — używa jego struktur i pojęć wprost, bo upstream nie ma motywacji dopasowywać się do niego, a koszt budowy własnego modelu i tłumaczenia jest dla downstreamu nieopłacalny.\n\nNie zawsze jest to złe: jeśli model upstreamu jest dobry, a obszar downstreamu nie jest core domain, conformity **upraszcza** integrację i oszczędza czas (np. konsumujesz standardowy model płatności dużego dostawcy). Problem pojawia się, gdy conformujesz się do słabego lub legacy modelu w **core domain** — wtedy obcy model „zaraża” Twój i ogranicza możliwość jego rozwoju.\n\nAlternatywy: **Anticorruption Layer** (izolacja i tłumaczenie) albo **Separate Ways** (rezygnacja z integracji). Dobra odpowiedź: to świadoma decyzja ekonomiczna, nie porażka — ale powinna być udokumentowana na context mapie.",
+      "followUps": [
+        "Jak decydujesz między Conformist a ACL?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-acl",
+      "level": "mid",
+      "question": "Czym jest Anticorruption Layer i jak go zaimplementować?",
+      "questionEn": "What is an Anticorruption Layer and how do you implement it?",
+      "answer": "**Anticorruption Layer (ACL)** to warstwa izolująca, którą downstream buduje na granicy z innym systemem (często legacy lub zewnętrznym), żeby **obcy model nie przeciekał** do jego własnego modelu. ACL tłumaczy w obie strony: wywołania i dane z języka naszego kontekstu na język obcego systemu i z powrotem.\n\nTypowa implementacja według Evansa to połączenie wzorców: **Facade** (uproszczony interfejs do obcego systemu), **Adapter** (dopasowanie do interfejsu oczekiwanego przez nasz model) i **Translator** (mapowanie obiektów/wartości). W nowoczesnej architekturze ACL może być modułem w serwisie, osobnym serwisem albo konsumentem eventów, który mapuje cudze eventy na nasze.\n\nKoszt: dodatkowy kod i utrzymanie, potencjalne opóźnienia. Zysk: core domain zostaje czysty, a zmiana dostawcy/legacy dotyka tylko ACL. Często używane przy **strangler fig migration** z monolitu. Pułapka: ACL, który tylko przepisuje pola 1:1 — wtedy prawdopodobnie i tak jesteś conformist.",
+      "example": "```ts\n// Port w naszym modelu\ninterface CustomerCreditCheck { creditLimitFor(id: CustomerId): Promise<Money>; }\n\n// ACL: adapter + translator do legacy ERP\nclass ErpCreditCheckAdapter implements CustomerCreditCheck {\n  constructor(private erp: ErpSoapClient) {}\n  async creditLimitFor(id: CustomerId): Promise<Money> {\n    const raw = await this.erp.GetKUNDE_LIMIT({ KNR: id.value });\n    // tłumaczenie: grosze jako string + kod waluty ERP -> nasz Money\n    return Money.of(Number(raw.LIMIT_GR) / 100, mapErpCurrency(raw.WKZ));\n  }\n}\n```",
+      "followUps": [
+        "Gdzie ACL powinien fizycznie żyć — w serwisie czy osobno?",
+        "Jak testujesz ACL?",
+        "Jak ACL pomaga w strangler fig?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture: Anti-corruption Layer pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer"
+        },
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Azure Architecture: Strangler Fig pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/strangler-fig"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping",
+        "acl",
+        "legacy"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-ohs-published-language",
+      "level": "senior",
+      "question": "Czym są Open Host Service i Published Language i dlaczego często występują razem?",
+      "questionEn": "What are Open Host Service and Published Language and why do they often go together?",
+      "answer": "**Open Host Service (OHS)** to sytuacja, w której upstream mający **wielu konsumentów** zamiast budować osobne tłumaczenie dla każdego definiuje jeden, otwarty protokół/API (zestaw usług), z którego wszyscy korzystają. Dzięki temu upstream utrzymuje jeden kontrakt, a jego wewnętrzny model może ewoluować niezależnie.\n\n**Published Language (PL)** to dobrze udokumentowany, wspólny format wymiany informacji — np. schemat JSON/Avro/Protobuf, standard branżowy (HL7, ISO 20022, iCalendar) albo publiczny kontrakt eventów. Jest odseparowany od wewnętrznych modeli obu stron.\n\nRazem: OHS to *jak* się komunikujemy (API/endpointy/topiki), PL to *w jakim języku* (format i semantyka). Współczesne odpowiedniki: wersjonowane REST/gRPC API z OpenAPI/Protobuf, publiczne eventy integracyjne z **schema registry**, **CloudEvents**. Seniorski niuans: nie wystawiaj wewnętrznych domain events jako PL — publikuj osobne **integration events**, żeby wewnętrzny model mógł się zmieniać.",
+      "followUps": [
+        "Jak wersjonujesz Published Language?",
+        "Czym różni się domain event od integration event?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Confluent Schema Registry",
+          "url": "https://docs.confluent.io/platform/current/schema-registry/index.html"
+        },
+        {
+          "title": "CloudEvents",
+          "url": "https://cloudevents.io/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping",
+        "api",
+        "contracts"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-separate-ways-partnership",
+      "level": "mid",
+      "question": "Kiedy wybrać Separate Ways, a kiedy Partnership?",
+      "questionEn": "When should you choose Separate Ways vs Partnership?",
+      "answer": "**Separate Ways** to decyzja, że dwa konteksty **w ogóle nie integrują się** — każdy rozwiązuje swój problem samodzielnie, nawet kosztem duplikacji funkcji lub danych. Ma sens, gdy koszt integracji (koordynacja, tłumaczenie, coupling) przewyższa korzyści, np. gdy dwa działy potrzebują podobnej, ale nie identycznej funkcji, albo gdy wystarczy ręczny proces / link w UI.\n\n**Partnership** (dodany w DDD Reference po książce) to relacja, w której dwa zespoły mają **wspólny sukces lub porażkę** i dlatego ściśle koordynują planowanie i wdrożenia, ewoluując interfejsy razem. Brak jednoznacznego upstreamu — obaj są równorzędni.\n\nKontrast: Partnership = maksymalna współpraca (drogie, wymaga bliskości zespołów); Separate Ways = zerowa integracja (tanie, akceptuje duplikację). Dobry kandydat odpowie, że wybór zależy od **wartości integracji** i od **organizacji** — a Partnership nie skaluje się na wiele zespołów.",
+      "followUps": [
+        "Jak duplikacja danych w Separate Ways wpływa na spójność raportów?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14; DDD Reference"
+    },
+    {
+      "id": "arch-ddd-big-ball-of-mud",
+      "level": "mid",
+      "question": "Jak traktować Big Ball of Mud na context mapie?",
+      "questionEn": "How should you treat a Big Ball of Mud on a context map?",
+      "answer": "**Big Ball of Mud** to część systemu, w której modele są pomieszane, granice nieistniejące, a logika splątana — typowy legacy monolit. W DDD Reference to pełnoprawny wzorzec context mappingu: zamiast udawać, że da się to naprawić od razu, **rysujesz granicę wokół całego bałaganu** i oznaczasz go jako jeden kontekst.\n\nKonsekwencje: nie próbujesz stosować wyrafinowanego modelowania wewnątrz błota; nie pozwalasz, by ono przeciekało do nowych kontekstów — integrujesz się przez **Anticorruption Layer**. Nowe funkcje (szczególnie core) budujesz poza nim, a z czasem stopniowo „wyciągasz” fragmenty (strangler fig).\n\nRekruter chce usłyszeć pragmatyzm: nie każdy kod musi być czysty; ważne, żeby bałagan był **ograniczony (contained)** i nie rozprzestrzeniał się. Pułapka: wielki rewrite „od zera”, który zwykle kończy się fiaskiem.",
+      "followUps": [
+        "Jak zaplanowałbyś migrację z monolitu-błota?",
+        "Jakie metryki pokazują postęp strangler fig?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Martin Fowler: StranglerFigApplication",
+          "url": "https://martinfowler.com/bliki/StranglerFigApplication.html"
+        },
+        {
+          "title": "Azure Architecture: Strangler Fig pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/strangler-fig"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "legacy",
+        "context-mapping"
+      ],
+      "source": "DDD Reference (Evans, 2015)"
+    },
+    {
+      "id": "arch-ddd-context-mapping-choose",
+      "level": "senior",
+      "question": "Masz nowy core domain, który musi pobierać dane z legacy ERP i z zewnętrznego dostawcy płatności. Jakie relacje zaprojektujesz na context mapie?",
+      "questionEn": "You have a new core domain that needs data from a legacy ERP and an external payment provider. What relationships do you design on the context map?",
+      "answer": "Analizuję każdą relację osobno pod kątem **siły wpływu**, **jakości modelu upstreamu** i **wagi dla core domain**:\n\n1. **Legacy ERP → Core**: ERP jest upstreamem, nie mamy wpływu na jego model (często big ball of mud). Core domain jest dla nas najcenniejszy, więc **nie conformujemy się** — stawiam **Anticorruption Layer** (facade + translator), najlepiej asynchronicznie (CDC/eventy z ERP tłumaczone na nasze eventy lub lokalny read model), żeby dostępność ERP nie ograniczała core.\n2. **Payment provider → Core/Billing**: dostawca to **Open Host Service** z **Published Language** (dobrze udokumentowane API, webhooki). Płatności to generic subdomain — tu **Conformist** jest często rozsądny w kontekście Billing, ale i tak opakowuję go cienkim adapterem (port/adapter), żeby core nie znał pojęć dostawcy i żeby wymiana dostawcy była możliwa.\n3. **Core → inne konteksty**: core publikuje integration events jako Published Language, nie wystawia wewnętrznego modelu.\n\nUzasadnienie wyboru dokumentuję na mapie (np. w Context Mapper DSL) razem z ryzykami: dostępność ERP, opóźnienia replikacji, wersjonowanie webhooków. Seniorsko: koszt ACL jest uzasadniony tylko tam, gdzie chronimy coś wartościowego.",
+      "followUps": [
+        "Jak zapewnisz spójność danych między ERP a core przy asynchronicznym ACL?",
+        "Jak testujesz integrację z dostawcą płatności?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Azure Architecture: Anti-corruption Layer pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer"
+        },
+        {
+          "title": "Context Mapper: Context Map",
+          "url": "https://contextmapper.org/docs/context-map/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "context-mapping",
+        "system-design"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-continuous-integration-model",
+      "level": "senior",
+      "question": "Co Evans rozumie przez Continuous Integration w kontekście modelu i czym jest „splinter” modelu?",
+      "questionEn": "What does Evans mean by Continuous Integration of the model, and what is model fragmentation?",
+      "answer": "W rozdziale o integralności modelu Evans opisuje **Continuous Integration** szerzej niż build serwer: to proces, który utrzymuje **jeden bounded context spójnym**, gdy pracuje w nim wiele osób. Bez niego model ulega fragmentacji — różni developerzy rozumieją pojęcia inaczej, powstają duplikaty koncepcji (dwie klasy `Customer` z różną logiką) i ukryte sprzeczności.\n\nSkładowe: częste łączenie kodu i automatyczne testy (techniczny aspekt) oraz **ciągłe uzgadnianie pojęć** — rozmowy, wspólne używanie ubiquitous language, przeglądy modelu (aspekt koncepcyjny). Im większy kontekst i zespół, tym droższe CI; dlatego granice kontekstu powinny być na tyle małe, żeby jeden zespół był w stanie utrzymać jego spójność.\n\nSeniorska perspektywa: to argument za tym, by **rozmiar bounded contextu dopasować do zespołu** (team topologies, Conway). Gdy CI w obrębie kontekstu przestaje działać (zbyt wiele osób, zbyt wiele sprzeczności), to sygnał, by kontekst rozdzielić i wprowadzić jawną relację na context mapie.",
+      "followUps": [
+        "Jak rozpoznajesz duplikację pojęć w kodzie?",
+        "Kiedy dzielisz bounded context na dwa?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Martin Fowler: ConwaysLaw",
+          "url": "https://martinfowler.com/bliki/ConwaysLaw.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "model-integrity",
+        "teams"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 14"
+    },
+    {
+      "id": "arch-ddd-distillation-core",
+      "level": "mid",
+      "question": "Czym jest destylacja (distillation) i jak identyfikujesz Core Domain?",
+      "questionEn": "What is distillation and how do you identify the Core Domain?",
+      "answer": "**Distillation** to proces oddzielania tego, co w modelu najważniejsze, od tego, co pomocnicze — tak jak destylacja wydobywa esencję z mieszaniny. Celem jest skupienie najlepszych ludzi i największego wysiłku tam, gdzie powstaje wartość biznesowa.\n\n**Core Domain** identyfikujesz pytając: *co sprawia, że ten system jest wart zbudowania zamiast kupienia gotowca?*, *za co klienci płacą nam, a nie konkurencji?*, *co biznes chce ciągle zmieniać i ulepszać?*. Pomocne narzędzia: **Core Domain Charts** (oś zróżnicowania biznesowego vs złożoności modelu), rozmowy z zarządem, analiza strategii firmy.\n\nTechniki destylacji u Evansa: **Generic Subdomains** (wydziel i kup/uprość), **Domain Vision Statement**, **Highlighted Core**, **Cohesive Mechanisms**, **Segregated Core**, **Abstract Core**. Pułapka: zespoły uważają za core to, co technicznie najciekawsze (np. własny framework), a nie to, co biznesowo najcenniejsze.",
+      "followUps": [
+        "Co zrobić, gdy najlepsi developerzy pracują nad generic subdomain?",
+        "Jak Core Domain Chart pomaga w decyzjach build vs buy?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Core Domain Charts",
+          "url": "https://github.com/ddd-crew/core-domain-charts"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "distillation",
+        "core-domain"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 15"
+    },
+    {
+      "id": "arch-ddd-domain-vision-highlighted-core",
+      "level": "mid",
+      "question": "Czym są Domain Vision Statement i Highlighted Core?",
+      "questionEn": "What are the Domain Vision Statement and Highlighted Core?",
+      "answer": "Oba to lekkie techniki destylacji, które pomagają zespołowi **wiedzieć, co jest core**, zanim zainwestuje się w refaktoryzację struktury kodu.\n\n**Domain Vision Statement** — krótki (ok. strony) opis core domain i wartości, jaką wnosi: co jest unikalne w modelu i dlaczego warto w to inwestować. Pisany wcześnie, aktualizowany wraz z rozumieniem. Pomaga przy decyzjach priorytetowych i onboardingu.\n\n**Highlighted Core** — sposób **oznaczenia** core w istniejącym modelu: np. krótki *distillation document* (kilka stron opisu kluczowych elementów i ich interakcji) albo oznaczenie elementów core w repozytorium/diagramie (flagowanie klas, osobny pakiet, adnotacje). Dzięki temu developer wie, że zmiana w tym miejscu jest krytyczna i wymaga większej uwagi.\n\nDlaczego to ważne na rozmowie: pokazuje, że DDD to nie tylko kod — to też **komunikacja strategii** wewnątrz zespołu. Pułapka: dokument wizji pisany raz i zapomniany.",
+      "followUps": [
+        "Jak oznaczyłbyś Highlighted Core w monorepo TypeScript?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "ddd-crew: Core Domain Charts",
+          "url": "https://github.com/ddd-crew/core-domain-charts"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "distillation"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 15"
+    },
+    {
+      "id": "arch-ddd-cohesive-mechanisms-segregated-core",
+      "level": "senior",
+      "question": "Czym są Cohesive Mechanisms, Segregated Core i Abstract Core?",
+      "questionEn": "What are Cohesive Mechanisms, Segregated Core and Abstract Core?",
+      "answer": "To bardziej inwazyjne techniki destylacji, które zmieniają strukturę kodu:\n\n- **Cohesive Mechanisms** — wydzielenie złożonych, ale *obliczeniowych/technicznych* algorytmów (np. silnik grafów, solver reguł, obliczenia harmonogramu) do osobnego, dobrze zdefiniowanego modułu z **intention-revealing interface**. Model domeny mówi *co* (np. „znajdź najkrótszą trasę dostaw”), mechanizm *jak*. Dzięki temu core nie tonie w szczegółach algorytmicznych.\n- **Segregated Core** — refaktoryzacja, która fizycznie **oddziela elementy core** od elementów wspierających (osobne moduły/pakiety), nawet kosztem rozdzielenia ściśle powiązanych klas. Zwiększa spójność core i ułatwia skupienie na nim.\n- **Abstract Core** — gdy core jest duży, wyodrębnia się najbardziej fundamentalne pojęcia i relacje do abstrakcyjnego modelu (interfejsy, klasy abstrakcyjne), a konkretne specjalizacje trzyma w modułach poddomen.\n\nTrade-off: każda z nich kosztuje refaktoryzację i może tymczasowo pogorszyć czytelność; Evans zaleca je wtedy, gdy core jest już zidentyfikowany i jego rozmycie realnie spowalnia rozwój. Różnica cohesive mechanism vs generic subdomain: mechanizm jest *techniczny*, generic subdomain to *model* innej dziedziny.",
+      "followUps": [
+        "Podaj przykład cohesive mechanism z własnego projektu.",
+        "Czym cohesive mechanism różni się od generic subdomain?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "distillation",
+        "refactoring"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 15"
+    },
+    {
+      "id": "arch-ddd-large-scale-structure",
+      "level": "senior",
+      "question": "Czym jest large-scale structure w DDD i czym są Responsibility Layers?",
+      "questionEn": "What is large-scale structure in DDD and what are Responsibility Layers?",
+      "answer": "**Large-scale structure** to wzorce, które dają *całemu* systemowi (wielu kontekstom i modułom) wspólną, wysokopoziomową zasadę organizującą — „język” do opisywania roli każdego elementu, żeby developerzy rozumieli całość bez znajomości szczegółów.\n\n**Responsibility Layers** to najbardziej znany przykład: model dzieli się na warstwy **odpowiedzialności biznesowej** (a nie technicznej jak UI/domain/infra), np. *Potential* (zasoby i możliwości: flota, magazyny), *Operations* (bieżąca działalność: zlecenia, wysyłki), *Decision Support* (analizy, planowanie), *Policy* (reguły i cele biznesowe), *Commitment* (zobowiązania wobec klientów). Zależności idą w dół: wyższe warstwy używają niższych, niższe komunikują się w górę przez eventy/obserwatory.\n\nInne struktury: **System Metaphor**, **Knowledge Level**, **Pluggable Component Framework**. Ważne: Evans zaleca **Evolving Order** — strukturę należy pozwolić rozwijać się wraz z systemem, nie narzucać z góry; zła struktura jest gorsza niż jej brak. W praktyce dzisiaj te wzorce stosuje się rzadko — warto umieć je opisać i powiedzieć, że *context map + modułowość* często wystarczają.",
+      "followUps": [
+        "Jak Responsibility Layers różnią się od Layered Architecture?",
+        "Czy w systemie mikroserwisowym ma sens large-scale structure?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "large-scale-structure"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 16"
+    },
+    {
+      "id": "arch-ddd-knowledge-level",
+      "level": "senior",
+      "question": "Czym jest wzorzec Knowledge Level?",
+      "questionEn": "What is the Knowledge Level pattern?",
+      "answer": "**Knowledge Level** (Evans zaczerpnął go z analysis patterns Fowlera) to podział modelu na dwa poziomy: **operational level** — konkretne obiekty biznesowe (np. `Employee`, `Payroll`), i **knowledge level** — obiekty opisujące **reguły i strukturę**, które konfigurują zachowanie poziomu operacyjnego (np. `EmployeeType` z zasadami naliczania wynagrodzenia, `PolicyType`).\n\nKiedy się przydaje: gdy użytkownicy (nie developerzy) muszą móc **zmieniać zasady** w runtime — typy produktów, reguły uprawnień, konfigurowalne workflow — a twarde kodowanie każdego wariantu jako klasy byłoby niewykonalne. To odpowiednik wzorca *reflection*/*metadata-driven* w modelu domeny.\n\nTrade-offy: wysoka elastyczność kosztem złożoności — model staje się trudniejszy do zrozumienia i testowania, łatwo zbudować „platformę konfiguracyjną”, której nikt nie ogarnia (inner-platform effect). Seniorska odpowiedź: używaj go, gdy zmienność reguł jest rzeczywistą potrzebą biznesu, i trzymaj obie warstwy jawnie rozdzielone.",
+      "example": "Ubezpieczenia: `ProductDefinition` (knowledge level) definiuje dopuszczalne pokrycia, limity i reguły wyceny; `Policy` (operational) to konkretna polisa klienta, która waliduje się względem swojej definicji produktu. Nowy produkt = nowe dane, nie nowy deploy.",
+      "followUps": [
+        "Czym to grozi z perspektywy testowania?",
+        "Jak Knowledge Level ma się do feature flags / rules engine?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "large-scale-structure",
+        "modeling"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 16"
+    },
+    {
+      "id": "arch-ddd-evolving-order",
+      "level": "senior",
+      "question": "Czym jest Evolving Order i dlaczego Evans ostrzega przed narzucaniem architektury z góry?",
+      "questionEn": "What is Evolving Order and why does Evans warn against imposing architecture up front?",
+      "answer": "**Evolving Order** to zasada, że large-scale structure (i ogólnie wysokopoziomowa architektura modelu) powinna **wyłaniać się i ewoluować** razem z systemem, a nie być narzucona na początku projektu przez architekta. Na starcie brakuje wiedzy o domenie, więc sztywna struktura zbudowana „na zapas” zwykle okazuje się niedopasowana — a wtedy developerzy albo ją obchodzą, albo wciskają model w złe ramy.\n\nEvans zaleca: wprowadzaj strukturę, gdy pojawia się wyraźna potrzeba (system staje się nieczytelny), wybieraj **minimalną** strukturę, która rozwiązuje problem, i bądź gotów ją zmienić lub porzucić, gdy przestaje pasować. Struktura ma pomagać, nie ograniczać — „less is more”.\n\nPowiązanie z nowoczesną praktyką: *evolutionary architecture*, fitness functions, ADR-y, modularny monolit jako punkt wyjścia. Na rozmowie seniorskiej warto podkreślić balans: całkowity brak struktury w dużym systemie to też ryzyko — chodzi o **świadome, iteracyjne** zarządzanie nią.",
+      "followUps": [
+        "Jak dokumentujesz decyzje architektoniczne, żeby można je było zmieniać?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "architecture",
+        "evolution"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 16"
+    },
+    {
+      "id": "arch-ddd-strategic-bringing-together",
+      "level": "senior",
+      "question": "Jak połączyłbyś context mapping, destylację i large-scale structure w strategii dla dużej organizacji?",
+      "questionEn": "How would you combine context mapping, distillation and large-scale structure into a strategy for a large organization?",
+      "answer": "Evans w ostatnim rozdziale zestawia trzy filary strategii: **context mapping** (granice i relacje), **distillation** (gdzie jest wartość) i **large-scale structure** (wspólna zasada porządkująca). Moje podejście w praktyce:\n\n1. **Assess**: narysuj context mapę *stanu obecnego* (z legacy, big ball of mud, realnymi relacjami zespołów). Zidentyfikuj subdomeny i core za pomocą Core Domain Charts i rozmów z biznesem.\n2. **Decide**: dla core — najlepsze zespoły, bogaty model, ochrona ACL; dla generic — buy/SaaS; dla supporting — proste rozwiązania. Zaplanuj docelowe granice (zgodne z Conway — team topologies).\n3. **Structure**: jeśli system jest duży, wprowadź minimalną, ewoluującą strukturę (np. warstwy odpowiedzialności lub jawny podział platforma vs domeny).\n4. **Govern**: strategia nie powinna być wymyślana przez architekta w izolacji — Evans proponuje, by decyzje powstawały z udziałem zespołów, a minimalne reguły były zrozumiałe dla wszystkich; utrzymuj mapę jako żywy dokument, ADR-y, regularne przeglądy.\n\nKluczowe: strategia DDD jest bardziej o **ludziach i inwestycjach** niż o kodzie. Typowy błąd: wdrażanie tactical DDD wszędzie bez strategicznego rozpoznania.",
+      "followUps": [
+        "Jak przekonasz management do inwestycji w ACL?",
+        "Jak mierzysz, czy strategia działa?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: DDD Starter Modelling Process",
+          "url": "https://github.com/ddd-crew/ddd-starter-modelling-process"
+        },
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "ddd-crew: Core Domain Charts",
+          "url": "https://github.com/ddd-crew/core-domain-charts"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "strategy",
+        "leadership"
+      ],
+      "source": "DDD (Evans), część IV, rozdz. 17"
+    }
+  ]
+}

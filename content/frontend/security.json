@@ -1,0 +1,313 @@
+{
+  "domain": "frontend",
+  "category": "Bezpieczeństwo frontendu",
+  "categorySlug": "security",
+  "questions": [
+    {
+      "id": "fe-sec-xss-basics",
+      "level": "junior",
+      "question": "Czym jest XSS, jakie są jego rodzaje i jak się przed nim chronić?",
+      "questionEn": "What is XSS, what types exist and how do you protect against it?",
+      "answer": "**Cross-Site Scripting (XSS)** to wstrzyknięcie i wykonanie złośliwego skryptu w kontekście zaufanej strony. Skrypt ma dostęp do wszystkiego, co strona: DOM, cookies bez HttpOnly, localStorage, może wykonywać requesty jako użytkownik.\n\nRodzaje:\n- **Stored** — payload zapisany w bazie (komentarz, nazwa profilu) i serwowany innym użytkownikom.\n- **Reflected** — payload w URL/parametrze odbity w odpowiedzi serwera.\n- **DOM-based** — w całości po stronie klienta: dane z `location.hash`, `postMessage`, query params trafiają do niebezpiecznego **sinka** (`innerHTML`, `document.write`, `eval`, `setTimeout(string)`, `href=\"javascript:...\"`).\n\nOchrona:\n- **Kontekstowe escapowanie wyjścia** — React/Vue/Angular domyślnie escapują interpolację tekstu. Niebezpieczne furtki: `dangerouslySetInnerHTML`, `v-html`, `[innerHTML]`, `bypassSecurityTrust*`, atrybuty `href`/`src` z danymi użytkownika (`javascript:` URL).\n- **Sanityzacja HTML** od użytkownika (DOMPurify; w przyszłości natywne Sanitizer API / `setHTML`).\n- Używanie `textContent` zamiast `innerHTML`.\n- **Content Security Policy** i **Trusted Types** jako defense in depth.\n- `HttpOnly` cookies — XSS nie wykradnie sesji.",
+      "example": "```jsx\n// NIEBEZPIECZNE\n<div dangerouslySetInnerHTML={{ __html: comment }} />\n<a href={user.website}>www</a>            // 'javascript:alert(1)'\n\n// BEZPIECZNIEJ\nimport DOMPurify from 'dompurify';\n<div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(comment) }} />\nconst safeHref = /^https?:/i.test(user.website) ? user.website : '#';\n```",
+      "links": [
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        },
+        {
+          "title": "PortSwigger: DOM-based vulnerabilities",
+          "url": "https://portswigger.net/web-security/dom-based"
+        }
+      ],
+      "tags": [
+        "security",
+        "xss",
+        "owasp"
+      ]
+    },
+    {
+      "id": "fe-sec-csrf-basics",
+      "level": "junior",
+      "question": "Czym jest CSRF i jak się przed nim chronić?",
+      "questionEn": "What is CSRF and how do you protect against it?",
+      "answer": "**Cross-Site Request Forgery** wykorzystuje to, że przeglądarka **automatycznie dołącza cookies** do requestów do domeny. Złośliwa strona (np. ukryty formularz auto-submit lub `<img src>`) wysyła request do `bank.com/transfer`, a przeglądarka dokłada cookie sesji ofiary → serwer uznaje request za autentyczny. Atakujący nie widzi odpowiedzi — CSRF służy do **wykonania akcji** (zmiana e-maila, przelew).\n\nOchrona:\n- **SameSite cookies** (`Lax` domyślnie, `Strict` dla wrażliwych) — blokują cookies w cross-site POST/fetch.\n- **Anti-CSRF token** (synchronizer token lub signed double-submit cookie) — losowy token w formularzu/nagłówku, weryfikowany przez serwer; atakujący go nie zna.\n- **Sprawdzanie `Origin`/`Referer`** lub nagłówka `Sec-Fetch-Site` po stronie serwera dla requestów zmieniających stan.\n- **Custom header** (np. `X-Requested-With`) wymuszający CORS preflight — formularz z innej strony nie może go ustawić.\n- GET nigdy nie zmienia stanu.\n\nJeśli uwierzytelnianie opiera się wyłącznie na nagłówku `Authorization` dodawanym przez JS (a nie na cookies), klasyczny CSRF nie dotyczy — ale wtedy token jest narażony na XSS.",
+      "links": [
+        {
+          "title": "OWASP: CSRF Prevention Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+        },
+        {
+          "title": "web.dev: SameSite cookies explained",
+          "url": "https://web.dev/articles/samesite-cookies-explained"
+        }
+      ],
+      "tags": [
+        "security",
+        "csrf",
+        "owasp",
+        "cookies"
+      ]
+    },
+    {
+      "id": "fe-sec-csrf-vs-xss",
+      "level": "mid",
+      "question": "Porównaj CSRF i XSS — dlaczego ochrona przed CSRF nie pomaga, gdy masz XSS?",
+      "questionEn": "Compare CSRF and XSS — why doesn't CSRF protection help if you have XSS?",
+      "answer": "- **CSRF**: atakujący działa **z zewnątrz** (inna strona), wykorzystuje automatyczne dołączanie cookies. Nie wykonuje kodu na twojej stronie i **nie czyta odpowiedzi**. Ochrona: SameSite, tokeny CSRF, weryfikacja Origin.\n- **XSS**: atakujący wykonuje **kod w kontekście twojej strony** (twój origin). Ochrona: escapowanie/sanityzacja, CSP, Trusted Types.\n\nDlaczego XSS pokonuje ochronę CSRF: skrypt działa w tym samym originie, więc może **odczytać token CSRF** z DOM/meta tagu/cookie, wykonać `fetch` z tym tokenem, a requesty są **same-site** (SameSite nic nie blokuje) i mają poprawny `Origin`. Z perspektywy serwera są nieodróżnialne od działań użytkownika. Nawet `HttpOnly` cookie nie pomaga — atakujący nie musi go czytać, wystarczy że przeglądarka je dołączy.\n\nWniosek: XSS jest strictly \"silniejszą\" podatnością — **ochrona przed XSS jest warunkiem koniecznym** skuteczności ochrony CSRF (OWASP wprost to zaznacza). Dlatego w modelu zagrożeń priorytetem jest eliminacja XSS i ograniczenie jego skutków (CSP, Trusted Types, HttpOnly, krótkie sesje, re-autentykacja przy wrażliwych akcjach — np. potwierdzenie hasłem/2FA przelewu, której skrypt nie przejdzie).",
+      "links": [
+        {
+          "title": "OWASP: CSRF Prevention Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+        },
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "csrf",
+        "xss"
+      ]
+    },
+    {
+      "id": "fe-sec-csp",
+      "level": "mid",
+      "question": "Czym jest Content Security Policy i jak wdrożyć ją skutecznie (strict CSP)?",
+      "questionEn": "What is Content Security Policy and how do you deploy it effectively (strict CSP)?",
+      "answer": "**CSP** to nagłówek HTTP (`Content-Security-Policy`) definiujący, z jakich źródeł strona może ładować i wykonywać zasoby. Główny cel: **ograniczenie skutków XSS** — nawet jeśli atakujący wstrzyknie `<script>`, przeglądarka go nie wykona.\n\nPodejście **allowlist domen** (`script-src 'self' cdn.example.com`) okazało się słabe: łatwe do obejścia przez JSONP-endpointy i biblioteki na dozwolonych CDN (script gadgets), trudne w utrzymaniu.\n\n**Strict CSP** (rekomendacja Google/web.dev):\n- **Nonce-based**: `script-src 'nonce-{random}' 'strict-dynamic'; object-src 'none'; base-uri 'none';` — serwer generuje losowy nonce (≥128 bit) **dla każdej odpowiedzi** i dodaje go do każdego legalnego `<script nonce>`. Wstrzyknięty skrypt nie zna nonce'a.\n- **Hash-based** dla stron statycznych (SPA bez SSR): hashe inline skryptów.\n- **`'strict-dynamic'`** — skrypty załadowane przez zaufany skrypt też są zaufane (bundlery, loadery).\n- Bez `'unsafe-inline'` i `'unsafe-eval'`.\n\nInne dyrektywy: `frame-ancestors` (clickjacking), `form-action`, `connect-src`, `img-src`, `upgrade-insecure-requests`, `require-trusted-types-for 'script'`.\n\nWdrożenie: zacznij od **`Content-Security-Policy-Report-Only`** z `report-to`, zbieraj raporty, popraw kod (usuń inline handlery `onclick=`, `javascript:` URL-e), potem enforce. CSP to defense in depth, nie zamiennik poprawnego escapowania.",
+      "example": "```http\nContent-Security-Policy:\n  script-src 'nonce-r4nd0mB4se64' 'strict-dynamic' https:;\n  object-src 'none';\n  base-uri 'none';\n  frame-ancestors 'self';\n  require-trusted-types-for 'script';\n  report-to csp-endpoint\n```",
+      "followUps": [
+        "Dlaczego nonce nie może być stały/cache'owany w HTML na CDN?",
+        "Jak pogodzić strict CSP z Google Tag Managerem?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Mitigate XSS with a strict CSP",
+          "url": "https://web.dev/articles/strict-csp"
+        },
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "csp",
+        "xss"
+      ]
+    },
+    {
+      "id": "fe-sec-trusted-types",
+      "level": "senior",
+      "question": "Czym są Trusted Types i jak eliminują DOM-based XSS na poziomie architektury?",
+      "questionEn": "What are Trusted Types and how do they eliminate DOM-based XSS architecturally?",
+      "answer": "**Trusted Types** to mechanizm przeglądarki, który po włączeniu przez CSP (`require-trusted-types-for 'script'`) sprawia, że **niebezpieczne sinki DOM** (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `script.src`, `setTimeout(string)`, `iframe.srcdoc` itd.) **odrzucają zwykłe stringi** (TypeError). Akceptują tylko obiekty typów `TrustedHTML`, `TrustedScript`, `TrustedScriptURL`, które można utworzyć wyłącznie przez **zarejestrowane polityki** (`trustedTypes.createPolicy(name, { createHTML, ... })`).\n\nZmiana architektoniczna: zamiast szukać XSS w tysiącach miejsc w kodzie i zależnościach, **bezpieczeństwo koncentruje się w kilku politykach** (np. jedna wołająca DOMPurify), które łatwo audytować. Dyrektywa `trusted-types name1 name2` ogranicza, jakie polityki mogą powstać (np. blokuje tworzenie polityk przez 3rd party). Polityka `default` może łapać pozostałe przypadki przejściowo (logując je) podczas migracji.\n\nWdrożenie: tryb **Report-Only**, zebranie naruszeń (często w bibliotekach), refaktor na bezpieczne API (`textContent`, `setAttribute` dla bezpiecznych atrybutów, DOM API zamiast stringów HTML), polityki dla uzasadnionych przypadków, lint i code review dla `createPolicy`. Frameworki: Angular i Lit wspierają TT natywnie, React nie używa sinków poza `dangerouslySetInnerHTML` (tam podajesz TrustedHTML). Trusted Types są dostępne we wszystkich nowoczesnych przeglądarkach od niedawna (wcześniej tylko Chromium) — gdzie brak wsparcia, można użyć polyfilla lub zaakceptować brak egzekwowania.",
+      "example": "```js\nconst sanitizer = trustedTypes.createPolicy('app-html', {\n  createHTML: (input) => DOMPurify.sanitize(input, { RETURN_TRUSTED_TYPE: false }),\n});\nel.innerHTML = sanitizer.createHTML(userComment); // OK\nel.innerHTML = userComment;                       // TypeError przy włączonym TT\n```",
+      "links": [
+        {
+          "title": "MDN: Trusted Types API",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API"
+        },
+        {
+          "title": "web.dev: Prevent DOM-based XSS with Trusted Types",
+          "url": "https://web.dev/articles/trusted-types"
+        }
+      ],
+      "tags": [
+        "security",
+        "trusted-types",
+        "xss",
+        "csp"
+      ]
+    },
+    {
+      "id": "fe-sec-dom-clobbering",
+      "level": "senior",
+      "question": "Czym jest DOM clobbering i jak się przed nim bronić?",
+      "questionEn": "What is DOM clobbering and how do you defend against it?",
+      "answer": "**DOM clobbering** to technika, w której atakujący wstrzykuje **pozornie nieszkodliwy HTML bez skryptów** (często przepuszczany przez sanitizery), aby **nadpisać zmienne globalne lub właściwości obiektów DOM**, z których korzysta legalny JavaScript — i w ten sposób zmienić jego zachowanie (np. doprowadzić do XSS, przekierowania, obejścia CSP).\n\nMechanizm: elementy z atrybutem `id` lub `name` stają się **named properties** na `window` i `document` (`<img name=\"x\">` → `document.x`), a `<form>` udostępnia swoje kontrolki przez nazwę (`form.action` może zostać przesłonięte przez `<input name=\"action\">`). Kolekcje (`HTMLCollection`) przy kilku elementach o tym samym id pozwalają budować zagnieżdżone ścieżki (`x.y`), a `<a href>` w kontekście stringa zwraca swój URL (`toString`).\n\nPrzykład podatnego kodu: `const config = window.config || { scriptUrl: '/default.js' }` — wstrzyknięte `<a id=\"config\"><a id=\"config\" name=\"scriptUrl\" href=\"https://evil/x.js\">` sprawia, że `config.scriptUrl` wskazuje na skrypt atakującego.\n\nObrona:\n- Nie polegaj na globalnych zmiennych sprawdzanych przez `||` / `typeof`; używaj modułów i `const` w scope (zmienne zadeklarowane `let/const` nie są clobberowane).\n- Sprawdzaj typy (`instanceof HTMLFormElement`, `typeof x === 'string'`), używaj `Object.hasOwn` na zwykłych obiektach.\n- Sanityzacja HTML z ochroną przed clobberingiem (DOMPurify domyślnie usuwa niebezpieczne `id`/`name` — `SANITIZE_DOM`, opcja `SANITIZE_NAMED_PROPS` prefiksuje nazwy).\n- Unikaj `document.X`/`window.X` do pobierania elementów — `getElementById`/`querySelector`.\n- CSP ogranicza skutki (nie załaduje skryptu z obcej domeny), ale nie chroni przed nadużyciem istniejącego kodu.",
+      "example": "```html\n<!-- payload przepuszczony przez sanitizer (brak <script>) -->\n<a id=\"defaultAvatar\"></a><a id=\"defaultAvatar\" name=\"avatar\" href=\"cid:&quot;onerror=alert(1)//\">\n<script>\n  // podatny kod:\n  let avatar = window.defaultAvatar || { avatar: '/img/default.png' };\n  img.src = avatar.avatar; // kontrolowane przez atakującego\n</script>\n```",
+      "links": [
+        {
+          "title": "PortSwigger: DOM clobbering",
+          "url": "https://portswigger.net/web-security/dom-based/dom-clobbering"
+        },
+        {
+          "title": "OWASP: DOM Clobbering Prevention Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/DOM_Clobbering_Prevention_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "dom-clobbering",
+        "xss"
+      ]
+    },
+    {
+      "id": "fe-sec-prototype-pollution",
+      "level": "senior",
+      "question": "Czym jest prototype pollution, jak dochodzi do eksploatacji po stronie klienta i jak temu zapobiegać?",
+      "questionEn": "What is prototype pollution, how is it exploited client-side and how do you prevent it?",
+      "answer": "**Prototype pollution** to podatność, w której atakujący dodaje lub modyfikuje właściwości **prototypu obiektów** (najczęściej `Object.prototype`), przez co \"zatruta\" właściwość pojawia się na wszystkich obiektach w aplikacji, które jej nie definiują same.\n\nDwie fazy:\n1. **Źródło (pollution)**: kod rekurencyjnie łączy/ustawia klucze kontrolowane przez użytkownika — deep merge, `set(obj, path, value)`, parsery query stringów (`?__proto__[isAdmin]=true`), `JSON.parse` + merge. Klucze `__proto__`, `constructor.prototype` prowadzą do prototypu.\n2. **Gadget (exploitation)**: legalny kod czyta właściwość, której nie ma na obiekcie, i używa jej w niebezpiecznym miejscu — np. opcje biblioteki (`options.html`, `config.transport_url`, `scriptSrc`) → **DOM XSS**, obejście sanitizera, zmiana logiki autoryzacji po stronie klienta. W Node.js może prowadzić do RCE (opcje `child_process`).\n\nZapobieganie:\n- Walidacja wejścia schematem (allowlista kluczy), odrzucanie `__proto__`, `constructor`, `prototype` w ścieżkach — pamiętaj, że blokada tylko `__proto__` nie wystarczy.\n- Obiekty bez prototypu: `Object.create(null)` dla słowników, **`Map`** zamiast obiektów do danych key-value.\n- `Object.hasOwn()` przy odczycie opcji zamiast zwykłego dostępu; domyślne wartości przez spread znanych kluczy.\n- `Object.freeze(Object.prototype)` (defense in depth — może łamać stare biblioteki), w Node `--disable-proto=delete`.\n- Aktualne zależności (lodash, jQuery, parsery query miały takie CVE), SCA (npm audit, Snyk).",
+      "example": "```js\nfunction merge(target, src) {               // PODATNE\n  for (const k in src) {\n    if (typeof src[k] === 'object') merge(target[k] ??= {}, src[k]);\n    else target[k] = src[k];\n  }\n}\nmerge({}, JSON.parse('{\"__proto__\": {\"isAdmin\": true}}'));\n({}).isAdmin; // true – wszystkie obiekty zatrute\n\n// Bezpieczniej\nconst BLOCKED = new Set(['__proto__', 'constructor', 'prototype']);\nfor (const k of Object.keys(src)) if (BLOCKED.has(k)) continue;\n```",
+      "links": [
+        {
+          "title": "MDN: JavaScript prototype pollution",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution"
+        },
+        {
+          "title": "OWASP: Prototype Pollution Prevention Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html"
+        },
+        {
+          "title": "PortSwigger: Preventing prototype pollution",
+          "url": "https://portswigger.net/web-security/prototype-pollution/preventing"
+        }
+      ],
+      "tags": [
+        "security",
+        "prototype-pollution",
+        "javascript"
+      ]
+    },
+    {
+      "id": "fe-sec-clickjacking",
+      "level": "mid",
+      "question": "Czym jest clickjacking i jak się przed nim chronić?",
+      "questionEn": "What is clickjacking and how do you protect against it?",
+      "answer": "**Clickjacking** (UI redressing) polega na osadzeniu twojej strony w niewidocznym (`opacity: 0`) lub zamaskowanym `<iframe>` na stronie atakującego i nakłonieniu użytkownika do kliknięcia czegoś, co w rzeczywistości jest przyciskiem na twojej stronie (np. \"Usuń konto\", \"Zatwierdź przelew\", \"Udziel uprawnień\"). Użytkownik jest zalogowany, więc akcja się wykona.\n\nOchrona — zabronienie osadzania strony w ramkach przez obce originy:\n- **CSP `frame-ancestors`** — nowoczesny standard: `frame-ancestors 'none'` (nigdzie) lub `'self' https://partner.example.com`. Zastępuje X-Frame-Options; obsługuje wiele originów.\n- **`X-Frame-Options: DENY | SAMEORIGIN`** — starszy nagłówek, warto wysyłać równolegle dla starych przeglądarek. Oba działają **tylko jako nagłówki HTTP**, nie jako `<meta>`.\n- **SameSite cookies** — w iframie cross-site cookie z `Lax/Strict` nie zostanie wysłane, więc użytkownik nie będzie zalogowany.\n- Dla wrażliwych akcji: potwierdzenie (re-autentykacja), IntersectionObserver v2 (`isVisible`) dla widgetów, które muszą być osadzalne.\n\nStary \"frame busting\" w JS (`if (top !== self) top.location = self.location`) jest zawodny (można go obejść `sandbox` na iframe).",
+      "example": "```http\nContent-Security-Policy: frame-ancestors 'self'\nX-Frame-Options: SAMEORIGIN\n```",
+      "links": [
+        {
+          "title": "MDN Glossary: Clickjacking",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Clickjacking"
+        },
+        {
+          "title": "OWASP: Clickjacking Defense Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "clickjacking",
+        "headers"
+      ]
+    },
+    {
+      "id": "fe-sec-security-headers",
+      "level": "mid",
+      "question": "Jakie nagłówki bezpieczeństwa powinna wysyłać aplikacja webowa?",
+      "questionEn": "Which security headers should a web app send?",
+      "answer": "- **`Content-Security-Policy`** — kontrola źródeł skryptów i innych zasobów (strict CSP z nonce), `frame-ancestors`.\n- **`Strict-Transport-Security`** (HSTS): `max-age=63072000; includeSubDomains; preload` — wymusza HTTPS, chroni przed SSL stripping.\n- **`X-Content-Type-Options: nosniff`** — zakaz MIME sniffingu (np. wykonania pliku tekstowego jako skryptu).\n- **`Referrer-Policy: strict-origin-when-cross-origin`** (lub ostrzejsze) — nie wysyłaj pełnych URL-i (z tokenami w query) do obcych domen.\n- **`Permissions-Policy`** — wyłączenie niepotrzebnych funkcji (kamera, mikrofon, geolokalizacja, `interest-cohort`) dla strony i iframe'ów.\n- **`X-Frame-Options`** — dla starszych przeglądarek obok `frame-ancestors`.\n- **`Cross-Origin-Opener-Policy: same-origin`** — izolacja okna od popupów cross-origin (ochrona przed XS-Leaks, tabnabbing); z **COEP** daje cross-origin isolation.\n- **`Cross-Origin-Resource-Policy`** — kto może osadzać twoje zasoby.\n- Cookies: `Secure; HttpOnly; SameSite`, prefiks `__Host-`.\n\nWeryfikacja: Mozilla Observatory, securityheaders.com, testy w CI. Nagłówki ustawia się najczęściej na poziomie CDN/reverse proxy lub middleware frameworka.",
+      "links": [
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "headers",
+        "https"
+      ]
+    },
+    {
+      "id": "fe-sec-supply-chain",
+      "level": "senior",
+      "question": "Jak chronisz aplikację frontendową przed atakami na łańcuch dostaw (npm, CDN, 3rd party scripts)?",
+      "questionEn": "How do you protect a frontend app against supply chain attacks (npm, CDN, 3rd party scripts)?",
+      "answer": "Frontend wykonuje w przeglądarce użytkownika setki zależności i skrypty firm trzecich — każda z nich ma pełny dostęp do DOM, danych i sesji (przykłady: event-stream, ua-parser-js, polyfill.io przejęty w 2024, Magecart skimming kart płatniczych).\n\nZależności npm:\n- **Lockfile** w repo i `npm ci` w CI; pinning wersji; przegląd zmian lockfile w PR.\n- SCA: `npm audit`, Dependabot/Renovate, Snyk, Socket (analiza zachowania paczek: install scripts, dostęp do sieci).\n- Ograniczenie **install scripts** (`--ignore-scripts`, allowlista), minimalizacja liczby zależności, ocena utrzymania paczki (maintainerzy, popularność), weryfikacja provenance (npm provenance, sigstore).\n- Prywatny registry/proxy z kwarantanną nowych wersji (np. odczekanie kilku dni przed adopcją).\n\nSkrypty zewnętrzne i CDN:\n- **Subresource Integrity** (`integrity=\"sha384-...\" crossorigin`) dla wersjonowanych zasobów z CDN — zmiana treści = blokada.\n- Self-hosting krytycznych bibliotek zamiast publicznych CDN.\n- **CSP** (strict, `connect-src` ograniczające eksfiltrację), **Trusted Types**, izolacja 3rd party w iframe z `sandbox` lub w workerze.\n- Szczególnie na stronach płatności: minimum skryptów (wymóg PCI DSS 4.0 — inwentaryzacja i integralność skryptów na stronach płatności), monitoring zmian skryptów.\n\nProces: SBOM, właściciel każdego tagu 3rd party, regularny przegląd, plan reakcji na incydent (szybki rollback, rotacja sekretów — których i tak nie powinno być w bundlu frontendu).",
+      "example": "```html\n<script src=\"https://cdn.example.com/lib@4.2.1/lib.min.js\"\n        integrity=\"sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC\"\n        crossorigin=\"anonymous\"></script>\n```",
+      "links": [
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "supply-chain",
+        "npm",
+        "sri"
+      ]
+    },
+    {
+      "id": "fe-sec-owasp-top10-frontend",
+      "level": "junior",
+      "question": "Które ryzyka z OWASP Top 10 dotyczą frontendu i co frontendowiec może zrobić?",
+      "questionEn": "Which OWASP Top 10 risks affect the frontend and what can a frontend developer do?",
+      "answer": "OWASP Top 10 to lista najpoważniejszych ryzyk aplikacji webowych. Dla frontendu najważniejsze:\n- **Broken Access Control** — ukrycie przycisku w UI to nie autoryzacja; każde uprawnienie musi być sprawdzane na serwerze. Frontend nie może ufać sobie samemu (kod klienta da się zmodyfikować).\n- **Injection** (w tym **XSS**) — escapowanie, sanityzacja, CSP, unikanie `innerHTML`/`eval`.\n- **Cryptographic Failures** — HTTPS wszędzie, brak sekretów (kluczy API z uprawnieniami) w bundlu JS (wszystko w bundlu jest publiczne!), brak wrażliwych danych w URL i localStorage.\n- **Security Misconfiguration** — nagłówki bezpieczeństwa, wyłączone source mapy lub ograniczony dostęp do nich na produkcji (opcjonalnie), komunikaty błędów bez szczegółów.\n- **Vulnerable and Outdated Components** / Software Supply Chain — aktualizacja zależności, audyt.\n- **Identification and Authentication Failures** — bezpieczne przechowywanie tokenów, wylogowanie czyszczące stan, ochrona przed CSRF.\n- **Security Logging and Monitoring** — raportowanie błędów i naruszeń CSP.\n\nKluczowa myśl: **walidacja po stronie klienta to UX, nie bezpieczeństwo** — serwer zawsze waliduje ponownie.",
+      "links": [
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "owasp",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-sec-open-redirect-url-handling",
+      "level": "mid",
+      "question": "Jak bezpiecznie obsługiwać URL-e od użytkownika (open redirect, `javascript:` URL, `target=_blank`)?",
+      "questionEn": "How do you safely handle user-provided URLs (open redirect, javascript: URLs, target=_blank)?",
+      "answer": "Typowe problemy:\n- **Open redirect**: `/login?returnTo=https://evil.com` — po zalogowaniu przekierowanie na stronę phishingową wyglądającą wiarygodnie (link zaczyna się od twojej domeny). Może też posłużyć do wycieku tokenów OAuth. Rozwiązanie: allowlista ścieżek/hostów, akceptowanie tylko **ścieżek względnych** sprawdzonych przez `new URL(value, location.origin)` i porównanie `origin` (uwaga na `//evil.com`, `/\\evil.com`, `https:evil.com`).\n- **`javascript:` URL** w `href`/`src`/`location` → XSS. Waliduj schemat (`http:`, `https:`, `mailto:`) parsując przez `URL`, a nie regexem na surowym stringu. React ostrzega przed `javascript:` URL-ami i planuje je blokować.\n- **`target=\"_blank\"`**: otwarta strona miała dostęp do `window.opener` i mogła podmienić oryginalną kartę (**reverse tabnabbing**). Nowoczesne przeglądarki domyślnie stosują `noopener` dla `_blank`, ale warto jawnie dodać `rel=\"noopener noreferrer\"` dla linków zewnętrznych (oraz COOP).\n- Dane wrażliwe w URL (tokeny resetu hasła) wyciekają przez Referer, historię, logi — `Referrer-Policy`, krótki czas życia tokenów.",
+      "example": "```js\nfunction safeRedirect(target) {\n  try {\n    const url = new URL(target, location.origin);\n    if (url.origin === location.origin) return url.pathname + url.search + url.hash;\n  } catch {}\n  return '/';\n}\n```",
+      "links": [
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "urls",
+        "open-redirect",
+        "xss"
+      ]
+    },
+    {
+      "id": "fe-sec-secrets-frontend",
+      "level": "junior",
+      "question": "Czy można trzymać klucze API w kodzie frontendu lub zmiennych środowiskowych bundlera?",
+      "questionEn": "Can you store API keys in frontend code or bundler env variables?",
+      "answer": "Nie, jeśli są to **sekrety**. Wszystko, co trafia do bundla JS (w tym `import.meta.env.VITE_*`, `process.env.NEXT_PUBLIC_*`, `REACT_APP_*`), jest **publiczne** — każdy może je odczytać w DevTools, source mapach lub pobierając plik JS. Prefiksy \"public\" w nazwach zmiennych istnieją właśnie po to, by jasno oznaczyć, co trafia do klienta.\n\nCo wolno: klucze **publiczne z założenia**, ograniczone po stronie dostawcy (np. Google Maps key ograniczony do domeny i API, publishable key Stripe, Sentry DSN, Firebase config — przy poprawnie skonfigurowanych regułach bezpieczeństwa).\n\nSekrety (klucze z uprawnieniami zapisu, klucze płatności, tokeny do LLM API, dane do bazy) muszą zostać na serwerze: **BFF / API route / serverless function** jako proxy, które dodaje klucz i egzekwuje autoryzację oraz rate limiting. Jeśli sekret wyciekł do repo/bundla — **rotacja** klucza (usunięcie z historii git nie wystarczy).",
+      "links": [
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "secrets",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-sec-iframe-sandbox",
+      "level": "senior",
+      "question": "Jak bezpiecznie osadzać niezaufaną treść (widgety, HTML od użytkowników, mikrofrontendy) w aplikacji?",
+      "questionEn": "How do you safely embed untrusted content (widgets, user HTML, micro-frontends) in an app?",
+      "answer": "Zasada: niezaufany kod nie może działać w twoim originie. Opcje od najsilniejszej izolacji:\n\n- **`<iframe>` z innego originu** (najlepiej osobny site, np. `usercontent-example.net`, jak robią GitHub/Google): Same-Origin Policy oddziela storage, cookies, DOM. Dodaj **`sandbox`** z minimalnym zestawem uprawnień (`allow-scripts`, ewentualnie `allow-forms`, `allow-popups`) — **nigdy** `allow-scripts` + `allow-same-origin` razem dla treści z twojego originu (skrypt może wtedy zdjąć sandbox). `allow` (Permissions Policy) ogranicza kamery, geolokalizację itd. `csp` attribute / `credentialless` iframe dla dodatkowej izolacji.\n- **`srcdoc` + `sandbox` bez `allow-same-origin`** — treść dostaje unikalny \"opaque origin\", nie ma dostępu do twoich cookies i storage.\n- Komunikacja tylko przez **`postMessage`** z walidacją `origin` i schematu wiadomości.\n- **Sanityzacja HTML** (DOMPurify) dla treści renderowanych bezpośrednio w DOM — tylko gdy nie potrzebujesz skryptów; plus Trusted Types i CSP.\n- **Shadow DOM** to izolacja stylów, **nie bezpieczeństwa** — skrypty w tym samym dokumencie mają pełny dostęp.\n- **Mikrofrontendy** (Module Federation) działają w jednym originie — to izolacja organizacyjna, nie bezpieczeństwa; zaufanie wymaga kontroli łańcucha dostaw i code review.\n\nTrade-offy: iframe = koszt wydajności (osobny dokument, często osobny proces), trudności z rozmiarem (auto-resize przez postMessage), a11y i focus management, SEO. Dla treści rich-text (komentarze, CMS) zwykle wystarczy sanityzacja + CSP; dla wykonywanego kodu (pluginy, edytory kodu, widgety partnerów) — sandboxowany iframe cross-site.",
+      "example": "```html\n<iframe\n  src=\"https://sandbox-usercontent.example.net/render?id=42\"\n  sandbox=\"allow-scripts\"\n  allow=\"clipboard-write 'none'; camera 'none'\"\n  referrerpolicy=\"no-referrer\"\n  loading=\"lazy\"\n  title=\"Podgląd treści użytkownika\"></iframe>\n```",
+      "links": [
+        {
+          "title": "OWASP: Web Frontend Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Frontend_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "iframe",
+        "sandbox",
+        "architecture"
+      ]
+    }
+  ]
+}

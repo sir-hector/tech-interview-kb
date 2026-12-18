@@ -1,0 +1,457 @@
+{
+  "domain": "frontend",
+  "category": "Architektura frontendu i system design",
+  "categorySlug": "frontend-architecture",
+  "questions": [
+    {
+      "id": "fe-arch-component-architecture",
+      "level": "junior",
+      "question": "Jak dzielisz UI na komponenty? Czym są komponenty prezentacyjne i kontenerowe?",
+      "questionEn": "How do you split UI into components? What are presentational vs container components?",
+      "answer": "Komponent powinien mieć **jedną odpowiedzialność** i czytelne API (props). Podział: zaczynasz od makiety, wyodrębniasz powtarzalne elementy i granice danych (*Thinking in React*). Klasyczny podział: **prezentacyjne** (dumb) – tylko wygląd, dane przez props, łatwe do testowania i Storybooka; **kontenerowe** (smart) – pobierają dane, trzymają state, przekazują dalej. Dziś rolę kontenera często pełnią custom hooki/composables (logika) lub Server Components (dane), ale idea separacji logiki od widoku pozostaje.\n\nDobre praktyki: kolokacja (komponent, style, testy, story w jednym folderze), unikanie „god components” (>300 linii, wiele odpowiedzialności), kompozycja przez `children`/sloty zamiast dziesiątek booleanowych propsów (`isPrimary`, `isLarge`, `hasIcon` → warianty), stabilne nazwy i typowane propsy. Pułapka: zbyt wczesna abstrakcja – lepiej zduplikować dwa razy, wyabstrahować za trzecim (*rule of three*).",
+      "followUps": [
+        "Kiedy komponent jest za duży?",
+        "Jak hooki zmieniły wzorzec container/presentational?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Sharing State Between Components",
+          "url": "https://react.dev/learn/sharing-state-between-components"
+        },
+        {
+          "title": "Codecentric: Feature-Sliced Design and good frontend architecture",
+          "url": "https://www.codecentric.de/en/knowledge-hub/blog/feature-sliced-design-and-good-frontend-architecture"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "components"
+      ]
+    },
+    {
+      "id": "fe-arch-folder-structure-fsd",
+      "level": "mid",
+      "question": "Jak organizujesz strukturę katalogów dużej aplikacji frontendowej? Czym jest Feature-Sliced Design?",
+      "questionEn": "How do you organize folder structure in a large frontend app? What is Feature-Sliced Design?",
+      "answer": "Dwa podejścia: **by type** (`components/`, `hooks/`, `services/`) – proste na start, ale w dużym projekcie zmiana jednej funkcjonalności dotyka wielu katalogów; **by feature/domain** (`features/cart/`, `features/checkout/`) – kod jednej funkcjonalności razem, łatwiejsze ownership zespołów i usuwanie funkcji.\n\n**Feature-Sliced Design (FSD)** formalizuje podejście domenowe w trzech poziomach: **layers** (od góry: `app`, `pages`, `widgets`, `features`, `entities`, `shared`), **slices** (domeny biznesowe w warstwie, np. `entities/user`, `features/add-to-cart`) i **segments** (techniczne: `ui`, `model`, `api`, `lib`). Reguła importów: moduł może importować **tylko z warstw niższych**, slices w tej samej warstwie nie znają się nawzajem, a każdy slice wystawia **public API** (`index.ts`) – bez głębokich importów.\n\nEgzekwowanie granic: ESLint (`eslint-plugin-boundaries`, `import/no-restricted-paths`, steiger dla FSD), w monorepo – osobne paczki z jawnymi zależnościami. Trade-off: FSD ma krzywą uczenia i wymaga decyzji „feature czy entity?”; dla mniejszych projektów wystarczy prosty podział feature-based + `shared`.",
+      "followUps": [
+        "Jak wymusić granice importów?",
+        "Gdzie w FSD umieścić logikę współdzieloną przez dwie funkcje?"
+      ],
+      "links": [
+        {
+          "title": "Codecentric: Feature-Sliced Design and good frontend architecture",
+          "url": "https://www.codecentric.de/en/knowledge-hub/blog/feature-sliced-design-and-good-frontend-architecture"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "fsd",
+        "structure"
+      ]
+    },
+    {
+      "id": "fe-arch-design-system",
+      "level": "mid",
+      "question": "Jak zbudować i utrzymywać design system?",
+      "questionEn": "How do you build and maintain a design system?",
+      "answer": "Design system to **wspólny język** projektantów i deweloperów: design tokens, komponenty, wzorce, dokumentacja i zasady (a11y, content). Warstwy: (1) **design tokens** – kolory, typografia, spacing, radius, cienie jako zmienne (najlepiej źródło w formacie W3C Design Tokens / Style Dictionary → CSS custom properties, TS, Figma variables), z tokenami semantycznymi (`color-bg-danger`) nad prymitywnymi (`red-600`), co umożliwia theming/dark mode; (2) **prymitywy i komponenty** – często oparte na headless bibliotekach (Radix, React Aria, Ark) dla poprawnej dostępności; (3) **dokumentacja** – Storybook z przykładami, propsami, do/don't; (4) **jakość** – visual regression, testy interakcji, a11y.\n\nDystrybucja: paczka npm wersjonowana semver (changesets), changelog, codemody przy breaking changes; alternatywnie copy-paste model (shadcn/ui) – pełna kontrola, ale brak centralnych aktualizacji. API komponentów: warianty zamiast booleanów, kompozycja (compound components, `asChild`), poprawne przekazywanie `ref` i atrybutów, kontrolowany i niekontrolowany tryb.\n\nOrganizacja: zespół platformowy + model kontrybucji (federacyjny), metryki adopcji, proces dodawania komponentów, deprecation policy. Największe ryzyko: system, którego nikt nie używa, bo jest za sztywny lub za wolno ewoluuje.",
+      "followUps": [
+        "Tokeny prymitywne vs semantyczne?",
+        "Paczka npm vs model shadcn – trade-offy?"
+      ],
+      "links": [
+        {
+          "title": "Storybook: Visual tests",
+          "url": "https://storybook.js.org/docs/writing-tests/visual-testing"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "design-system"
+      ]
+    },
+    {
+      "id": "fe-arch-monorepo",
+      "level": "mid",
+      "question": "Jakie są zalety i wady monorepo na froncie? Jak działają Turborepo/Nx?",
+      "questionEn": "What are the pros and cons of a frontend monorepo? How do Turborepo/Nx work?",
+      "answer": "**Monorepo** – wiele aplikacji i paczek (design system, utils, klient API, config ESLint/TS) w jednym repozytorium, połączonych przez **workspaces** (pnpm/npm/yarn). Zalety: atomowe zmiany przekrojowe (zmiana API + wszystkich konsumentów w jednym PR), współdzielenie kodu bez publikowania, jednolite narzędzia i wersje zależności, łatwiejszy refaktor. Wady: skala CI (budowanie wszystkiego), uprawnienia i ownership (CODEOWNERS), ryzyko silnego sprzężenia, wymagany tooling, wolniejsze operacje git w ogromnej skali.\n\n**Turborepo/Nx** rozwiązują problem skali: budują **graf zadań** na podstawie zależności między paczkami, uruchamiają zadania **równolegle** we właściwej kolejności, **cache'ują wyniki** po hashu wejść (kod, zależności, env) – lokalnie i zdalnie (*remote cache* współdzielony z CI), więc niezmienione paczki nie są ponownie budowane/testowane. Nx dodaje `affected` (tylko projekty dotknięte zmianą względem bazowego brancha), generatory, reguły granic modułów. Turborepo jest lżejszy; ma m.in. `turbo prune` do odchudzania obrazów Docker.\n\nDobre praktyki: wewnętrzne paczki z jawnym public API (`exports`), wspólny `tsconfig` bazowy, project references lub kompilacja przez bundler aplikacji, changesets do wersjonowania publikowanych paczek.",
+      "followUps": [
+        "Jak remote cache przyspiesza CI?",
+        "Monorepo vs polyrepo dla micro-frontendów?"
+      ],
+      "links": [
+        {
+          "title": "Turborepo: Monorepo Handbook",
+          "url": "https://turborepo.dev/docs/handbook"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "monorepo",
+        "tooling"
+      ]
+    },
+    {
+      "id": "fe-arch-micro-frontends",
+      "level": "mid",
+      "question": "Czym są micro-frontendy, kiedy mają sens i jakie są metody integracji?",
+      "questionEn": "What are micro-frontends, when do they make sense and what integration methods exist?",
+      "answer": "Micro-frontendy to styl architektury, w którym **niezależnie dostarczane aplikacje frontendowe** składają się w jedną całość (Cam Jackson, martinfowler.com). Każdy zespół posiada pionowy wycinek domeny end-to-end (UI + BFF + backend), z własnym repo/pipeline i **niezależnym deployem**.\n\nKiedy mają sens: wiele zespołów (np. 5+) pracujących nad jednym produktem, potrzeba niezależnych wydań, migracja legacy (strangler fig – nowy framework obok starego), różne cykle życia części systemu. Kiedy nie: mały zespół, jeden produkt – koszt złożoności przewyższa zyski (często wystarczy dobrze podzielony monolit/monorepo).\n\nMetody integracji: **build-time** (paczki npm – prosto, ale traci się niezależny deploy); **server-side composition** (SSI/ESI, Podium, fragmenty składane na serwerze/edge); **run-time w przeglądarce**: Module Federation, import maps + ES modules (SystemJS), **single-spa** (orkiestrator montujący aplikacje per route), Web Components jako kontrakt, **iframe** (pełna izolacja kosztem UX, a11y i wydajności); **routing-level** – osobne aplikacje pod różnymi ścieżkami za reverse proxy (najprostsze).\n\nKoszty: duplikacja zależności i większe payloady, spójność UX (wspólny design system), komunikacja między MFE, wersjonowanie współdzielonych bibliotek, testy integracyjne całości, obserwowalność.",
+      "followUps": [
+        "Jak MFE komunikują się ze sobą?",
+        "Kiedy routing-level split wystarczy?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler (Cam Jackson): Micro Frontends",
+          "url": "https://martinfowler.com/articles/micro-frontends.html"
+        },
+        {
+          "title": "single-spa: Microfrontends concept",
+          "url": "https://single-spa.js.org/docs/microfrontends-concept"
+        },
+        {
+          "title": "webpack: Module Federation",
+          "url": "https://webpack.js.org/concepts/module-federation"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "micro-frontends"
+      ]
+    },
+    {
+      "id": "fe-arch-mfe-orchestration",
+      "level": "senior",
+      "question": "Jak zaprojektować orkiestrację micro-frontendów (app shell, routing, komunikacja, współdzielony stan)?",
+      "questionEn": "How do you design micro-frontend orchestration (app shell, routing, communication, shared state)?",
+      "answer": "**App shell / host**: cienka aplikacja odpowiedzialna za layout, top-level routing, uwierzytelnianie, ładowanie MFE i obsługę błędów. Nie powinna zawierać logiki domenowej.\n\n**Ładowanie i cykl życia**: rejestr MFE (manifest JSON z URL-ami wersji – pozwala zmieniać wersje bez redeployu hosta, canary, rollback); kontrakt lifecycle `bootstrap/mount/unmount` (single-spa: aplikacje per route i *parcels* dla komponentów bez routingu); lazy loading per route; preloading przewidywanych MFE.\n\n**Routing**: host mapuje prefiksy ścieżek na MFE, MFE obsługuje podtrasy; wspólna historia przeglądarki (jedna instancja `history` lub nasłuchiwanie `popstate`), unikanie walczących routerów.\n\n**Komunikacja**: preferuj **luźne sprzężenie** – Custom Events na `window`/event bus z wersjonowanymi, typowanymi kontraktami, URL jako współdzielony stan, props przekazywane przy montowaniu. Unikaj współdzielonego globalnego store'a między zespołami (rozproszony monolit). Dane współdzielone (user, uprawnienia, feature flags) – dostarczane przez host jako read-only kontekst.\n\n**Izolacja i odporność**: error boundary per MFE (awaria jednego nie kładzie całości), timeouty ładowania i fallback UI, izolacja CSS (CSS Modules, prefiksy, Shadow DOM), brak globalnych side-effectów, sandboxing zmiennych globalnych.\n\n**Współdzielone zależności**: Module Federation `shared` z `singleton` dla React/routera, polityka wersji; design system jako współdzielona paczka.\n\n**Operacje**: niezależne pipeline'y, contract tests między hostem a MFE, testy E2E kompozycji, rozproszony tracing/RUM z tagiem MFE, budżety wydajności per MFE.",
+      "followUps": [
+        "Jak zrobić rollback jednego MFE bez deployu hosta?",
+        "Dlaczego współdzielony Redux store między MFE to anty-wzorzec?"
+      ],
+      "links": [
+        {
+          "title": "single-spa: Microfrontends concept",
+          "url": "https://single-spa.js.org/docs/microfrontends-concept"
+        },
+        {
+          "title": "single-spa: Recommended setup",
+          "url": "https://single-spa.js.org/docs/recommended-setup"
+        },
+        {
+          "title": "Martin Fowler (Cam Jackson): Micro Frontends",
+          "url": "https://martinfowler.com/articles/micro-frontends.html"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "micro-frontends",
+        "orchestration"
+      ]
+    },
+    {
+      "id": "fe-arch-module-federation",
+      "level": "senior",
+      "question": "Jak działa Module Federation i jakie są jego pułapki?",
+      "questionEn": "How does Module Federation work and what are its pitfalls?",
+      "answer": "Module Federation (webpack 5, dziś także Rspack, Vite przez pluginy oraz projekt **Module Federation 2.0** z runtime, manifestem i typami) pozwala **osobno budowanym aplikacjom dzielić kod w runtime**. Role: **remote** wystawia moduły (`exposes: { './Cart': './src/Cart' }`) przez plik wejściowy `remoteEntry.js` (kontener); **host** konsumuje je (`remotes: { cart: 'cart@https://cdn/cart/remoteEntry.js' }`) i importuje dynamicznie `import('cart/Cart')`. Aplikacja może być jednocześnie hostem i remote.\n\n**Shared**: biblioteki wspólne (`react`, `react-dom`, router, design system) deklarowane w `shared` z `singleton: true` i `requiredVersion` – runtime negocjuje, którą wersję załadować (*share scope*), więc React ładuje się raz. Niezbędne, bo dwie instancje Reacta = błędy hooków i zgubiony context.\n\nPułapki: (1) **niezgodność wersji** shared – singleton z niespełnionym zakresem daje ostrzeżenie i ryzyko runtime bugów; (2) **brak typów** między repozytoriami (MF 2.0 generuje typy, alternatywnie paczka z kontraktami); (3) **dostępność remote** – awaria CDN remote'a = błąd hosta; potrzebne error boundaries i fallbacki; (4) **cache i wersjonowanie** `remoteEntry.js` (nie może być cache'owany długo, w przeciwieństwie do chunków z hashem); (5) waterfall ładowania (host → remoteEntry → chunki) – preload; (6) eager vs lazy konsumpcja shared („Shared module is not available for eager consumption” – async boundary `import('./bootstrap')`); (7) SSR z federacją jest skomplikowany; (8) bezpieczeństwo – wykonujesz kod z innego origin (CSP, SRI trudne przy dynamicznych URL).",
+      "example": "```js\n// webpack.config.js hosta\nnew ModuleFederationPlugin({\n  name: \"shell\",\n  remotes: { cart: \"cart@https://cdn.example.com/cart/remoteEntry.js\" },\n  shared: { react: { singleton: true, requiredVersion: \"^19.0.0\" },\n            \"react-dom\": { singleton: true, requiredVersion: \"^19.0.0\" } },\n});\n```",
+      "followUps": [
+        "Dlaczego React musi być singletonem?",
+        "Co to jest async boundary (bootstrap.js)?"
+      ],
+      "links": [
+        {
+          "title": "webpack: Module Federation",
+          "url": "https://webpack.js.org/concepts/module-federation"
+        },
+        {
+          "title": "webpack: ModuleFederationPlugin",
+          "url": "https://docs.webpack.js.org/plugins/module-federation-plugin"
+        },
+        {
+          "title": "single-spa: Recommended setup",
+          "url": "https://single-spa.js.org/docs/recommended-setup"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "module-federation",
+        "micro-frontends",
+        "webpack"
+      ]
+    },
+    {
+      "id": "fe-arch-i18n",
+      "level": "mid",
+      "question": "Jak zaprojektować internacjonalizację (i18n) aplikacji frontendowej?",
+      "questionEn": "How do you design internationalization (i18n) for a frontend app?",
+      "answer": "Elementy: (1) **teksty** w plikach komunikatów (JSON/ICU) z kluczami, nie konkatenacja stringów; **ICU MessageFormat** dla pluralizacji (polski ma formy *one/few/many*: 1 plik, 2 pliki, 5 plików), rodzaju i zmiennych; biblioteki: i18next/react-i18next, FormatJS (react-intl), vue-i18n, next-intl; (2) **formatowanie** dat, liczb, walut, list i czasu względnego przez **`Intl`** (`Intl.NumberFormat`, `DateTimeFormat`, `PluralRules`, `RelativeTimeFormat`) z jawnym locale i strefą czasową; (3) **routing i SEO** – locale w ścieżce (`/pl/...`), `hreflang`, `<html lang>`; detekcja z `Accept-Language`/cookie z możliwością ręcznej zmiany; (4) **ładowanie** – dzielenie komunikatów per locale i per route (lazy), komunikaty dla SSR na serwerze, by uniknąć hydration mismatch; (5) **RTL** – `dir=\"rtl\"`, logiczne właściwości CSS (`margin-inline-start` zamiast `margin-left`); (6) **UI** odporne na długie teksty (niemiecki ~30% dłuższy), brak tekstu w obrazkach; (7) **proces** – TMS (Crowdin, Lokalise), wykrywanie brakujących kluczy w CI, typowane klucze, pseudo-lokalizacja do testów.",
+      "example": "```ts\nnew Intl.NumberFormat(\"pl-PL\", { style: \"currency\", currency: \"PLN\" }).format(1234.5); // \"1234,50 zł\"\nconst pr = new Intl.PluralRules(\"pl-PL\"); pr.select(5); // \"many\"\n```",
+      "followUps": [
+        "Jak obsłużyć polskie formy liczby mnogiej?",
+        "Jak uniknąć mismatchu dat przy SSR w różnych strefach?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Intl.NumberFormat() constructor",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/NumberFormat/NumberFormat"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "i18n"
+      ]
+    },
+    {
+      "id": "fe-arch-radio-framework",
+      "level": "junior",
+      "question": "Jak podejść do pytania frontend system design? Czym jest framework RADIO?",
+      "questionEn": "How do you approach a frontend system design question? What is the RADIO framework?",
+      "answer": "**RADIO** (GreatFrontEnd) to struktura odpowiedzi: **R – Requirements** (doprecyzuj zakres: funkcjonalne i niefunkcjonalne – urządzenia, skala, offline, a11y, i18n, wydajność; ustal, co jest poza zakresem), **A – Architecture** (komponenty wysokiego poziomu i ich odpowiedzialności: widok, kontroler/store, klient API, cache, serwer; diagram), **D – Data model** (encje, gdzie żyje stan – klient/serwer, co jest server state, co lokalne), **I – Interface** (API między komponentami i z serwerem: endpointy, parametry, paginacja, format odpowiedzi, props komponentów), **O – Optimizations** (wydajność, sieć, rendering, UX, a11y, i18n, bezpieczeństwo, obsługa błędów, offline).\n\nWskazówki: zaczynaj od wymagań (najczęstszy błąd to od razu kod/technologie), myśl na głos, proponuj trade-offy zamiast jednego „poprawnego” rozwiązania, pilnuj czasu – optymalizacje to zwykle największa część rozmowy na wyższych poziomach. Kolejność nie jest sztywna; framework ma zapewnić, że nic istotnego nie zostanie pominięte. Typowe pytania: autocomplete, news feed, infinite scroll, karuzela zdjęć, czat, edytor kolaboracyjny, galeria, formularz wielokrokowy, e-commerce.",
+      "followUps": [
+        "Jakie pytania zadasz na etapie wymagań?",
+        "Ile czasu poświęcić na każdy etap?"
+      ],
+      "links": [
+        {
+          "title": "GreatFrontEnd: The RADIO Framework",
+          "url": "https://greatfrontend.com/front-end-system-design-playbook/framework"
+        },
+        {
+          "title": "GreatFrontEnd: System Design Cheatsheet",
+          "url": "https://www.greatfrontend.com/front-end-system-design-playbook/cheatsheet"
+        },
+        {
+          "title": "GreatFrontEnd: Types of Front End System Design Questions",
+          "url": "https://www.greatfrontend.com/system-design/types-of-questions"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "system-design",
+        "interview"
+      ]
+    },
+    {
+      "id": "fe-arch-sd-autocomplete",
+      "level": "senior",
+      "question": "System design: zaprojektuj komponent autocomplete (typeahead).",
+      "questionEn": "System design: design an autocomplete (typeahead) component.",
+      "answer": "**Requirements**: wyniki tekstowe czy bogate (avatary, kategorie)? Źródło: lokalne czy serwer? Skala, minimalna długość zapytania, wsparcie mobile, a11y, i18n, offline. Komponent generyczny (design system) czy konkretny produkt?\n\n**Architecture**: `Input` → kontroler (stan zapytania, debounce, wybór aktywnej opcji) → **cache** wyników → klient API; `ResultsList` renderuje opcje (custom render prop dla elastyczności).\n\n**Data model**: `query`, `results` (cache `Map<query, {results, timestamp}>`), `activeIndex`, `status`, `isOpen`.\n\n**Interface**: props: `fetchSuggestions(query, signal)`, `minQueryLength`, `debounceMs`, `renderItem`, `onSelect`, `maxResults`; API: `GET /suggest?q=re&limit=10`.\n\n**Optimizations**:\n- **Sieć**: debounce (~200–300 ms), anulowanie poprzednich requestów (`AbortController`) i ignorowanie nieaktualnych odpowiedzi (race conditions!), cache z TTL i limitem rozmiaru (LRU), opcjonalnie prefiks-cache (wyniki dla „rea” filtrowane lokalnie przy „reac”), retry z backoffem, obsługa offline.\n- **Wydajność**: wirtualizacja przy długiej liście, memoizacja elementów, unikanie layout thrash.\n- **UX**: stany loading/empty/error, podświetlenie dopasowania, zachowanie przy blur, obsługa IME (kompozycja znaków – `compositionstart/end`), mobile (wielkość targetów, klawiatura ekranowa).\n- **A11y**: wzorzec combobox (`role=\"combobox\"`, `aria-expanded`, `aria-activedescendant`, `listbox/option`), klawiatura (strzałki, Enter, Esc), live region z liczbą wyników.\n- **Bezpieczeństwo**: escapowanie podświetlenia (nie `innerHTML` z danych), rate limiting po stronie serwera.",
+      "example": "```ts\nconst cache = new Map<string, Suggestion[]>();\nlet ctrl: AbortController | null = null;\nasync function suggest(q: string) {\n  if (cache.has(q)) return cache.get(q)!;\n  ctrl?.abort(); ctrl = new AbortController();\n  const res = await fetch(`/suggest?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });\n  const data = await res.json(); cache.set(q, data); return data;\n}\n```",
+      "followUps": [
+        "Jak zaimplementować cache LRU?",
+        "Jak obsłużyć wprowadzanie znaków przez IME?"
+      ],
+      "links": [
+        {
+          "title": "GreatFrontEnd: Front End System Design Questions",
+          "url": "https://www.greatfrontend.com/questions/formats/system-design"
+        },
+        {
+          "title": "GreatFrontEnd: The RADIO Framework",
+          "url": "https://greatfrontend.com/front-end-system-design-playbook/framework"
+        },
+        {
+          "title": "MDN: ARIA live regions",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "system-design",
+        "autocomplete"
+      ]
+    },
+    {
+      "id": "fe-arch-sd-news-feed",
+      "level": "senior",
+      "question": "System design: zaprojektuj news feed (np. Facebook/Twitter) z infinite scroll.",
+      "questionEn": "System design: design a news feed (e.g. Facebook/Twitter) with infinite scroll.",
+      "answer": "**Requirements**: przeglądanie feedu, tworzenie posta, polubienia/komentarze; infinite scroll; nowe posty w czasie rzeczywistym? Posty z mediami? Mobile/desktop, SEO (raczej nie – feed za loginem), a11y.\n\n**Architecture**: SSR/streaming pierwszej strony (szybki LCP) + klient; `FeedList` → `PostCard` (lazy komentarze), `Composer`; warstwa server state (TanStack Query `useInfiniteQuery` lub znormalizowany cache, gdy ten sam autor/post występuje w wielu miejscach).\n\n**Data model**: `Post { id, author, content, media[], createdAt, likeCount, viewerHasLiked }`, `User`, `Feed { pages[], nextCursor }` – normalizacja encji ułatwia aktualizację polubień wszędzie.\n\n**Interface**: `GET /feed?cursor=abc&limit=20` – **paginacja kursorowa** (nie offsetowa: przy wstawianiu nowych postów offset daje duplikaty/pominięcia); `POST /posts`, `POST /posts/:id/like` (idempotentnie: `PUT like`/`DELETE like`).\n\n**Optimizations**:\n- **Infinite scroll**: `IntersectionObserver` na sentinelu (nie scroll listener), prefetch następnej strony z wyprzedzeniem, **wirtualizacja** (renderuj tylko widoczne posty – DOM nie rośnie bez końca; zmienne wysokości – pomiar i cache wysokości), przywracanie pozycji scrolla po powrocie (zachowany cache, `scrollRestoration`).\n- **Media**: `srcset`/`sizes`, nowoczesne formaty, lazy loading poza viewportem, rezerwacja wymiarów (CLS), autoplay wideo tylko w viewport i wyciszone, respektowanie `prefers-reduced-motion`.\n- **Real-time**: SSE/WebSocket lub polling; nowe posty nie wskakują pod kursor – banner „Nowe posty (5)” (stabilność scrolla).\n- **Optymistyczne** polubienia/posty z rollbackiem, idempotency key przy tworzeniu.\n- **Wydajność**: code splitting komponentów rzadkich (composer, edycja), memoizacja kart, `content-visibility: auto`.\n- **A11y**: `role=\"feed\"` z `article` i `aria-setsize`/`aria-posinset` (lub `-1` gdy nieznana), `aria-busy` przy ładowaniu, alternatywa „Załaduj więcej” (infinite scroll utrudnia dostęp do stopki i nawigację klawiaturą).",
+      "followUps": [
+        "Dlaczego paginacja kursorowa zamiast offsetowej?",
+        "Jak wirtualizować elementy o zmiennej wysokości?"
+      ],
+      "links": [
+        {
+          "title": "GreatFrontEnd: Front End System Design Questions",
+          "url": "https://www.greatfrontend.com/questions/formats/system-design"
+        },
+        {
+          "title": "GreatFrontEnd: The RADIO Framework",
+          "url": "https://greatfrontend.com/front-end-system-design-playbook/framework"
+        },
+        {
+          "title": "TanStack Query: Optimistic Updates",
+          "url": "https://tanstack.com/query/v5/docs/react/guides/optimistic-updates"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "system-design",
+        "infinite-scroll",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-arch-sd-image-carousel",
+      "level": "mid",
+      "question": "System design: zaprojektuj karuzelę zdjęć (image carousel).",
+      "questionEn": "System design: design an image carousel.",
+      "answer": "**Requirements**: liczba zdjęć (kilka czy setki?), autoplay, pętla, swipe na mobile, miniatury, pełny ekran, responsywność, a11y, użycie jako komponent design systemu.\n\n**Architecture/Interface**: `Carousel` z propsami `images: {src, alt, srcSet}[]`, `initialIndex`, `autoplay`, `interval`, `loop`, `onChange`; tryb kontrolowany i niekontrolowany (`index` + `onIndexChange`); kompozycja (`Carousel.Slides`, `Carousel.Prev/Next`, `Carousel.Indicators`).\n\n**Implementacja**: przesuwanie przez `transform: translateX()` (GPU, bez reflow) lub **CSS scroll-snap** (`scroll-snap-type: x mandatory`) – natywny swipe, inercja i obsługa klawiatury przeglądarki niemal za darmo; pointer events do gestów; `IntersectionObserver` do wykrycia aktywnego slajdu przy scroll-snap.\n\n**Optimizations**: lazy loading – ładuj aktywny ±1 (preload sąsiadów), `srcset`/`sizes`, rezerwacja proporcji (`aspect-ratio`) przeciw CLS, dekodowanie `decoding=\"async\"`, dla setek zdjęć wirtualizacja slajdów; pierwszy obraz jako LCP – bez lazy, `fetchpriority=\"high\"`.\n\n**A11y** (wzorzec APG Carousel): przyciski poprzedni/następny z nazwami, wskaźniki jako przyciski z `aria-current`, slajdy z `role=\"group\"` `aria-roledescription=\"slide\"` i etykietą „3 z 10”, **autoplay z przyciskiem pauzy**, zatrzymanie przy hover/fokusie i domyślnie wyłączony przy `prefers-reduced-motion` (WCAG 2.2.2 Pause, Stop, Hide), live region `polite` tylko przy ręcznej zmianie, niewidoczne slajdy `inert`/`aria-hidden`, obsługa strzałek.",
+      "followUps": [
+        "translateX vs scroll-snap – trade-offy?",
+        "Jak spełnić wymaganie WCAG dotyczące autoplay?"
+      ],
+      "links": [
+        {
+          "title": "GreatFrontEnd: Front End System Design Questions",
+          "url": "https://www.greatfrontend.com/questions/formats/system-design"
+        },
+        {
+          "title": "MDN: inert global attribute",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inert"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "system-design",
+        "a11y",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-arch-sd-chat-app",
+      "level": "senior",
+      "question": "System design: zaprojektuj frontend aplikacji czatu (jak Messenger/Slack).",
+      "questionEn": "System design: design the frontend of a chat application (like Messenger/Slack).",
+      "answer": "**Requirements**: rozmowy 1:1 i grupowe, wysyłanie tekstu/załączników, status doręczenia/przeczytania, „pisze…”, historia z przewijaniem w górę, powiadomienia, offline, wiele kart/urządzeń, wyszukiwanie.\n\n**Architecture**: lista rozmów + widok wątku + composer; **warstwa sync** (WebSocket z reconnectem i resync po `lastEventId`), lokalna baza (IndexedDB) jako cache i outbox, store znormalizowany (`conversations`, `messages` po id, `users`).\n\n**Data model**: `Message { id (klienta, UUID), serverId?, conversationId, authorId, body, createdAt, status: 'pending'|'sent'|'delivered'|'read'|'failed', seq }`.\n\n**Interface**: WS events: `message.new`, `message.ack {clientId, serverId, seq}`, `typing`, `read`; REST: `GET /conversations/:id/messages?before=cursor`.\n\n**Optimizations / problemy**:\n- **Optimistic send**: wiadomość od razu w UI jako `pending`, id generowane przez klienta = **idempotencja** (retry nie zdubluje), deduplikacja echa z serwera po clientId, stan `failed` z „Ponów”.\n- **Kolejność**: sortowanie po `seq` serwera, nie po zegarze klienta; luki w `seq` → dociągnij brakujące.\n- **Offline**: outbox w IndexedDB, wysyłka po `online`; Service Worker do push notifications.\n- **Przewijanie**: odwrócona lista z wirtualizacją, ładowanie starszych przy scrollu w górę **bez skakania** (kotwiczenie pozycji – `overflow-anchor` lub korekta scrollTop), auto-scroll na dół tylko gdy użytkownik był na dole, banner „nowe wiadomości”.\n- **Wiele kart**: `BroadcastChannel`/SharedWorker – jedno połączenie WS na przeglądarkę.\n- **Wydajność**: throttling zdarzeń `typing`, batchowanie aktualizacji UI, lazy ładowanie mediów, sanitizacja treści (XSS!) przy renderowaniu linków/markdown.\n- **A11y**: `role=\"log\"` dla wiadomości (live polite), etykiety statusów, nawigacja klawiaturą między wiadomościami.",
+      "followUps": [
+        "Jak zapewnić poprawną kolejność wiadomości?",
+        "Jak utrzymać jedno połączenie WebSocket dla wielu kart?"
+      ],
+      "links": [
+        {
+          "title": "GreatFrontEnd: Front End System Design Questions",
+          "url": "https://www.greatfrontend.com/questions/formats/system-design"
+        },
+        {
+          "title": "Stripe API: Idempotent requests",
+          "url": "https://docs.stripe.com/api/idempotent_requests"
+        },
+        {
+          "title": "MDN: ARIA live regions",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "system-design",
+        "real-time",
+        "offline"
+      ]
+    },
+    {
+      "id": "fe-arch-frontend-performance-budget",
+      "level": "mid",
+      "question": "Jak zarządzać wydajnością frontendu w skali zespołu (budżety wydajności, monitoring)?",
+      "questionEn": "How do you manage frontend performance at team scale (performance budgets, monitoring)?",
+      "answer": "**Budżety wydajności**: limity dla rozmiaru JS/CSS (np. initial JS < 170 KB gzip), liczby requestów, metryk (LCP < 2.5 s, INP < 200 ms, CLS < 0.1 – progi „good” Core Web Vitals na 75. percentylu). Egzekwowanie w CI: `size-limit`/bundlesize, Lighthouse CI z asercjami, raport różnic rozmiaru bundla w PR (np. rollup-plugin-visualizer, webpack-bundle-analyzer, statoscope).\n\n**Monitoring**: **RUM** (biblioteka `web-vitals`, CrUX, Sentry/Datadog RUM) – dane od prawdziwych użytkowników z podziałem na urządzenia, kraje, trasy; **syntetyczne** testy (Lighthouse, WebPageTest) do powtarzalnych porównań i wykrywania regresji. Alerty na regresje, dashboard per trasa/zespół.\n\n**Proces**: właściciel wydajności per obszar, przegląd nowych zależności (koszt w KB – bundlephobia), performance jako część Definition of Done, regularne audyty. Typowe dźwignie: code splitting per route, usuwanie nieużywanych zależności, optymalizacja obrazów i fontów, SSR/streaming, ograniczenie skryptów third-party (często największy winowajca – ładowanie `defer`/po interakcji, Partytown).",
+      "followUps": [
+        "Lab data vs field data?",
+        "Jak ograniczyć wpływ skryptów third-party?"
+      ],
+      "links": [
+        {
+          "title": "web.dev Learn Performance: Code-split JavaScript",
+          "url": "https://web.dev/learn/performance/code-split-javascript"
+        },
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "performance",
+        "process"
+      ]
+    },
+    {
+      "id": "fe-arch-frontend-security",
+      "level": "senior",
+      "question": "Jakie zagrożenia bezpieczeństwa dotyczą frontendu i jak się przed nimi bronić architektonicznie?",
+      "questionEn": "What security threats affect the frontend and how do you defend against them architecturally?",
+      "answer": "**XSS** – najpoważniejsze: frameworki escapują interpolację, ale ryzyko daje `dangerouslySetInnerHTML`/`v-html`, `href=\"javascript:...\"`, wstrzykiwanie do `<script>` przy serializacji SSR state, zewnętrzne biblioteki. Obrona: sanitizacja (DOMPurify), **Content Security Policy** z nonce/`strict-dynamic`, **Trusted Types**, walidacja URL-i.\n\n**Przechowywanie tokenów**: tokeny w `localStorage` są dostępne dla każdego XSS; bezpieczniej sesja w ciasteczku **`HttpOnly; Secure; SameSite`** lub wzorzec BFF (backend-for-frontend trzyma tokeny OAuth, przeglądarka ma tylko ciasteczko sesji).\n\n**CSRF** – przy ciasteczkach: `SameSite=Lax/Strict`, tokeny CSRF, sprawdzanie `Origin`; Server Actions/endpointy mutujące tylko przez POST.\n\n**Clickjacking** – `frame-ancestors` w CSP. **Supply chain** – lockfile, audyt zależności, ograniczanie skryptów third-party, **SRI** dla zasobów z CDN, Renovate z przeglądem. **Wyciek danych** – sekrety w bundlu (zmienne `NEXT_PUBLIC_`/`VITE_` są publiczne!), dane w payloadzie RSC/`__NEXT_DATA__`, source mapy na produkcji. **Autoryzacja** zawsze po stronie serwera – ukrycie przycisku w UI to nie zabezpieczenie; Server Functions to publiczne endpointy. **CORS** to ochrona przeglądarki, nie serwera. Micro-frontendy/Module Federation: kod z innych originów wykonuje się z pełnymi uprawnieniami strony.",
+      "followUps": [
+        "Dlaczego localStorage na tokeny jest ryzykowny?",
+        "Jak działa CSP z nonce?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Directives (RSC)",
+          "url": "https://react.dev/reference/rsc/directives"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "security",
+        "xss"
+      ]
+    },
+    {
+      "id": "fe-arch-bff-api-layer",
+      "level": "senior",
+      "question": "Jak zaprojektować warstwę komunikacji z API na froncie (klient API, BFF, GraphQL vs REST)?",
+      "questionEn": "How do you design the API layer on the frontend (API client, BFF, GraphQL vs REST)?",
+      "answer": "**Klient API**: jedna warstwa (moduł) opakowująca `fetch` – bazowy URL, uwierzytelnianie, nagłówki, mapowanie błędów na typowane obiekty, retry dla bezpiecznych metod, anulowanie (`AbortSignal`), **typy generowane z kontraktu** (OpenAPI → openapi-typescript/orval, GraphQL codegen), walidacja odpowiedzi w runtime (zod) na granicy zaufania. Komponenty nie wołają `fetch` bezpośrednio – korzystają z hooków/zapytań (TanStack Query) zbudowanych na kliencie.\n\n**BFF (Backend for Frontend)**: serwis (często w tym samym frameworku – Next.js route handlers, Nuxt server/Nitro) dopasowujący API do potrzeb konkretnego UI: agregacja wielu mikroserwisów w jeden request (mniej waterfalli), przycinanie danych, bezpieczne przechowywanie tokenów, cache, ukrycie wewnętrznych usług. Koszt: kolejny element do utrzymania, ryzyko logiki biznesowej w BFF.\n\n**REST vs GraphQL**: GraphQL – klient pobiera dokładnie potrzebne pola, jeden endpoint, fragmenty kolokowane z komponentami (Relay), znormalizowany cache; koszty: cache HTTP trudniejszy, złożoność serwera (N+1, limity zapytań), większy klient. REST – prostota, cache HTTP/CDN, dobre narzędzia; ryzyko over/under-fetchingu łagodzone przez BFF. tRPC – end-to-end typy w monorepo TS.\n\nSenior powinien też wspomnieć o: wersjonowaniu i kompatybilności wstecznej (stary klient w cache przeglądarki po deployu), obsłudze błędów częściowych, idempotencji mutacji i obserwowalności (correlation id w nagłówkach).",
+      "followUps": [
+        "Jak obsłużyć starą wersję frontendu po deployu niekompatybilnego API?",
+        "Kiedy GraphQL ma przewagę nad REST?"
+      ],
+      "links": [
+        {
+          "title": "Stripe API: Idempotent requests",
+          "url": "https://docs.stripe.com/api/idempotent_requests"
+        },
+        {
+          "title": "TanStack Query: Optimistic Updates",
+          "url": "https://tanstack.com/query/v5/docs/react/guides/optimistic-updates"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "api",
+        "bff",
+        "graphql"
+      ]
+    },
+    {
+      "id": "fe-arch-feature-flags-deploy",
+      "level": "senior",
+      "question": "Jak bezpiecznie wdrażać zmiany na froncie (feature flags, canary, wersjonowanie assetów)?",
+      "questionEn": "How do you safely ship frontend changes (feature flags, canary releases, asset versioning)?",
+      "answer": "**Feature flags** oddzielają deploy od release: kod trafia na produkcję wyłączony, włączany dla procentu użytkowników/segmentów (LaunchDarkly, Unleash, GrowthBook, OpenFeature jako standard). Umożliwiają trunk-based development, A/B testy i natychmiastowy „kill switch”. Pułapki: dług flag (usuwanie po rollout'cie, właściciel i data wygaśnięcia), migotanie UI przy flagach pobieranych po stronie klienta (ewaluacja na serwerze/edge lub bootstrap w HTML), kombinatoryka testów.\n\n**Canary/progressive delivery**: nowa wersja dla małego odsetka ruchu (routing na CDN/edge), monitorowanie błędów JS i Web Vitals (Sentry, RUM z tagiem wersji), automatyczny rollback.\n\n**Wersjonowanie assetów**: pliki z **content hash** w nazwie (`app.3f9a.js`) cache'owane `immutable` na rok; `index.html` bez cache (lub krótki). Problem **version skew**: użytkownik z otwartą starą wersją SPA próbuje doładować chunk, którego już nie ma (`ChunkLoadError`) – trzymaj stare assety przez jakiś czas, łap błąd ładowania chunka i odśwież stronę, informuj o nowej wersji („Dostępna aktualizacja”), dbaj o kompatybilność API wstecz (skew protection w niektórych platformach).\n\n**Rollback**: atomowe deploye (nowy katalog + przełączenie), szybki powrót do poprzedniego builda, migracje danych kompatybilne w obie strony.",
+      "followUps": [
+        "Jak obsłużyć ChunkLoadError po deployu?",
+        "Jak uniknąć migotania przy feature flagach?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Reduce JavaScript payloads with code splitting",
+          "url": "https://web.dev/articles/reduce-javascript-payloads-with-code-splitting"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "deployment",
+        "feature-flags"
+      ]
+    }
+  ]
+}

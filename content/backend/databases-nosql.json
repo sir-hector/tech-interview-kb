@@ -1,0 +1,279 @@
+{
+  "domain": "backend",
+  "category": "Bazy NoSQL",
+  "categorySlug": "databases-nosql",
+  "questions": [
+    {
+      "id": "be-nosql-types",
+      "level": "junior",
+      "question": "Jakie są główne typy baz NoSQL i do czego służą?",
+      "questionEn": "What are the main types of NoSQL databases and what are they used for?",
+      "answer": "- **Key-value** (Redis, DynamoDB w podstawowym użyciu, Memcached): dostęp po kluczu, ekstremalnie szybki. Cache, sesje, liczniki, rate limiting.\n- **Dokumentowe** (MongoDB, Couchbase, Firestore): dokumenty JSON/BSON o elastycznej strukturze, zapytania po polach, indeksy. Katalogi produktów, CMS, profile – dane czytane jako agregat.\n- **Kolumnowe / wide-column** (Cassandra, ScyllaDB, HBase, Bigtable): wiersze z dynamicznymi kolumnami, partycjonowanie po kluczu, ogromna przepustowość zapisów. Time series, logi zdarzeń, IoT. (Nie mylić z kolumnowymi bazami analitycznymi typu ClickHouse.)\n- **Grafowe** (Neo4j, Neptune): węzły i krawędzie, zapytania po relacjach o dowolnej głębokości. Sieci społecznościowe, rekomendacje, wykrywanie fraudów.\n- Inne: wyszukiwarki (Elasticsearch/OpenSearch), time-series (InfluxDB, TimescaleDB), wektorowe.\n\nNoSQL zwykle rezygnuje z części gwarancji (JOIN-y, transakcje wielodokumentowe, sztywny schemat) na rzecz skalowalności horyzontalnej i dopasowania modelu do wzorca dostępu.",
+      "followUps": [
+        "Kiedy wybrałbyś Cassandrę zamiast PostgreSQL?",
+        "Czy MongoDB wspiera transakcje?"
+      ],
+      "links": [
+        {
+          "title": "MongoDB: Data Modeling",
+          "url": "https://www.mongodb.com/docs/manual/data-modeling/"
+        },
+        {
+          "title": "Redis: Data types",
+          "url": "https://redis.io/docs/latest/develop/data-types/"
+        },
+        {
+          "title": "Neo4j: What is a graph database",
+          "url": "https://neo4j.com/docs/getting-started/graph-database/"
+        }
+      ],
+      "tags": [
+        "nosql",
+        "databases"
+      ]
+    },
+    {
+      "id": "be-nosql-sql-vs-nosql",
+      "level": "junior",
+      "question": "Jak zdecydować między bazą SQL a NoSQL?",
+      "questionEn": "How do you decide between a SQL and a NoSQL database?",
+      "answer": "Pytania, które warto zadać: Jakie są **wzorce dostępu** (zapytania ad hoc i raporty vs znany zestaw odczytów po kluczu)? Czy dane są mocno **relacyjne**? Potrzebne **transakcje** obejmujące wiele encji? Jaka **skala zapisów** i czy jedna maszyna wystarczy? Jak często zmienia się struktura danych?\n\n**SQL** (PostgreSQL) to rozsądny default: silne gwarancje ACID, JOIN-y, constraints, dojrzałe narzędzia, elastyczne zapytania, a JSONB pokrywa sporo przypadków „dokumentowych”. **NoSQL** wybieramy, gdy model dokumentowy idealnie pasuje do agregatu odczytywanego w całości, potrzebna jest ogromna skala horyzontalna (Cassandra/DynamoDB) z przewidywalną latencją, albo specyficzny model (graf, cache, wyszukiwanie).\n\nCzęsty dojrzały wybór: **polyglot persistence** – Postgres jako źródło prawdy + Redis jako cache + Elasticsearch do wyszukiwania. Mit: „NoSQL = bez schematu” – schemat istnieje zawsze, tylko jest egzekwowany w aplikacji (schema-on-read).",
+      "followUps": [
+        "Co to znaczy schema-on-read vs schema-on-write?",
+        "Jakie koszty niesie polyglot persistence?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: CAP theorem",
+          "url": "https://en.wikipedia.org/wiki/CAP_theorem"
+        }
+      ],
+      "tags": [
+        "nosql",
+        "sql",
+        "architecture"
+      ]
+    },
+    {
+      "id": "be-nosql-mongodb-modeling",
+      "level": "mid",
+      "question": "Jak modelować dane w MongoDB: embedding czy referencing?",
+      "questionEn": "How do you model data in MongoDB: embedding vs referencing?",
+      "answer": "Zasada: **modeluj pod zapytania** – dane czytane razem powinny być przechowywane razem.\n\n**Embedding** (dokumenty zagnieżdżone): jeden odczyt pobiera cały agregat, atomowe aktualizacje w obrębie dokumentu. Dobre dla relacji „one-to-few” i danych należących do rodzica (adresy klienta, pozycje zamówienia). Ryzyka: limit 16 MB na dokument, nieograniczenie rosnące tablice (komentarze pod viralowym postem), duplikacja danych współdzielonych.\n\n**Referencing** (przechowywanie `_id` innego dokumentu): dla relacji „one-to-many/many-to-many” z dużą lub nieograniczoną liczbą elementów, danych często aktualizowanych niezależnie lub współdzielonych. Łączenie przez `$lookup` lub w aplikacji (dodatkowe zapytania).\n\nWzorce MongoDB: *subset pattern* (osadzenie 10 ostatnich recenzji, reszta w osobnej kolekcji), *extended reference* (osadzenie kopii najczęściej używanych pól, np. nazwy klienta), *bucket pattern* (time series), *computed pattern*. Trzeba świadomie zarządzać spójnością zduplikowanych danych.",
+      "example": "```js\n// order z osadzonymi pozycjami i \"extended reference\" do klienta\n{\n  _id: ObjectId(\"...\"),\n  customer: { _id: ObjectId(\"...\"), name: \"Jan Kowalski\" },   // kopia nazwy\n  items: [\n    { sku: \"A-1\", name: \"Kubek\", qty: 2, priceCents: 2500 },\n    { sku: \"B-7\", name: \"Talerz\", qty: 1, priceCents: 4000 }\n  ],\n  status: \"paid\",\n  createdAt: ISODate(\"2026-01-10T10:00:00Z\")\n}\n```",
+      "followUps": [
+        "Co zrobisz, gdy osadzona tablica rośnie bez ograniczeń?",
+        "Jak działa $lookup i jakie ma koszty?"
+      ],
+      "links": [
+        {
+          "title": "MongoDB: Data Modeling",
+          "url": "https://www.mongodb.com/docs/manual/data-modeling/"
+        },
+        {
+          "title": "MongoDB: Data Model Design",
+          "url": "https://www.mongodb.com/docs/manual/core/data-model-design/"
+        }
+      ],
+      "tags": [
+        "mongodb",
+        "modeling",
+        "nosql"
+      ]
+    },
+    {
+      "id": "be-nosql-mongodb-consistency",
+      "level": "senior",
+      "question": "Jak MongoDB zapewnia trwałość i spójność? Omów write concern, read concern, transakcje i sharding.",
+      "questionEn": "How does MongoDB provide durability and consistency? Discuss write concern, read concern, transactions and sharding.",
+      "answer": "MongoDB działa w **replica secie** (primary + secondaries, automatyczny failover przez wybory).\n\n- **Write concern** określa, kiedy zapis jest potwierdzony: `w:1` (tylko primary – przy failoverze zapis może zostać wycofany/rollback), `w:\"majority\"` (większość węzłów – przetrwa failover; domyślne w nowszych wersjach), `j:true` (zapis do journala).\n- **Read concern**: `local` (może zwrócić dane, które zostaną wycofane), `majority` (tylko dane potwierdzone przez większość), `linearizable`, `snapshot` (dla transakcji). **Read preference** (primary/secondary/nearest) – czytanie z secondary daje nieaktualne dane.\n- **Causal consistency** w sesji pozwala na read-your-writes nawet przy czytaniu z secondaries.\n- **Transakcje wielodokumentowe** (od 4.0, w shardach od 4.2) – działają, ale są droższe, mają limity czasu (60 s domyślnie) i powinny być wyjątkiem; jeśli potrzebujesz ich wszędzie, model danych prawdopodobnie jest zły lub lepszy byłby SQL.\n- **Sharding**: dane rozłożone wg **shard key** (hashed lub ranged). Zły klucz → hot shard (np. monotoniczny timestamp przy ranged), scatter-gather queries, trudny resharding. Zapytania bez shard key trafiają do wszystkich shardów.",
+      "followUps": [
+        "Co się stanie z zapisami w:1 przy failoverze?",
+        "Jak wybrać shard key dla kolekcji zdarzeń?"
+      ],
+      "links": [
+        {
+          "title": "MongoDB: Write Concern",
+          "url": "https://www.mongodb.com/docs/manual/reference/write-concern/"
+        },
+        {
+          "title": "MongoDB: Read Concern",
+          "url": "https://www.mongodb.com/docs/manual/reference/read-concern/"
+        },
+        {
+          "title": "MongoDB: Sharding",
+          "url": "https://www.mongodb.com/docs/manual/sharding/"
+        }
+      ],
+      "tags": [
+        "mongodb",
+        "consistency",
+        "sharding",
+        "replication"
+      ]
+    },
+    {
+      "id": "be-nosql-redis-data-structures",
+      "level": "mid",
+      "question": "Jakie struktury danych oferuje Redis i do czego ich używasz?",
+      "questionEn": "What data structures does Redis offer and what do you use them for?",
+      "answer": "- **String** – wartości, liczniki (`INCR` atomowe), cache serializowanych obiektów, flagi z TTL, locki (`SET key val NX PX 30000`).\n- **Hash** – obiekt z polami (profil, koszyk), aktualizacja pojedynczych pól.\n- **List** – kolejki FIFO/LIFO (`LPUSH`/`BRPOP`), ostatnie N elementów (`LTRIM`).\n- **Set** – unikalne elementy, operacje zbiorowe (wspólni znajomi), tagi.\n- **Sorted Set (ZSET)** – elementy z wynikiem: rankingi/leaderboardy, kolejki priorytetowe/opóźnione (score = timestamp), sliding window rate limiting.\n- **Stream** – log zdarzeń z consumer groups i ack (lekka alternatywa dla Kafki).\n- **Pub/Sub** – fire-and-forget broadcast (brak trwałości – offline subskrybent traci wiadomości).\n- Ponadto: **HyperLogLog** (przybliżone liczenie unikalnych), **Bitmaps**, **Geo**, Bloom filtry (moduł).\n\nRedis wykonuje komendy w jednym wątku – pojedyncze komendy są atomowe; dla sekwencji używa się `MULTI/EXEC` lub skryptów Lua. Uwaga na komendy O(N) na dużych kluczach (`KEYS *`, `SMEMBERS` ogromnego zbioru) – blokują serwer; używaj `SCAN`.",
+      "example": "```ts\n// leaderboard\nawait redis.zincrby('leaderboard:2026-01', 50, `user:${userId}`);\nconst top10 = await redis.zrevrange('leaderboard:2026-01', 0, 9, 'WITHSCORES');\n\n// prosty fixed-window rate limit\nconst key = `rl:${userId}:${Math.floor(Date.now() / 60000)}`;\nconst count = await redis.incr(key);\nif (count === 1) await redis.expire(key, 60);\nif (count > 100) throw new TooManyRequests();\n```",
+      "followUps": [
+        "Dlaczego KEYS * jest niebezpieczne na produkcji?",
+        "Czym różni się Pub/Sub od Streams?"
+      ],
+      "links": [
+        {
+          "title": "Redis: Data types",
+          "url": "https://redis.io/docs/latest/develop/data-types/"
+        },
+        {
+          "title": "Redis: Streams",
+          "url": "https://redis.io/docs/latest/develop/data-types/streams/"
+        },
+        {
+          "title": "Redis: Pub/Sub",
+          "url": "https://redis.io/docs/latest/develop/interact/pubsub/"
+        }
+      ],
+      "tags": [
+        "redis",
+        "data-structures",
+        "nosql"
+      ]
+    },
+    {
+      "id": "be-nosql-redis-persistence",
+      "level": "mid",
+      "question": "Jak Redis zapewnia trwałość danych (RDB, AOF) i czy można go używać jako głównej bazy?",
+      "questionEn": "How does Redis persist data (RDB, AOF) and can it be used as a primary database?",
+      "answer": "Redis trzyma dane w pamięci, a trwałość zapewniają:\n- **RDB** – okresowe snapshoty (fork + zapis pliku). Szybki restart, kompaktowe backupy, ale tracisz dane od ostatniego snapshotu.\n- **AOF** (append-only file) – log każdej operacji zapisu, `appendfsync everysec` (domyślnie, max ~1 s utraty) lub `always` (wolne). Okresowy rewrite kompaktuje plik.\n- Można łączyć oba. Replikacja jest asynchroniczna – przy failoverze możliwa utrata ostatnich zapisów.\n\nPolityki **eviction** przy `maxmemory`: `noeviction`, `allkeys-lru`, `volatile-lru`, `allkeys-lfu`, `volatile-ttl` itd. – dla cache typowo `allkeys-lru/lfu`.\n\nJako główna baza: możliwe dla niektórych przypadków (sesje, rankingi, dane odtwarzalne), ale zwykle traktuje się Redis jako cache/warstwę pomocniczą: dane muszą mieścić się w RAM (koszt), brak bogatych zapytań, słabsze gwarancje trwałości niż w RDBMS. Zawsze pytaj: „co się stanie, jeśli stracimy ostatnią sekundę/wszystkie dane z Redisa?”.",
+      "followUps": [
+        "Jaką politykę eviction wybierzesz dla cache, a jaką dla magazynu sesji?",
+        "Dlaczego fork przy RDB może być problematyczny przy dużym zbiorze danych?"
+      ],
+      "links": [
+        {
+          "title": "Redis: Persistence",
+          "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/"
+        },
+        {
+          "title": "Redis: Key eviction",
+          "url": "https://redis.io/docs/latest/develop/reference/eviction/"
+        }
+      ],
+      "tags": [
+        "redis",
+        "persistence",
+        "durability"
+      ]
+    },
+    {
+      "id": "be-nosql-cap-pacelc",
+      "level": "senior",
+      "question": "Wyjaśnij twierdzenie CAP i PACELC. Jak przekładają się na wybór bazy?",
+      "questionEn": "Explain the CAP theorem and PACELC. How do they influence database choice?",
+      "answer": "**CAP**: w systemie rozproszonym przy **partycji sieciowej (P)** musisz wybrać między **spójnością (C – linearizability)** a **dostępnością (A – każde żądanie do działającego węzła dostaje odpowiedź)**. Partycje się zdarzają, więc praktyczny wybór to CP (odmawia odpowiedzi/zapisów po stronie mniejszości, np. etcd, ZooKeeper, bazy z konsensusem) albo AP (odpowiada, ryzykując nieaktualne/konfliktowe dane, np. Cassandra, DynamoDB w trybie eventual). Częste uproszczenia: CAP mówi tylko o czasie partycji i bardzo wąsko definiuje C i A.\n\n**PACELC** rozszerza: jeśli **P**artition – wybierz **A** lub **C**; **E**lse (normalna praca) – wybierz **L**atency lub **C**onsistency. Np. Cassandra/DynamoDB: PA/EL; systemy z synchroniczną replikacją i konsensusem (Spanner): PC/EC.\n\nWiele baz pozwala dostroić kompromis per operacja: Cassandra (consistency level `QUORUM` – przy `R + W > N` odczyt widzi ostatni zapis), MongoDB (write/read concern), DynamoDB (strongly consistent reads). Seniorska odpowiedź łączy to z wymaganiami biznesu: saldo konta → silna spójność; licznik polubień → eventual consistency jest OK.",
+      "followUps": [
+        "Co oznacza R + W > N w bazach typu Dynamo?",
+        "Podaj przykład funkcji, w której eventual consistency jest nieakceptowalna."
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: CAP theorem",
+          "url": "https://en.wikipedia.org/wiki/CAP_theorem"
+        },
+        {
+          "title": "Wikipedia: PACELC theorem",
+          "url": "https://en.wikipedia.org/wiki/PACELC_theorem"
+        },
+        {
+          "title": "Jepsen: Consistency Models",
+          "url": "https://jepsen.io/consistency"
+        }
+      ],
+      "tags": [
+        "distributed-systems",
+        "cap",
+        "consistency"
+      ]
+    },
+    {
+      "id": "be-nosql-cassandra-modeling",
+      "level": "senior",
+      "question": "Jak modeluje się dane w Cassandrze/DynamoDB i dlaczego inaczej niż w bazie relacyjnej?",
+      "questionEn": "How do you model data in Cassandra/DynamoDB and why differently than in a relational database?",
+      "answer": "W bazach typu Dynamo/wide-column dane są rozłożone po węzłach wg **partition key** (consistent hashing), a w obrębie partycji posortowane wg **clustering/sort key**. Wydajne są tylko zapytania trafiające w znaną partycję (i zakres po sort key). Nie ma JOIN-ów ani elastycznego `WHERE`.\n\nDlatego projektuje się **query-first**: najpierw lista zapytań aplikacji, potem tabela *per zapytanie* (świadoma denormalizacja i duplikacja danych; zapis do wielu tabel). W DynamoDB popularny jest **single-table design** z przeciążonymi kluczami (`PK=USER#123`, `SK=ORDER#2026-01-10`).\n\nPułapki: **hot partitions** (np. partycja per dzień dla całego ruchu, celebryta w social media) – rozwiązanie: dodanie bucketu/sufiksu do klucza; **nieograniczone partycje** (time series bez bucketowania po czasie); tombstones w Cassandrze po masowych delete'ach; brak transakcji między partycjami (lightweight transactions/Paxos są kosztowne). Zalety: liniowa skalowalność zapisów, przewidywalna latencja, multi-region.",
+      "example": "```sql\n-- Cassandra: wiadomości w kanale, najnowsze pierwsze, bucket per dzień\nCREATE TABLE messages_by_channel (\n  channel_id uuid,\n  day date,\n  sent_at timeuuid,\n  author_id uuid,\n  body text,\n  PRIMARY KEY ((channel_id, day), sent_at)\n) WITH CLUSTERING ORDER BY (sent_at DESC);\n```",
+      "followUps": [
+        "Jak obsłużysz nowe zapytanie, którego tabela nie wspiera?",
+        "Czym są tombstones i dlaczego szkodzą?"
+      ],
+      "links": [
+        {
+          "title": "Apache Cassandra: Dynamo architecture",
+          "url": "https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html"
+        },
+        {
+          "title": "Wikipedia: Consistent hashing",
+          "url": "https://en.wikipedia.org/wiki/Consistent_hashing"
+        }
+      ],
+      "tags": [
+        "cassandra",
+        "dynamodb",
+        "modeling",
+        "nosql"
+      ]
+    },
+    {
+      "id": "be-nosql-elasticsearch-search",
+      "level": "mid",
+      "question": "Kiedy dodać Elasticsearch/OpenSearch do architektury i jak utrzymać go w synchronizacji z bazą?",
+      "questionEn": "When do you add Elasticsearch/OpenSearch to the architecture and how do you keep it in sync with the database?",
+      "answer": "Wyszukiwarka pełnotekstowa jest potrzebna, gdy `LIKE '%x%'` i nawet PG full-text search nie wystarczają: ranking trafności (BM25), fuzzy matching, stemming dla wielu języków (polski!), autocomplete, facety/agregacje na dużych zbiorach, wyszukiwanie po wielu polach naraz. Elasticsearch to **odwrócony indeks** (inverted index): term → lista dokumentów.\n\nNie jest to źródło prawdy – near-real-time (refresh ~1 s), słabsze gwarancje. Synchronizacja:\n- **Dual write** z aplikacji (zapis do DB i ES) – proste, ale niespójne przy błędach (jeden zapis się udał, drugi nie).\n- **Outbox / CDC** (Debezium czyta WAL i publikuje zmiany do Kafki, consumer indeksuje) – niezawodne, z możliwością reindeksacji.\n- Okresowy **reindex** z bazy jako mechanizm naprawczy; aliasy indeksów do reindeksacji bez przestoju.\n\nNajpierw warto rozważyć PostgreSQL `tsvector` + GIN i `pg_trgm` – dla wielu aplikacji wystarczą, bez nowej infrastruktury.",
+      "followUps": [
+        "Jak zrobić reindex bez przestoju (aliasy)?",
+        "Kiedy wystarczy full-text search w PostgreSQL?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Full Text Search",
+          "url": "https://www.postgresql.org/docs/current/textsearch.html"
+        },
+        {
+          "title": "Debezium: Outbox Event Router",
+          "url": "https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html"
+        }
+      ],
+      "tags": [
+        "search",
+        "elasticsearch",
+        "cdc"
+      ]
+    },
+    {
+      "id": "be-nosql-mongodb-indexes",
+      "level": "junior",
+      "question": "Jak działają indeksy w MongoDB i jak sprawdzić, czy zapytanie ich używa?",
+      "questionEn": "How do indexes work in MongoDB and how do you check if a query uses them?",
+      "answer": "MongoDB używa indeksów B-tree podobnie jak bazy relacyjne. Domyślnie istnieje indeks na `_id`. Można tworzyć indeksy pojedyncze, **złożone** (compound – obowiązuje reguła lewego prefiksu i zasada **ESR: Equality, Sort, Range** przy ustalaniu kolejności pól), **multikey** (na polach tablicowych), tekstowe, geo, TTL (automatyczne usuwanie dokumentów po czasie), unikalne, częściowe (partial) i sparse.\n\nWeryfikacja: `db.collection.find(...).explain(\"executionStats\")` – szukasz etapu `IXSCAN` zamiast `COLLSCAN` oraz porównujesz `totalDocsExamined` z `nReturned` (idealnie zbliżone). Profiler i slow query log pomagają znaleźć problematyczne zapytania. Jak w SQL – każdy indeks spowalnia zapisy i zużywa RAM (working set powinien mieścić się w pamięci).",
+      "example": "```js\ndb.orders.createIndex({ customerId: 1, createdAt: -1 });\ndb.orders.find({ customerId: 42 }).sort({ createdAt: -1 }).limit(10)\n  .explain('executionStats');\n// winningPlan: IXSCAN { customerId: 1, createdAt: -1 }, totalDocsExamined: 10\n```",
+      "followUps": [
+        "Czym jest reguła ESR?",
+        "Jak działa indeks TTL?"
+      ],
+      "links": [
+        {
+          "title": "MongoDB: Indexes",
+          "url": "https://www.mongodb.com/docs/manual/indexes/"
+        }
+      ],
+      "tags": [
+        "mongodb",
+        "indexes"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,358 @@
+{
+  "domain": "architecture",
+  "category": "Architektura danych",
+  "categorySlug": "data-architecture",
+  "questions": [
+    {
+      "id": "arch-data-oltp-vs-olap",
+      "level": "junior",
+      "question": "Czym różni się OLTP od OLAP?",
+      "questionEn": "What is the difference between OLTP and OLAP?",
+      "answer": "**OLTP (Online Transaction Processing)** — systemy obsługujące bieżącą działalność: zamówienia, płatności, rejestracje. Wiele krótkich transakcji, odczyty i zapisy pojedynczych wierszy po kluczu, wymagana spójność (ACID), niska latencja, dane bieżące, schemat znormalizowany. Przykłady: PostgreSQL, MySQL, SQL Server, DynamoDB.\n\n**OLAP (Online Analytical Processing)** — analityka i raportowanie: \"przychód per kategoria per miesiąc w ostatnich 3 latach\". Mniej zapytań, ale każde skanuje i agreguje **miliony–miliardy wierszy**, głównie odczyty, dane historyczne, ładowane batchami lub strumieniowo. Przechowywanie **kolumnowe** (czyta tylko potrzebne kolumny, świetna kompresja), schematy gwiazdy/płatka śniegu (fakty + wymiary). Przykłady: BigQuery, Snowflake, Redshift, ClickHouse, DuckDB.\n\nDlaczego rozdzielać: ciężkie zapytania analityczne na bazie produkcyjnej OLTP blokują zasoby i spowalniają obsługę klientów. Dlatego dane kopiuje się (ETL/ELT, CDC) do hurtowni. Rekruter chce usłyszeć różnicę wierszowe vs kolumnowe przechowywanie i wzorce dostępu.",
+      "followUps": [
+        "Dlaczego bazy kolumnowe są szybsze dla agregacji?",
+        "Czym jest schemat gwiazdy?"
+      ],
+      "links": [
+        {
+          "title": "AWS: The difference between OLAP and OLTP",
+          "url": "https://aws.amazon.com/compare/the-difference-between-olap-and-oltp/"
+        },
+        {
+          "title": "Martin Fowler: Reporting Database",
+          "url": "https://martinfowler.com/bliki/ReportingDatabase.html"
+        }
+      ],
+      "tags": [
+        "oltp",
+        "olap",
+        "data-warehouse",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-data-sql-vs-nosql",
+      "level": "junior",
+      "question": "Jak wybrać między bazą relacyjną (SQL) a NoSQL?",
+      "questionEn": "How do you choose between a relational (SQL) and a NoSQL database?",
+      "answer": "**Relacyjne (PostgreSQL, MySQL)**: schemat, relacje i joiny, transakcje ACID, silna spójność, elastyczne zapytania ad-hoc (SQL), dojrzały ekosystem. Domyślny, bezpieczny wybór dla większości aplikacji biznesowych. Skalowanie zapisów ponad jedną maszynę jest trudniejsze (sharding).\n\n**NoSQL** to kilka różnych rodzin:\n- **key-value** (Redis, DynamoDB) — bardzo szybki dostęp po kluczu, cache, sesje,\n- **dokumentowe** (MongoDB, Firestore) — elastyczny schemat, agregaty jako dokumenty JSON,\n- **wide-column** (Cassandra, ScyllaDB, HBase) — ogromne wolumeny zapisów, dane czasowe, skalowanie poziome,\n- **grafowe** (Neo4j) — relacje wielostopniowe (sieci społeczne, rekomendacje, fraud),\n- **wyszukiwarki** (Elasticsearch/OpenSearch) — full-text, filtrowanie, agregacje.\n\nKryteria wyboru: **wzorce dostępu** (po kluczu? złożone zapytania? joiny?), wymagania spójności i transakcji, skala zapisów, elastyczność schematu, kompetencje zespołu, koszty operacyjne. W NoSQL (np. DynamoDB, Cassandra) **projektujesz schemat pod zapytania**, które muszą być znane z góry.\n\nDobra odpowiedź: \"zaczynam od PostgreSQL, chyba że konkretny wymóg (skala zapisów, model danych, latencja) wskazuje inaczej\" — PostgreSQL z JSONB pokrywa też wiele przypadków dokumentowych.",
+      "followUps": [
+        "Kiedy MongoDB byłby lepszy niż PostgreSQL z JSONB?",
+        "Jak projektuje się tabelę w DynamoDB (single-table design)?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Aggregate Oriented Database",
+          "url": "https://martinfowler.com/bliki/AggregateOrientedDatabase.html"
+        },
+        {
+          "title": "Martin Fowler: Polyglot Persistence",
+          "url": "https://martinfowler.com/bliki/PolyglotPersistence.html"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "sql",
+        "nosql",
+        "databases",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-data-warehouse-lake-lakehouse",
+      "level": "mid",
+      "question": "Data warehouse vs data lake vs lakehouse — czym się różnią?",
+      "questionEn": "Data warehouse vs data lake vs lakehouse — what are the differences?",
+      "answer": "**Data warehouse** — scentralizowane repozytorium **ustrukturyzowanych**, oczyszczonych danych w zdefiniowanym schemacie (schema-on-write), zoptymalizowane pod SQL i BI. Wysoka jakość i wydajność zapytań, ale mniej elastyczne i droższe przechowywanie. Przykłady: Snowflake, BigQuery, Redshift.\n\n**Data lake** — tani storage (S3, GCS, ADLS) przechowujący dane **w surowej postaci** dowolnego typu (JSON, CSV, logi, obrazy, Parquet), schemat nakładany przy odczycie (**schema-on-read**). Fowler podkreśla: dane w naturalnym stanie, z pochodzeniem (źródło, czas). Elastyczne, tanie, dobre dla data science i ML. Ryzyko: **data swamp** — brak katalogu, jakości i governance, nikt nie wie, co tam jest.\n\n**Lakehouse** — łączy oba: dane w otwartych formatach kolumnowych na object storage (Parquet) + **warstwa tabel transakcyjnych** (Delta Lake, Apache Iceberg, Apache Hudi) dająca ACID, wersjonowanie (time travel), ewolucję schematu i wydajne zapytania SQL (Databricks, Trino, Spark, Snowflake/BigQuery na Iceberg). Jedna kopia danych dla BI i ML.\n\nTypowy przepływ: źródła (OLTP, zdarzenia, SaaS) → ingest (CDC, batch, streaming) → warstwy **bronze (surowe) → silver (oczyszczone) → gold (zagregowane, biznesowe)** (medallion architecture) → BI, ML, reverse ETL.",
+      "followUps": [
+        "Czym jest Apache Iceberg i jaki problem rozwiązuje?",
+        "Jak zapobiec powstaniu data swamp?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Data Lake",
+          "url": "https://martinfowler.com/bliki/DataLake.html"
+        },
+        {
+          "title": "AWS: The difference between OLAP and OLTP",
+          "url": "https://aws.amazon.com/compare/the-difference-between-olap-and-oltp/"
+        }
+      ],
+      "tags": [
+        "data-warehouse",
+        "data-lake",
+        "lakehouse",
+        "analytics"
+      ]
+    },
+    {
+      "id": "arch-data-etl-elt",
+      "level": "mid",
+      "question": "ETL vs ELT — czym się różnią i dlaczego ELT stał się popularny?",
+      "questionEn": "ETL vs ELT — what is the difference and why did ELT become popular?",
+      "answer": "**ETL (Extract, Transform, Load)**: dane są wyciągane ze źródeł, **transformowane poza hurtownią** (serwer ETL, Spark, narzędzia typu Informatica), a do hurtowni ładowany jest już wynik. Klasyczne podejście z czasów drogich hurtowni on-premise — przechowuje się tylko przetworzone dane.\n\n**ELT (Extract, Load, Transform)**: surowe dane są ładowane do hurtowni/lakehouse, a transformacje wykonuje się **wewnątrz** niej, zwykle w SQL (często z **dbt** — transformacje jako wersjonowany kod z testami i lineage).\n\nDlaczego ELT zyskał: chmurowe hurtownie (BigQuery, Snowflake) oddzielają storage od compute i skalują się elastycznie, storage jest tani; surowe dane można ponownie przetworzyć, gdy zmieni się logika; analitycy pracują w SQL; narzędzia ingestu (Fivetran, Airbyte) automatyzują \"EL\".\n\nWady ELT: surowe dane (także **PII**) lądują w hurtowni — potrzebne maskowanie i kontrola dostępu; koszty compute przy nieoptymalnych transformacjach. ETL nadal ma sens przy ciężkich transformacjach nie-SQL, wymaganiach compliance (anonimizacja przed załadowaniem) lub ograniczonych zasobach docelowych. Współcześnie dochodzi **streaming ETL** (Flink, Kafka Streams) dla danych w czasie zbliżonym do rzeczywistego.",
+      "followUps": [
+        "Jak testujesz transformacje danych w dbt?",
+        "Jak chronisz dane osobowe w podejściu ELT?"
+      ],
+      "links": [
+        {
+          "title": "AWS: The difference between OLAP and OLTP",
+          "url": "https://aws.amazon.com/compare/the-difference-between-olap-and-oltp/"
+        },
+        {
+          "title": "Martin Fowler: Data Lake",
+          "url": "https://martinfowler.com/bliki/DataLake.html"
+        }
+      ],
+      "tags": [
+        "etl",
+        "elt",
+        "data-pipelines",
+        "analytics"
+      ]
+    },
+    {
+      "id": "arch-data-cdc",
+      "level": "mid",
+      "question": "Czym jest Change Data Capture (CDC) i do czego się go używa?",
+      "questionEn": "What is Change Data Capture (CDC) and what is it used for?",
+      "answer": "**CDC** to przechwytywanie zmian (INSERT/UPDATE/DELETE) z bazy danych i publikowanie ich jako strumienia zdarzeń. Najlepsza metoda to **log-based CDC**: odczyt logu transakcyjnego bazy (PostgreSQL WAL przez logical replication, MySQL binlog, MongoDB oplog). Narzędzia: **Debezium** (konektory Kafka Connect), AWS DMS, Fivetran, natywne strumienie (DynamoDB Streams).\n\nAlternatywy i ich wady: polling po kolumnie `updated_at` (pomija DELETE, obciąża bazę, opóźnienie), triggery (narzut na transakcje, logika w bazie), dual write z aplikacji (problem atomowości).\n\nZastosowania:\n- zasilanie **hurtowni/lakehouse** w niemal czasie rzeczywistym,\n- synchronizacja **wyszukiwarki** (Elasticsearch) i **cache** (invalidacja),\n- **transactional outbox** — Debezium czyta tabelę outbox i publikuje zdarzenia,\n- **migracje** (Strangler Fig): replikacja danych z legacy do nowego systemu,\n- budowa read modeli (CQRS), audyt.\n\nUwagi: zdarzenia CDC odzwierciedlają **schemat tabel**, a nie zdarzenia domenowe — wystawianie surowego CDC innym zespołom wiąże ich z twoim schematem (lepiej outbox z przemyślanymi zdarzeniami); obsługa zmian schematu, initial snapshot dużych tabel, kolejność per klucz, monitoring opóźnienia i rozmiaru zatrzymanego WAL (replication slot, który nie jest konsumowany, potrafi zapełnić dysk PostgreSQL).",
+      "followUps": [
+        "Dlaczego nieużywany replication slot może położyć PostgreSQL?",
+        "Surowe CDC vs outbox — co wystawić innym zespołom?"
+      ],
+      "links": [
+        {
+          "title": "Debezium User Guide: High level overview",
+          "url": "https://docs.redhat.com/en/documentation/red_hat_build_of_debezium/2.1.4/html/debezium_user_guide/high-level-overview-of-debezium"
+        },
+        {
+          "title": "microservices.io: Transactional outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        },
+        {
+          "title": "Martin Fowler: Strangler Fig",
+          "url": "https://martinfowler.com/bliki/StranglerFigApplication.html"
+        }
+      ],
+      "tags": [
+        "cdc",
+        "debezium",
+        "kafka",
+        "data-integration"
+      ]
+    },
+    {
+      "id": "arch-data-polyglot-persistence",
+      "level": "mid",
+      "question": "Czym jest polyglot persistence? Jakie są jej zalety i koszty?",
+      "questionEn": "What is polyglot persistence? What are its benefits and costs?",
+      "answer": "**Polyglot persistence** (termin spopularyzowany przez Fowlera i Sadalage'a) to używanie **różnych technologii przechowywania danych** dla różnych potrzeb w jednym systemie, zamiast jednej bazy do wszystkiego. Przykład e-commerce:\n- PostgreSQL — zamówienia, płatności (transakcje ACID),\n- Redis — koszyk, sesje, cache, rate limiting,\n- Elasticsearch — wyszukiwanie produktów z facetami,\n- S3 — zdjęcia produktów,\n- Neo4j — rekomendacje \"klienci kupili też\",\n- ClickHouse/BigQuery — analityka.\n\nZalety: każde narzędzie optymalne dla swojego wzorca dostępu, lepsza wydajność i skalowanie, naturalnie pasuje do mikroserwisów (database per service).\n\nKoszty:\n- **operacyjne** — każda technologia wymaga kompetencji, monitoringu, backupów, aktualizacji, bezpieczeństwa,\n- **synchronizacja danych** między magazynami (CDC, zdarzenia, dual write problem) i eventual consistency,\n- brak transakcji obejmujących kilka magazynów,\n- trudniejsze środowiska lokalne i testy.\n\nZasada: dodawaj nową technologię, gdy realny wymóg jej potrzebuje; preferuj zarządzane usługi; często PostgreSQL z rozszerzeniami (JSONB, full-text, PostGIS, pgvector, partycjonowanie) wystarcza dłużej, niż się wydaje.",
+      "followUps": [
+        "Jak utrzymasz Elasticsearch w synchronizacji z PostgreSQL?",
+        "Kiedy PostgreSQL full-text search wystarczy zamiast Elasticsearch?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Polyglot Persistence",
+          "url": "https://martinfowler.com/bliki/PolyglotPersistence.html"
+        },
+        {
+          "title": "Martin Fowler: Aggregate Oriented Database",
+          "url": "https://martinfowler.com/bliki/AggregateOrientedDatabase.html"
+        },
+        {
+          "title": "microservices.io: Database per service",
+          "url": "https://microservices.io/patterns/data/database-per-service.html"
+        }
+      ],
+      "tags": [
+        "polyglot-persistence",
+        "databases",
+        "microservices"
+      ]
+    },
+    {
+      "id": "arch-data-denormalization",
+      "level": "mid",
+      "question": "Kiedy denormalizować dane i jakie są tego konsekwencje?",
+      "questionEn": "When should you denormalize data and what are the consequences?",
+      "answer": "**Normalizacja** (3NF) eliminuje redundancję: każda informacja w jednym miejscu, łatwe i spójne aktualizacje, mniej anomalii. Koszt: zapytania wymagają **joinów**, które przy dużej skali i złożonych widokach stają się drogie.\n\n**Denormalizacja** świadomie duplikuje dane, by przyspieszyć odczyty:\n- kolumny wyliczone/zagregowane (`orders_count`, `total_amount` w zamówieniu),\n- kopiowanie pól z innych tabel (`author_name` w poście),\n- materialized views, tabele raportowe, read modele (CQRS),\n- dokumenty zawierające zagnieżdżone dane (MongoDB, DynamoDB single-table design),\n- **snapshot danych w czasie** — w pozycji zamówienia zapisujesz cenę i nazwę produktu z chwili zakupu (to nie jest nawet \"denormalizacja\", tylko poprawne modelowanie historii).\n\nKonsekwencje: **utrzymanie spójności** kopii (triggery, logika aplikacji, zdarzenia, batch rebuild), wolniejsze i bardziej złożone zapisy, więcej storage, ryzyko rozjazdu danych (potrzebne mechanizmy naprawcze/rekoncyliacja).\n\nZasada: normalizuj model zapisu (źródło prawdy), denormalizuj **pod konkretne, zmierzone wzorce odczytu** — najlepiej w osobnych strukturach (widoki, cache, read modele), które można odbudować ze źródła.",
+      "followUps": [
+        "Jak utrzymać licznik komentarzy spójny pod dużym obciążeniem?",
+        "Materialized view w PostgreSQL — jak i kiedy odświeżać?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: CQRS",
+          "url": "https://martinfowler.com/bliki/CQRS.html"
+        },
+        {
+          "title": "Martin Fowler: Reporting Database",
+          "url": "https://martinfowler.com/bliki/ReportingDatabase.html"
+        }
+      ],
+      "tags": [
+        "denormalization",
+        "data-modeling",
+        "performance"
+      ]
+    },
+    {
+      "id": "arch-data-data-mesh",
+      "level": "senior",
+      "question": "Czym jest data mesh i jakie problemy organizacyjne rozwiązuje (lub tworzy)?",
+      "questionEn": "What is data mesh and which organizational problems does it solve (or create)?",
+      "answer": "**Data mesh** (Zhamak Dehghani, Thoughtworks, 2019) to podejście socjo-techniczne do danych analitycznych w dużych organizacjach — odpowiedź na wąskie gardło **centralnego zespołu danych** i monolitycznej hurtowni/jeziora, gdzie zespół danych nie zna domen, a zespoły domenowe nie czują odpowiedzialności za dane.\n\nCztery zasady:\n1. **Domain-oriented decentralized ownership** — zespoły domenowe są właścicielami swoich danych analitycznych (analogia do mikroserwisów i bounded contexts).\n2. **Data as a product** — dane udostępniane jako produkty: odkrywalne, adresowalne, udokumentowane, z SLO jakości i świeżości, z właścicielem.\n3. **Self-serve data platform** — platforma (infrastruktura, narzędzia ingestu, storage, katalog) pozwalająca zespołom samodzielnie tworzyć data products bez głębokiej wiedzy specjalistycznej.\n4. **Federated computational governance** — wspólne standardy (interoperacyjność, bezpieczeństwo, PII, formaty) ustalane federacyjnie i **egzekwowane automatycznie** przez platformę.\n\nZalety: skalowanie organizacyjne, dane blisko ekspertów domenowych, mniej wąskich gardeł.\n\nWyzwania i krytyka: wymaga dużej dojrzałości organizacyjnej i inwestycji w platformę; zespoły domenowe potrzebują kompetencji danych; ryzyko fragmentacji i duplikacji; trudne łączenie danych między domenami; dla małych i średnich firm zwykle przesada — centralna hurtownia z dobrym modelowaniem (np. dbt) jest tańsza. Senior powinien traktować data mesh jako zmianę organizacyjną, a nie produkt do kupienia.",
+      "followUps": [
+        "Jak zdefiniujesz SLO dla data product?",
+        "Jakie warunki muszą być spełnione, zanim organizacja wdroży data mesh?"
+      ],
+      "links": [
+        {
+          "title": "Zhamak Dehghani: Data Mesh Principles and Logical Architecture",
+          "url": "https://martinfowler.com/articles/data-mesh-principles.html"
+        }
+      ],
+      "tags": [
+        "data-mesh",
+        "data-architecture",
+        "organization"
+      ]
+    },
+    {
+      "id": "arch-data-lambda-kappa",
+      "level": "senior",
+      "question": "Porównaj architektury Lambda i Kappa dla przetwarzania danych.",
+      "questionEn": "Compare Lambda and Kappa architectures for data processing.",
+      "answer": "**Lambda** (Nathan Marz): dwie równoległe ścieżki:\n- **batch layer** — okresowo przelicza wyniki z **całego** niezmiennego zbioru danych (Hadoop/Spark), dokładne, ale opóźnione o godziny,\n- **speed layer** — przetwarzanie strumieniowe tylko najnowszych danych (Storm/Flink), szybkie, przybliżone,\n- **serving layer** łączy wyniki obu.\nZalety: dokładność + niska latencja, odporność (batch naprawia błędy strumienia). Wada: **dwa kody** implementujące tę samą logikę w dwóch frameworkach — kosztowne utrzymanie i rozjazdy wyników.\n\n**Kappa** (Jay Kreps): **tylko strumień**. Wszystkie dane są w trwałym, odtwarzalnym logu (Kafka z długą retencją lub tiered storage). Przetwarzanie robi jeden silnik strumieniowy (Flink, Kafka Streams); gdy logika się zmienia — **odtwarzasz** strumień od początku nową wersją zadania do nowej tabeli wynikowej i przełączasz.\nZalety: jedna ścieżka kodu, prostsza architektura. Wady: replay dużej historii bywa wolny/kosztowny, nie każde przetwarzanie dobrze wyraża się strumieniowo (złożone joiny historyczne, ML training).\n\nWspółcześnie granica się zaciera: silniki ujednolicające batch i streaming (Flink, Spark Structured Streaming, Beam) i lakehouse (Iceberg/Delta) przyjmujący zapisy strumieniowe pozwalają na jeden kod dla obu trybów. Wybór zależy od wymagań latencji, dokładności i kompetencji zespołu.",
+      "followUps": [
+        "Jak w Kappa przeprowadzić reprocessing bez przestoju?",
+        "Czym jest event time vs processing time i watermark?"
+      ],
+      "links": [
+        {
+          "title": "Confluent: Kafka message delivery guarantees",
+          "url": "https://docs.confluent.io/kafka/design/delivery-semantics.html"
+        },
+        {
+          "title": "Martin Fowler: Data Lake",
+          "url": "https://martinfowler.com/bliki/DataLake.html"
+        }
+      ],
+      "tags": [
+        "lambda-architecture",
+        "kappa-architecture",
+        "streaming",
+        "batch"
+      ]
+    },
+    {
+      "id": "arch-data-streaming-semantics",
+      "level": "senior",
+      "question": "Jakie są kluczowe pojęcia przetwarzania strumieniowego: event time, okna, watermarki, stan?",
+      "questionEn": "What are the key stream processing concepts: event time, windows, watermarks, state?",
+      "answer": "- **Event time vs processing time**: event time to moment, w którym zdarzenie wystąpiło (zapisany w zdarzeniu), processing time — kiedy system je przetwarza. Zdarzenia przychodzą **z opóźnieniem i nie po kolei** (telefon offline wysyła dane po godzinie). Agregacje biznesowe (\"sprzedaż na minutę\") muszą liczyć się po event time.\n- **Okna**: **tumbling** (stałe, rozłączne, np. co 1 min), **sliding/hopping** (nakładające się, np. 5 min co 1 min), **session** (grupowanie aktywności oddzielonej przerwą), global.\n- **Watermark**: heurystyczna informacja \"zdarzenia starsze niż T prawdopodobnie już dotarły\" — pozwala zamknąć okno i wyemitować wynik. Kompromis: agresywny watermark = niska latencja, ale więcej spóźnionych zdarzeń; konserwatywny = dokładniej, ale później.\n- **Late events**: obsługa przez allowed lateness (aktualizacja wyniku okna), side output do osobnego przetwarzania, lub odrzucenie.\n- **Stan (state)**: agregaty, joiny strumieni i deduplikacja wymagają stanu, który musi być **odporny na awarie** — checkpointy/snapshoty (Flink, RocksDB state backend), changelog topics (Kafka Streams).\n- **Gwarancje**: exactly-once **wewnątrz** silnika przez checkpointy + transakcyjne sinki lub idempotentne zapisy na zewnątrz.\n- **Backpressure** i skalowanie przez partycjonowanie po kluczu (stan per klucz).\n\nSenior powinien umieć wskazać, że wynik strumieniowy jest kompromisem między **latencją, kompletnością i kosztem** (model Dataflow).",
+      "followUps": [
+        "Jak obsłużysz zdarzenia spóźnione o 2 dni?",
+        "Jak deduplikować zdarzenia w strumieniu bez nieograniczonego stanu?"
+      ],
+      "links": [
+        {
+          "title": "Confluent: Kafka message delivery guarantees",
+          "url": "https://docs.confluent.io/kafka/design/delivery-semantics.html"
+        },
+        {
+          "title": "Confluent: Exactly-once Semantics Are Possible",
+          "url": "https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/"
+        }
+      ],
+      "tags": [
+        "stream-processing",
+        "watermarks",
+        "windowing",
+        "flink"
+      ]
+    },
+    {
+      "id": "arch-data-reporting-microservices",
+      "level": "senior",
+      "question": "Jak budować raportowanie i analitykę w architekturze mikroserwisowej z database per service?",
+      "questionEn": "How do you build reporting and analytics in a microservices architecture with database per service?",
+      "answer": "Problem: raport \"przychód per segment klienta per region\" wymaga danych z serwisów Orders, Customers, Billing — każdy ma własną bazę, a cross-service joinów nie ma.\n\nOpcje:\n1. **API composition** — tylko dla małych, operacyjnych widoków; dla raportów na milionach rekordów nie działa.\n2. **Reporting database / read model** — serwis raportowy subskrybuje zdarzenia (lub CDC) z serwisów i utrzymuje zdenormalizowaną bazę raportową (Fowler: Reporting Database).\n3. **Hurtownia/lakehouse** zasilana **CDC** lub zdarzeniami integracyjnymi z każdego serwisu → modelowanie (dbt, medallion) → BI. Standard dla analityki.\n4. Data mesh w dużych organizacjach — serwisy/domeny publikują data products.\n\nKluczowe decyzje:\n- **Kontrakt danych analitycznych**: raw CDC wiąże hurtownię ze schematem tabel serwisu (każda migracja psuje pipeline'y). Lepiej: zdarzenia integracyjne lub **data contracts** (wersjonowany schemat + SLO) jako publiczny interfejs danych zespołu.\n- **Spójność czasowa**: dane z różnych serwisów docierają z różnym opóźnieniem — raport musi to tolerować lub raportować \"stan na godzinę X\".\n- **Identyfikatory** — spójne ID między serwisami (np. `customerId` w zamówieniu) umożliwiają joiny w hurtowni.\n- **PII i RODO** — maskowanie, kontrola dostępu, usuwanie danych w całym łańcuchu.\n- **Własność pipeline'ów** — kto naprawia, gdy zmiana w serwisie psuje raport? (Fitness functions/testy kontraktów danych w CI serwisu.)",
+      "followUps": [
+        "Czym jest data contract i jak go egzekwować?",
+        "Jak obsłużyć żądanie usunięcia danych (RODO) w hurtowni?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Reporting Database",
+          "url": "https://martinfowler.com/bliki/ReportingDatabase.html"
+        },
+        {
+          "title": "microservices.io: Revised data patterns",
+          "url": "https://microservices.io/microservices/news/2017/07/24/revised-data-patterns.html"
+        },
+        {
+          "title": "Debezium User Guide: High level overview",
+          "url": "https://docs.redhat.com/en/documentation/red_hat_build_of_debezium/2.1.4/html/debezium_user_guide/high-level-overview-of-debezium"
+        }
+      ],
+      "tags": [
+        "reporting",
+        "microservices",
+        "data-warehouse",
+        "cdc"
+      ]
+    },
+    {
+      "id": "arch-data-multi-tenancy",
+      "level": "senior",
+      "question": "Jak zaprojektować izolację danych w aplikacji multi-tenant SaaS?",
+      "questionEn": "How do you design data isolation in a multi-tenant SaaS application?",
+      "answer": "Modele (od najtańszego do najbardziej izolowanego):\n1. **Shared database, shared schema** — wspólne tabele z kolumną `tenant_id`. Najtańsze, najprostsze operacyjnie, łatwe skalowanie liczby tenantów. Ryzyko: **wyciek danych** przez zapomniany filtr `WHERE tenant_id = ?`, noisy neighbor. Zabezpieczenia: **Row-Level Security** w PostgreSQL (`SET app.tenant_id` + polityki), wymuszenie tenant scope w warstwie dostępu do danych, testy izolacji, `tenant_id` w kluczach indeksów i jako klucz shardingu.\n2. **Shared database, schema per tenant** — lepsza izolacja logiczna, łatwiejszy backup/restore per tenant; problemy przy tysiącach schematów (migracje, katalog bazy).\n3. **Database per tenant** (lub osobny klaster/konto chmurowe — **silo**) — najsilniejsza izolacja, zgodność z wymaganiami enterprise/regulacyjnymi (data residency, klucze szyfrujące per klient — BYOK), niezależne skalowanie i SLA. Wysoki koszt i złożoność operacyjna (migracje N baz, monitoring, provisioning).\n\nPodejście hybrydowe (**tiering**): małe tenanty w modelu pooled, duzi klienci enterprise w dedykowanych silosach, z tą samą bazą kodu. Do tego **cell-based architecture** — grupy tenantów w niezależnych komórkach (ograniczenie blast radius).\n\nInne aspekty: tenant context propagowany przez całe żądanie (także w kolejkach i jobach), rate limiting/quoty per tenant, eksport i usuwanie danych tenanta, migracja tenanta między poziomami, metryki kosztów per tenant, cache keys z `tenant_id`.",
+      "followUps": [
+        "Jak Row-Level Security w PostgreSQL współpracuje z connection poolingiem?",
+        "Jak przeprowadzisz migrację schematu na 5 000 bazach tenantów?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        }
+      ],
+      "tags": [
+        "multi-tenancy",
+        "saas",
+        "data-isolation",
+        "security"
+      ]
+    },
+    {
+      "id": "arch-data-schema-migrations-zero-downtime",
+      "level": "senior",
+      "question": "Jak przeprowadzać migracje schematu bazy bez przestoju (zero-downtime)?",
+      "questionEn": "How do you perform database schema migrations with zero downtime?",
+      "answer": "Podczas rolling deploymentu **stara i nowa wersja aplikacji działają jednocześnie** na tym samym schemacie, więc każda migracja musi być kompatybilna z obiema. Stosuje się **expand–contract** (parallel change):\n\nPrzykład: zmiana nazwy kolumny `name` → `full_name`:\n1. **Expand**: dodaj `full_name` (nullable). Stara aplikacja jej nie zna — OK.\n2. Deploy aplikacji, która **pisze do obu** kolumn i czyta ze starej (lub z nowej z fallbackiem).\n3. **Backfill** istniejących wierszy partiami (nie jednym `UPDATE` na 100 mln wierszy — locki, WAL, lag replik).\n4. Deploy aplikacji czytającej z `full_name`.\n5. Przestań pisać do `name`.\n6. **Contract**: usuń `name` (po upewnieniu się, że nic jej nie używa).\n\nPułapki (PostgreSQL):\n- operacje biorące `ACCESS EXCLUSIVE` lock na dużej tabeli: dodanie kolumny z volatile default w starszych wersjach, zmiana typu kolumny (rewrite tabeli), `ADD CONSTRAINT ... FOREIGN KEY` bez `NOT VALID`,\n- indeksy twórz przez `CREATE INDEX CONCURRENTLY`,\n- `NOT NULL` dodawaj przez `CHECK ... NOT VALID` + `VALIDATE CONSTRAINT`,\n- ustaw `lock_timeout`, by migracja czekająca na lock nie zablokowała całego ruchu (kolejka locków za nią),\n- długie migracje uruchamiaj poza deploymentem; migracje danych ≠ migracje schematu.\n\nNarzędzia: linting migracji (squawk, strong_migrations), online schema change dla MySQL (gh-ost, pt-online-schema-change). Senior powinien też wspomnieć o rollbacku — migracje forward-only i kompatybilność wstecz zamiast \"down migrations\" w produkcji.",
+      "followUps": [
+        "Dlaczego migracja czekająca na lock może zablokować wszystkie zapytania do tabeli?",
+        "Jak zrobić backfill 500 mln wierszy bez wpływu na produkcję?"
+      ],
+      "links": [],
+      "tags": [
+        "migrations",
+        "zero-downtime",
+        "postgresql",
+        "deployment"
+      ]
+    }
+  ]
+}

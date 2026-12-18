@@ -1,0 +1,251 @@
+{
+  "domain": "backend",
+  "category": "Współbieżność i odporność",
+  "categorySlug": "concurrency",
+  "questions": [
+    {
+      "id": "be-conc-race-condition",
+      "level": "junior",
+      "question": "Czym jest race condition i jak może wystąpić w Node.js, skoro JS jest jednowątkowy?",
+      "questionEn": "What is a race condition and how can it occur in Node.js if JS is single-threaded?",
+      "answer": "Race condition to sytuacja, w której wynik zależy od kolejności (przeplotu) współbieżnych operacji. W Node kod JS wykonuje się w jednym wątku, więc nie ma wyścigów na poziomie pojedynczej instrukcji – ale **każdy `await` to punkt przeplotu**: między odczytem a zapisem może wykonać się inne żądanie. Ponadto aplikacja działa zwykle na wielu instancjach/procesach, które współdzielą bazę.\n\nKlasyczny przykład: „sprawdź, czy kupon nie był użyty → zapisz użycie”. Dwa równoległe żądania oba przechodzą sprawdzenie (check-then-act). Inne: podwójne kliknięcie „Zapłać”, inkrementacja licznika przez read-modify-write, dwa workery biorące to samo zadanie.\n\nRozwiązania przesuwają atomowość tam, gdzie jest egzekwowana: unikalne constrainty, atomowe UPDATE z warunkiem, locki w bazie (`FOR UPDATE`), optimistic locking, idempotency keys, rozproszone locki (ostrożnie). Lokalny mutex w procesie nie pomoże przy wielu instancjach.",
+      "example": "```ts\n// PODATNE: check-then-act\nconst coupon = await db.coupons.find(code);\nif (coupon.usedAt) throw new Error('used');\nawait db.coupons.update(code, { usedAt: new Date() });\n\n// BEZPIECZNE: atomowy warunkowy UPDATE\nconst r = await db.query(\n  'UPDATE coupons SET used_at = now(), used_by = $2 WHERE code = $1 AND used_at IS NULL', [code, userId]);\nif (r.rowCount === 0) throw new Error('Coupon already used');\n```",
+      "followUps": [
+        "Dlaczego mutex w pamięci procesu nie rozwiązuje problemu?",
+        "Jak przetestować race condition?"
+      ],
+      "links": [
+        {
+          "title": "2ndQuadrant: PostgreSQL anti-patterns – read-modify-write cycles",
+          "url": "https://www.2ndquadrant.com/en/blog/postgresql-anti-patterns-read-modify-write-cycles/"
+        }
+      ],
+      "tags": [
+        "concurrency",
+        "race-condition",
+        "nodejs"
+      ]
+    },
+    {
+      "id": "be-conc-optimistic-vs-pessimistic",
+      "level": "mid",
+      "question": "Porównaj optimistic i pessimistic locking. Kiedy który wybrać?",
+      "questionEn": "Compare optimistic and pessimistic locking. When do you choose which?",
+      "answer": "**Pessimistic locking** zakłada, że konflikt jest prawdopodobny: blokujemy zasób przed modyfikacją (`SELECT ... FOR UPDATE`, `FOR NO KEY UPDATE`), inni czekają. Zalety: brak powtórzeń pracy, proste przy częstych konfliktach. Wady: oczekiwanie, ryzyko deadlocków, nie nadaje się do długich operacji (nie można trzymać locka, gdy użytkownik edytuje formularz 10 minut), gorsza skalowalność.\n\n**Optimistic locking** zakłada, że konflikty są rzadkie: nie blokujemy, ale przy zapisie sprawdzamy, czy dane się nie zmieniły (kolumna `version`, timestamp, ETag + `If-Match` w HTTP). Konflikt → błąd (409/412), klient odświeża dane i ponawia albo scalamy zmiany. Zalety: brak blokad, dobre dla odczytów i edycji przez UI, działa przez granice transakcji i HTTP. Wady: przy dużej rywalizacji mnóstwo nieudanych prób (livelock), potrzebna obsługa konfliktu.\n\nWybór: częste konflikty o gorący wiersz w krótkiej transakcji (stan magazynowy podczas wyprzedaży) → pesymistycznie lub atomowy UPDATE; edycja dokumentów/rekordów przez użytkowników → optymistycznie.",
+      "followUps": [
+        "Jak przenieść optimistic locking na poziom HTTP (ETag/If-Match)?",
+        "Co zrobić przy bardzo gorącym wierszu (np. licznik)?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Optimistic Offline Lock",
+          "url": "https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html"
+        },
+        {
+          "title": "Martin Fowler: Pessimistic Offline Lock",
+          "url": "https://martinfowler.com/eaaCatalog/pessimisticOfflineLock.html"
+        },
+        {
+          "title": "PostgreSQL: Explicit Locking",
+          "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+        }
+      ],
+      "tags": [
+        "concurrency",
+        "locking"
+      ]
+    },
+    {
+      "id": "be-conc-distributed-lock",
+      "level": "senior",
+      "question": "Jak zaimplementować rozproszony lock (np. na Redisie) i jakie są jego ograniczenia?",
+      "questionEn": "How do you implement a distributed lock (e.g. with Redis) and what are its limitations?",
+      "answer": "Podstawowa implementacja w Redis: `SET lock:resource <unikalny_token> NX PX 30000` – ustaw tylko, jeśli nie istnieje, z TTL (żeby lock nie został na zawsze po awarii). Zwolnienie: skrypt Lua usuwający klucz **tylko jeśli token się zgadza** (inaczej zwolnisz lock, który po wygaśnięciu twojego przejął ktoś inny). Redlock rozszerza to na N niezależnych instancji Redis.\n\nFundamentalny problem (Kleppmann): lock z TTL **nie gwarantuje wzajemnego wykluczenia**. Proces może zostać wstrzymany (GC pause, przeciążenie, swap, utrata sieci) dłużej niż TTL; lock wygasa, inny proces go bierze, a pierwszy „budzi się” i dalej pisze, myśląc, że ma lock. Zegary też potrafią skakać. Rozwiązanie dla poprawności: **fencing tokens** – serwis lockujący wydaje monotonicznie rosnący numer, a magazyn danych odrzuca zapisy ze starszym tokenem. Redis tego nie zapewnia; potrzebny system z konsensusem (etcd, ZooKeeper – lease + revision) albo sama baza.\n\nPraktyka: rozróżnij lock dla **efektywności** (uniknięcie zdublowanej pracy, np. jeden cron – Redis OK, rzadki duplikat nieszkodliwy) od locka dla **poprawności** (nigdy dwa zapisy naraz – użyj transakcji/constraintów w bazie, advisory locków PG, etcd + fencing). Często najlepiej w ogóle uniknąć locka: idempotencja, partycjonowanie pracy, kolejka z jednym konsumentem per klucz.",
+      "example": "```ts\nconst token = randomUUID();\nconst ok = await redis.set('lock:report', token, 'PX', 30_000, 'NX');\nif (!ok) return; // ktoś inny generuje raport\ntry {\n  await generateReport();\n} finally {\n  await redis.eval(\n    `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`,\n    1, 'lock:report', token);\n}\n```",
+      "followUps": [
+        "Czym są fencing tokens?",
+        "Lock dla efektywności vs dla poprawności – przykład?",
+        "Jak użyć advisory locks w PostgreSQL?"
+      ],
+      "links": [
+        {
+          "title": "Redis: Distributed Locks with Redis",
+          "url": "https://redis.io/docs/latest/develop/use/patterns/distributed-locks/"
+        },
+        {
+          "title": "Martin Kleppmann: How to do distributed locking",
+          "url": "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html"
+        },
+        {
+          "title": "PostgreSQL: Explicit Locking (advisory locks)",
+          "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+        }
+      ],
+      "tags": [
+        "concurrency",
+        "distributed-lock",
+        "redis",
+        "distributed-systems"
+      ]
+    },
+    {
+      "id": "be-conc-retries-backoff",
+      "level": "mid",
+      "question": "Jak poprawnie implementować retry wywołań zewnętrznych? Czym jest exponential backoff z jitterem?",
+      "questionEn": "How do you implement retries for external calls correctly? What is exponential backoff with jitter?",
+      "answer": "Retry ma sens tylko dla błędów **przejściowych** (timeout, 502/503/504, `ECONNRESET`, 429 z `Retry-After`) i tylko dla operacji **idempotentnych** (lub z idempotency key). Nie ponawiaj 400/401/403/422.\n\n**Exponential backoff**: odstęp rośnie wykładniczo (100 ms, 200, 400, 800…) z limitem maksymalnym i limitem prób. **Jitter** (losowy rozrzut, np. „full jitter”: `random(0, base * 2^n)`) zapobiega synchronizacji – bez niego tysiące klientów po awarii ponawia w tych samych momentach, tworząc fale obciążenia (thundering herd).\n\nWażne na poziomie systemu: **retry amplification** – jeśli każda z 4 warstw robi 3 próby, jeden błąd na dole to 81 żądań. Ponawiaj w jednej warstwie, używaj **retry budget** (np. max 10% dodatkowego ruchu), **timeoutów** na każde wywołanie (i deadline całego żądania), **circuit breakera**, który przestaje wołać padający serwis. Logowanie i metryki prób.",
+      "example": "```ts\nasync function withRetry<T>(fn: () => Promise<T>, attempts = 4, baseMs = 100): Promise<T> {\n  for (let i = 0; ; i++) {\n    try {\n      return await fn();\n    } catch (err) {\n      if (i >= attempts - 1 || !isTransient(err)) throw err;\n      const delay = Math.random() * Math.min(5_000, baseMs * 2 ** i); // full jitter\n      await new Promise((r) => setTimeout(r, delay));\n    }\n  }\n}\n```",
+      "followUps": [
+        "Czym jest retry amplification?",
+        "Jak działa circuit breaker?"
+      ],
+      "links": [
+        {
+          "title": "AWS Builders' Library: Timeouts, retries, and backoff with jitter",
+          "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+        },
+        {
+          "title": "AWS Architecture Blog: Exponential Backoff And Jitter",
+          "url": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/"
+        },
+        {
+          "title": "Azure: Retry pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/retry"
+        }
+      ],
+      "tags": [
+        "resilience",
+        "retries",
+        "backoff"
+      ]
+    },
+    {
+      "id": "be-conc-circuit-breaker",
+      "level": "mid",
+      "question": "Jak działa wzorzec Circuit Breaker?",
+      "questionEn": "How does the Circuit Breaker pattern work?",
+      "answer": "Circuit breaker opakowuje wywołania zależności i śledzi porażki. Stany:\n- **Closed** – normalna praca, wywołania przechodzą; liczymy błędy/timeouty w oknie.\n- **Open** – po przekroczeniu progu (np. 50% błędów w 20 żądaniach) wywołania są od razu odrzucane (fail fast) lub obsługiwane fallbackiem, bez obciążania padającego serwisu.\n- **Half-open** – po czasie oczekiwania przepuszczamy kilka próbnych wywołań; sukces → Closed, porażka → znów Open.\n\nCel: ochrona przed **kaskadowymi awariami** (wątki/połączenia/pamięć czekające na wolny downstream), szybsza odpowiedź i danie zależności czasu na podniesienie się. Uzupełnia się z timeoutami, retry (retry wewnątrz breakera), **bulkheadem** (osobne pule zasobów per zależność) i fallbackami (cache, wartość domyślna, degradacja funkcji). W Node: biblioteka opossum; w service mesh – outlier detection w Envoy.",
+      "followUps": [
+        "Czym jest bulkhead?",
+        "Jaki fallback ma sens dla serwisu rekomendacji, a jaki dla płatności?"
+      ],
+      "links": [
+        {
+          "title": "Microservices.io: Circuit Breaker",
+          "url": "https://microservices.io/patterns/reliability/circuit-breaker.html"
+        },
+        {
+          "title": "Azure: Transient fault handling",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/transient-faults"
+        }
+      ],
+      "tags": [
+        "resilience",
+        "circuit-breaker",
+        "microservices"
+      ]
+    },
+    {
+      "id": "be-conc-promise-concurrency",
+      "level": "junior",
+      "question": "Jak równolegle wykonać wiele operacji asynchronicznych w Node i ograniczyć współbieżność?",
+      "questionEn": "How do you run many async operations in parallel in Node and limit concurrency?",
+      "answer": "`await` w pętli `for` wykonuje operacje **sekwencyjnie** – czasem tego chcemy, ale często to marnowanie czasu. `Promise.all` uruchamia wszystkie naraz i odrzuca przy pierwszym błędzie (pozostałe i tak się wykonują!). `Promise.allSettled` czeka na wszystkie i zwraca status każdej. `Promise.race`/`Promise.any` – pierwsza zakończona / pierwsza udana.\n\nUruchomienie 10 000 zapytań przez `Promise.all` naraz wyczerpie pulę połączeń, przekroczy rate limity zewnętrznego API i zużyje pamięć. Potrzebny **limit współbieżności**: biblioteka `p-limit`/`p-map` z opcją `concurrency`, przetwarzanie w batchach lub kolejka. Do anulowania – `AbortController`/`AbortSignal` (np. `AbortSignal.timeout(5000)` w `fetch`).",
+      "example": "```ts\nimport pLimit from 'p-limit';\nconst limit = pLimit(10);\n\nconst results = await Promise.allSettled(\n  userIds.map((id) => limit(() => fetchProfile(id, { signal: AbortSignal.timeout(5_000) }))),\n);\nconst failed = results.filter((r) => r.status === 'rejected');\n```",
+      "followUps": [
+        "Czym różni się Promise.all od Promise.allSettled?",
+        "Jak anulować trwające żądanie fetch?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: Don't Block the Event Loop",
+          "url": "https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop"
+        }
+      ],
+      "tags": [
+        "concurrency",
+        "promises",
+        "nodejs"
+      ]
+    },
+    {
+      "id": "be-conc-inventory-oversell",
+      "level": "senior",
+      "question": "Projektujesz sprzedaż biletów na koncert: 10 000 miejsc, 500 000 chętnych w pierwszej minucie. Jak uniknąć overbookingu i nie położyć bazy?",
+      "questionEn": "You are designing ticket sales: 10,000 seats, 500,000 users in the first minute. How do you avoid overselling without killing the database?",
+      "answer": "Dwa problemy: **poprawność** (nigdy więcej sprzedanych niż miejsc) i **obciążenie** (gorący wiersz/wiersze, ogromny szczyt).\n\nPoprawność: źródłem prawdy jest baza z atomowym, warunkowym zmniejszaniem (`UPDATE ... SET available = available - 1 WHERE event_id = ? AND available > 0`) lub rezerwacją konkretnych miejsc z unikalnym constraintem (`UNIQUE(event_id, seat_id)`), z rezerwacjami czasowymi (hold na 10 min, potem zwolnienie przez job). Płatność poza transakcją DB, idempotentnie.\n\nObciążenie:\n- **Wirtualna poczekalnia** (queue przed sprzedażą) – wpuszczamy użytkowników w tempie, które system przetworzy; to najczęstsze rozwiązanie w praktyce.\n- **Licznik w Redis** (`DECR` atomowy, lub skrypt Lua) jako szybki filtr „czy w ogóle jest sens próbować”, a finalny zapis i tak w DB – Redis może przepuścić trochę za dużo/mało, DB rozstrzyga.\n- Rozbicie gorącego licznika na **shardy** (np. 10 wierszy po 1000 miejsc, losowy wybór) – mniej rywalizacji o jeden lock.\n- Asynchroniczne przetwarzanie zamówień przez kolejkę (żądanie dostaje „przyjęto”, wynik przez polling/SSE).\n- CDN i cache dla wszystkiego statycznego (strona wydarzenia, mapa sali), rate limiting per użytkownik, ochrona przed botami.\n- Testy obciążeniowe przed wydarzeniem, prewarming, plan degradacji.",
+      "followUps": [
+        "Jak obsłużysz wygasające rezerwacje?",
+        "Co jeśli Redis i baza rozjadą się w stanie licznika?"
+      ],
+      "links": [
+        {
+          "title": "Azure: Rate Limiting pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/rate-limiting-pattern"
+        },
+        {
+          "title": "AWS Builders' Library: Making retries safe with idempotent APIs",
+          "url": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"
+        }
+      ],
+      "tags": [
+        "concurrency",
+        "system-design",
+        "scalability",
+        "senior"
+      ]
+    },
+    {
+      "id": "be-conc-idempotency-distributed",
+      "level": "senior",
+      "question": "Dlaczego idempotencja jest kluczowa w systemach rozproszonych i jak zapewnić ją end-to-end?",
+      "questionEn": "Why is idempotency crucial in distributed systems and how do you ensure it end-to-end?",
+      "answer": "W systemie rozproszonym nie da się odróżnić „żądanie nie dotarło” od „dotarło, ale odpowiedź zginęła” (fallacies of distributed computing). Jedyna bezpieczna reakcja na timeout to retry – a retry jest bezpieczne tylko dla operacji idempotentnych. Retry pojawiają się na wielu poziomach: klient, load balancer, SDK, broker (at-least-once), orkiestrator.\n\nEnd-to-end:\n1. **Klient** generuje klucz idempotencji per *intencję* użytkownika (nie per próbę HTTP) i używa go przy każdym retry.\n2. **API** zapisuje klucz z wynikiem atomowo z efektem biznesowym (unikalny constraint) i zwraca zapisany wynik przy powtórzeniu.\n3. **Wywołania downstream** propagują klucz (np. bramka płatności przyjmuje własny idempotency key – deterministycznie wyprowadzony z naszego).\n4. **Eventy** mają stabilne `eventId`; konsumenci deduplikują (inbox) lub wykonują operacje naturalnie idempotentne.\n5. **Operacje** projektowane jako ustawienie stanu, nie delta (`set status=paid` zamiast `balance += x`), z warunkami/wersjami.\n\nPułapki: klucz wygasa za wcześnie względem okna retry; różne payloady z tym samym kluczem; częściowy sukces przy wywołaniach zewnętrznych (potrzebne recovery points / saga); zegar jako klucz (nieunikalny).",
+      "followUps": [
+        "Jak wyprowadzić klucz idempotencji dla wywołania zewnętrznego?",
+        "Czym są fallacies of distributed computing?"
+      ],
+      "links": [
+        {
+          "title": "AWS Builders' Library: Making retries safe with idempotent APIs",
+          "url": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"
+        },
+        {
+          "title": "Brandur: Implementing Stripe-like Idempotency Keys in Postgres",
+          "url": "https://brandur.org/idempotency-keys"
+        },
+        {
+          "title": "Wikipedia: Fallacies of distributed computing",
+          "url": "https://en.wikipedia.org/wiki/Fallacies_of_distributed_computing"
+        }
+      ],
+      "tags": [
+        "idempotency",
+        "distributed-systems",
+        "reliability"
+      ]
+    },
+    {
+      "id": "be-conc-timeouts",
+      "level": "mid",
+      "question": "Dlaczego każde wywołanie sieciowe musi mieć timeout i jak je dobierać?",
+      "questionEn": "Why must every network call have a timeout and how do you choose them?",
+      "answer": "Bez timeoutu wolna lub zawieszona zależność trzyma zasoby (połączenia z puli, pamięć, gniazda, wątki thread poola) w nieskończoność – w końcu cały serwis przestaje odpowiadać, a awaria rozlewa się kaskadowo. Domyślne timeouty w wielu klientach są nieskończone lub bardzo długie (np. `fetch` w Node domyślnie nie ma krótkiego timeoutu na całe żądanie).\n\nRodzaje: connect timeout, timeout na odpowiedź/całe żądanie, idle timeout, timeout zapytania w bazie (`statement_timeout`), timeout oczekiwania na połączenie z puli. Dobór: na podstawie zmierzonej latencji zależności (np. nieco powyżej p99.9), z uwzględnieniem **budżetu czasu całego żądania** (deadline propagation: jeśli klient czeka max 2 s, nie ma sensu wołać downstreamu z timeoutem 5 s; gRPC propaguje deadline automatycznie). Timeouty powinny maleć w głąb stosu wywołań. Po timeoucie operacja mogła się wykonać po drugiej stronie – stąd znów idempotencja.",
+      "example": "```ts\nconst res = await fetch('https://payments.internal/charge', {\n  method: 'POST',\n  body: JSON.stringify(payload),\n  headers: { 'Idempotency-Key': key, 'Content-Type': 'application/json' },\n  signal: AbortSignal.timeout(2_000),\n});\n```",
+      "followUps": [
+        "Czym jest deadline propagation?",
+        "Co się dzieje po stronie serwera, gdy klient zrobił timeout?"
+      ],
+      "links": [
+        {
+          "title": "AWS Builders' Library: Timeouts, retries, and backoff with jitter",
+          "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+        }
+      ],
+      "tags": [
+        "resilience",
+        "timeouts"
+      ]
+    }
+  ]
+}

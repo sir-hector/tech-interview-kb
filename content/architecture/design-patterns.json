@@ -1,0 +1,556 @@
+{
+  "domain": "architecture",
+  "category": "Wzorce projektowe (GoF) i anty-wzorce",
+  "categorySlug": "design-patterns",
+  "questions": [
+    {
+      "id": "arch-dp-what-are-patterns",
+      "level": "junior",
+      "question": "Czym są wzorce projektowe (design patterns) i jak dzieli je katalog GoF?",
+      "questionEn": "What are design patterns and how does the GoF catalog classify them?",
+      "answer": "Wzorzec projektowy to nazwane, sprawdzone rozwiązanie powtarzającego się problemu projektowego w określonym kontekście. To nie gotowy kod do skopiowania, tylko **szkic struktury** (role, relacje, odpowiedzialności), który adaptujesz do swojego języka i problemu.\n\nKsiążka *Design Patterns* (Gamma, Helm, Johnson, Vlissides — \"Gang of Four\", 1994) opisuje 23 wzorce w trzech grupach:\n- **Creational** (kreacyjne) — jak tworzyć obiekty: Singleton, Factory Method, Abstract Factory, Builder, Prototype.\n- **Structural** (strukturalne) — jak składać obiekty i klasy w większe struktury: Adapter, Decorator, Facade, Proxy, Composite, Bridge, Flyweight.\n- **Behavioral** (behawioralne) — jak obiekty współpracują i dzielą odpowiedzialność: Strategy, Observer, Command, State, Template Method, Chain of Responsibility, Iterator, Mediator, Memento, Visitor, Interpreter.\n\nNajwiększa wartość wzorców to **wspólny słownik** — \"tu wstawmy Adapter\" mówi zespołowi więcej niż akapit opisu. Rekruter chce usłyszeć, że wzorce rozwiązują konkretny problem (np. zmienność algorytmu, niekompatybilne interfejsy), a nie są celem samym w sobie. W JS/TS wiele wzorców jest \"wbudowanych\" w język (Iterator → `Symbol.iterator`, Observer → `EventTarget`, Strategy → funkcje wyższego rzędu).",
+      "followUps": [
+        "Który wzorzec GoF używasz najczęściej i w jakim kontekście?",
+        "Które wzorce stają się zbędne w językach z funkcjami pierwszej klasy?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        },
+        {
+          "title": "refactoring.guru: Design Patterns in TypeScript",
+          "url": "https://refactoring.guru/design-patterns/typescript"
+        }
+      ],
+      "tags": [
+        "design-patterns",
+        "gof",
+        "fundamentals"
+      ],
+      "source": "Design Patterns (Gamma, Helm, Johnson, Vlissides)"
+    },
+    {
+      "id": "arch-dp-solid",
+      "level": "junior",
+      "question": "Wyjaśnij zasady SOLID i jak mają się do wzorców projektowych.",
+      "questionEn": "Explain the SOLID principles and how they relate to design patterns.",
+      "answer": "SOLID to pięć zasad projektowania obiektowego spopularyzowanych przez Roberta C. Martina:\n- **S — Single Responsibility**: moduł ma jeden powód do zmiany (jednego \"aktora\", dla którego się zmienia).\n- **O — Open/Closed**: otwarty na rozszerzenie, zamknięty na modyfikację — nowe zachowanie dodajesz nowym kodem (np. nowa Strategy), a nie `if`em w starym.\n- **L — Liskov Substitution**: podtyp musi dać się użyć wszędzie tam, gdzie typ bazowy, bez łamania kontraktu (klasyczny anty-przykład: `Square extends Rectangle`).\n- **I — Interface Segregation**: wiele małych interfejsów zamiast jednego \"grubego\"; klient nie zależy od metod, których nie używa.\n- **D — Dependency Inversion**: moduły wysokiego poziomu zależą od abstrakcji, nie od szczegółów (np. serwis zależy od `PaymentGateway`, nie od `StripeClient`).\n\nWzorce są często **konkretną realizacją** tych zasad: Strategy i Decorator realizują OCP, Adapter i DIP pozwalają odwrócić zależność od zewnętrznej biblioteki, a hexagonal/clean architecture to DIP na poziomie całej aplikacji. Na rozmowie warto podać przykład z własnego kodu i wspomnieć, że ślepe stosowanie SOLID prowadzi do nadmiaru abstrakcji — to heurystyki, nie prawa.",
+      "example": "```ts\n// DIP: domena definiuje port, infrastruktura go implementuje\ninterface PaymentGateway { charge(amountCents: number, token: string): Promise<string>; }\n\nclass CheckoutService {\n  constructor(private readonly payments: PaymentGateway) {}\n  pay(total: number, token: string) { return this.payments.charge(total, token); }\n}\n\nclass StripeGateway implements PaymentGateway {\n  async charge(amountCents: number, token: string) { /* wywołanie SDK */ return \"ch_123\"; }\n}\n```",
+      "followUps": [
+        "Podaj przykład naruszenia LSP w realnym kodzie.",
+        "Czy SRP dotyczy funkcji, klas czy modułów?"
+      ],
+      "links": [
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        },
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        }
+      ],
+      "tags": [
+        "solid",
+        "oop",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-dp-singleton",
+      "level": "junior",
+      "question": "Czym jest Singleton i dlaczego bywa nazywany anty-wzorcem?",
+      "questionEn": "What is a Singleton and why is it often called an anti-pattern?",
+      "answer": "**Singleton** gwarantuje, że klasa ma dokładnie jedną instancję i udostępnia do niej globalny punkt dostępu (prywatny konstruktor + statyczna metoda `getInstance()`). Typowe zastosowania: konfiguracja, logger, pula połączeń.\n\nDlaczego bywa krytykowany:\n- To **ukryty globalny stan** — zależność nie widać w sygnaturze konstruktora, więc kod jest trudniejszy do zrozumienia.\n- **Utrudnia testy** — nie podmienisz łatwo implementacji na mock, a stan przecieka między testami.\n- Łamie **SRP** (klasa zarządza i swoją logiką, i swoim cyklem życia).\n- W środowiskach wielowątkowych wymaga synchronizacji; w systemach rozproszonych \"jedna instancja\" i tak dotyczy jednego procesu.\n\nW TS/Node moduł ES jest de facto singletonem (cache modułów), więc często wystarczy `export const config = loadConfig()`. Lepsza praktyka: **jedna instancja zarządzana przez kompozycję/DI container** (np. scope singleton w NestJS) zamiast wzorca Singleton w kodzie — dostajesz jedną instancję, ale zależność jest jawna i podmienialna.",
+      "example": "```ts\nclass Config {\n  private static instance?: Config;\n  private constructor(readonly dbUrl: string) {}\n  static get(): Config {\n    return (this.instance ??= new Config(process.env.DB_URL ?? \"\"));\n  }\n}\n// Lepiej: new UserService(config) w composition root zamiast Config.get() w środku serwisu\n```",
+      "followUps": [
+        "Jak w Node.js działa cache modułów i kiedy możesz dostać dwie instancje 'singletona'?",
+        "Czym różni się Singleton od lifetime 'singleton' w kontenerze DI?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Singleton",
+          "url": "https://refactoring.guru/design-patterns/singleton"
+        },
+        {
+          "title": "refactoring.guru: Creational Patterns",
+          "url": "https://refactoring.guru/design-patterns/creational-patterns"
+        }
+      ],
+      "tags": [
+        "singleton",
+        "creational",
+        "anti-pattern",
+        "testing"
+      ]
+    },
+    {
+      "id": "arch-dp-strategy",
+      "level": "junior",
+      "question": "Opisz wzorzec Strategy i pokaż przykład w TypeScript.",
+      "questionEn": "Describe the Strategy pattern with a TypeScript example.",
+      "answer": "**Strategy** definiuje rodzinę wymiennych algorytmów, każdy zamknięty za wspólnym interfejsem, tak by klient mógł wybrać algorytm w runtime bez zmiany swojego kodu. Zastępuje rozrastające się `switch`/`if-else` po typie.\n\nKiedy używać: różne sposoby liczenia ceny/rabatu, różne providery płatności, różne algorytmy sortowania/eksportu (CSV/PDF), polityki retry. Realizuje Open/Closed Principle — nowa strategia to nowa klasa/funkcja, a nie zmiana istniejącego kodu.\n\nW TypeScript strategia nie musi być klasą — wystarczy **funkcja** o wspólnej sygnaturze, bo funkcje są obiektami pierwszej klasy. Pułapka: klient musi wiedzieć, której strategii użyć (często łączy się Strategy z Factory/mapą). Różnica względem State: w State obiekt sam zmienia swoją \"strategię\" w zależności od stanu, w Strategy wybór robi klient.",
+      "example": "```ts\ntype ShippingStrategy = (weightKg: number) => number;\n\nconst strategies: Record<\"standard\" | \"express\" | \"pickup\", ShippingStrategy> = {\n  standard: (w) => 10 + w * 2,\n  express: (w) => 25 + w * 3,\n  pickup: () => 0,\n};\n\nfunction shippingCost(method: keyof typeof strategies, weightKg: number) {\n  return strategies[method](weightKg);\n}\n```",
+      "followUps": [
+        "Czym różni się Strategy od Template Method?",
+        "Jak testujesz kod używający Strategy?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Strategy",
+          "url": "https://refactoring.guru/design-patterns/strategy"
+        },
+        {
+          "title": "refactoring.guru: Design Patterns in TypeScript",
+          "url": "https://refactoring.guru/design-patterns/typescript"
+        }
+      ],
+      "tags": [
+        "strategy",
+        "behavioral",
+        "typescript"
+      ]
+    },
+    {
+      "id": "arch-dp-observer",
+      "level": "junior",
+      "question": "Na czym polega wzorzec Observer i gdzie spotykasz go na co dzień?",
+      "questionEn": "What is the Observer pattern and where do you encounter it daily?",
+      "answer": "**Observer** (publish/subscribe w obrębie procesu) pozwala obiektom (subscribers/observers) zapisać się na zdarzenia innego obiektu (subject) i być powiadamianym o zmianach — bez tego, by subject znał konkretne klasy odbiorców. Lista subskrybentów może się zmieniać w runtime.\n\nGdzie go widać: `addEventListener` w DOM, `EventEmitter` w Node.js, RxJS Observables, store'y stanu (Redux `subscribe`, Zustand, signals), reaktywność we frameworkach.\n\nPułapki:\n- **Memory leaks** — zapomniany `unsubscribe`/`removeEventListener` trzyma referencje (klasyk w SPA przy odmontowaniu komponentu).\n- **Kolejność i kaskady** — obserwator może wywołać zmianę, która odpali kolejne powiadomienia; trudno debugować.\n- Wyjątek w jednym obserwatorze może przerwać powiadamianie pozostałych.\n\nNa poziomie architektury ten sam pomysł skaluje się do **event-driven architecture** z brokerem wiadomości — wtedy dochodzą problemy dostarczania, kolejności i idempotencji.",
+      "example": "```ts\ntype Listener<T> = (value: T) => void;\nclass Observable<T> {\n  private listeners = new Set<Listener<T>>();\n  subscribe(fn: Listener<T>) { this.listeners.add(fn); return () => this.listeners.delete(fn); }\n  emit(value: T) { for (const fn of this.listeners) fn(value); }\n}\nconst price = new Observable<number>();\nconst unsubscribe = price.subscribe((p) => console.log(\"new price\", p));\nprice.emit(42);\nunsubscribe(); // ważne przy unmount\n```",
+      "followUps": [
+        "Czym różni się Observer od Pub/Sub z brokerem?",
+        "Jak zapobiegasz wyciekom pamięci przy subskrypcjach w React?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Observer",
+          "url": "https://refactoring.guru/design-patterns/observer"
+        }
+      ],
+      "tags": [
+        "observer",
+        "behavioral",
+        "events"
+      ]
+    },
+    {
+      "id": "arch-dp-factory-vs-abstract-factory",
+      "level": "mid",
+      "question": "Czym różni się Factory Method od Abstract Factory i kiedy w ogóle potrzebujesz fabryki?",
+      "questionEn": "What is the difference between Factory Method and Abstract Factory, and when do you need a factory at all?",
+      "answer": "**Factory Method** — klasa bazowa (creator) deklaruje metodę tworzącą produkt, a podklasy decydują, jaki konkretny typ zwrócić. Klient pracuje z interfejsem produktu. W praktyce w TS często upraszcza się to do **simple factory** — funkcji `createX(type)`.\n\n**Abstract Factory** — interfejs do tworzenia **rodzin powiązanych obiektów** (np. `UiFactory` z `createButton()` i `createDialog()` w wariantach Light/Dark lub Web/Native), gwarantując, że produkty z jednej rodziny do siebie pasują.\n\nKiedy fabryka ma sens:\n- logika tworzenia jest nietrywialna (walidacja, wybór implementacji na podstawie configu, cache instancji),\n- chcesz ukryć konkretne klasy przed klientem (DIP),\n- tworzenie zależy od środowiska (test vs prod, różne regiony/providery).\n\nKiedy nie: gdy `new Foo()` w composition root wystarczy. Nadmiar fabryk to klasyczny objaw \"enterprise FizzBuzz\". Wspomnij też, że kontener DI jest w pewnym sensie uogólnioną fabryką.",
+      "example": "```ts\ninterface Notifier { send(to: string, msg: string): Promise<void>; }\nclass EmailNotifier implements Notifier { async send() {/*...*/} }\nclass SmsNotifier implements Notifier { async send() {/*...*/} }\n\n// simple factory\nexport function createNotifier(channel: \"email\" | \"sms\"): Notifier {\n  switch (channel) {\n    case \"email\": return new EmailNotifier();\n    case \"sms\": return new SmsNotifier();\n  }\n}\n```",
+      "followUps": [
+        "Jak fabryka współgra z kontenerem DI?",
+        "Pokaż przypadek, gdzie Abstract Factory chroni przed niespójną kombinacją obiektów."
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Factory Method",
+          "url": "https://refactoring.guru/design-patterns/factory-method"
+        },
+        {
+          "title": "refactoring.guru: Creational Patterns",
+          "url": "https://refactoring.guru/design-patterns/creational-patterns"
+        }
+      ],
+      "tags": [
+        "factory",
+        "creational"
+      ]
+    },
+    {
+      "id": "arch-dp-builder",
+      "level": "mid",
+      "question": "Kiedy warto użyć wzorca Builder? Jak wygląda on w TypeScript?",
+      "questionEn": "When is the Builder pattern worth using and what does it look like in TypeScript?",
+      "answer": "**Builder** konstruuje złożony obiekt krok po kroku, oddzielając proces budowy od reprezentacji. Rozwiązuje problem \"telescoping constructor\" (konstruktor z 10 parametrami, z czego połowa opcjonalna) i pozwala walidować całość w `build()`.\n\nPrzykłady: query buildery (Knex, Drizzle, TypeORM QueryBuilder), budowanie requestów HTTP, konfiguracja klientów, **test data builders** (`aUser().withRole(\"admin\").build()`), które bardzo poprawiają czytelność testów.\n\nW TS często wystarczy obiekt opcji z domyślnymi wartościami (`{ ...defaults, ...opts }`), więc Builder ma sens głównie gdy:\n- kolejność kroków ma znaczenie lub kroki są warunkowe,\n- chcesz niezmienny (immutable) wynik i walidację inwariantów w jednym miejscu,\n- fluent API poprawia czytelność (DSL).\n\nZaawansowanie: typowany builder, który na poziomie typów wymusza ustawienie wymaganych pól przed `build()` (generics + conditional types).",
+      "example": "```ts\nclass UserBuilder {\n  private user = { name: \"Jan\", email: \"jan@example.com\", role: \"user\" as \"user\" | \"admin\", active: true };\n  withRole(role: \"user\" | \"admin\") { this.user.role = role; return this; }\n  inactive() { this.user.active = false; return this; }\n  build() { return Object.freeze({ ...this.user }); }\n}\nconst admin = new UserBuilder().withRole(\"admin\").build(); // czytelne dane testowe\n```",
+      "followUps": [
+        "Czym różni się Builder od Factory?",
+        "Jak wymusić na poziomie typów ustawienie wymaganych pól w builderze?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Builder",
+          "url": "https://refactoring.guru/design-patterns/builder"
+        },
+        {
+          "title": "refactoring.guru: Creational Patterns",
+          "url": "https://refactoring.guru/design-patterns/creational-patterns"
+        }
+      ],
+      "tags": [
+        "builder",
+        "creational",
+        "testing"
+      ]
+    },
+    {
+      "id": "arch-dp-adapter-facade-proxy",
+      "level": "mid",
+      "question": "Porównaj Adapter, Facade i Proxy — wszystkie 'opakowują' coś, więc czym się różnią?",
+      "questionEn": "Compare Adapter, Facade and Proxy — they all wrap something, so how do they differ?",
+      "answer": "Wszystkie trzy to wzorce strukturalne oparte na opakowaniu, ale różni je **intencja i interfejs**:\n\n- **Adapter** — zmienia interfejs istniejącego obiektu na taki, jakiego oczekuje klient. Opakowuje zwykle **jeden** obiekt. Przykład: adaptujesz SDK dostawcy płatności do swojego portu `PaymentGateway`; adaptujesz stare API callbackowe do Promise.\n- **Facade** — daje **uproszczony** interfejs do całego **podsystemu** (wielu obiektów), nie dodając nowej funkcjonalności. Przykład: `VideoConverter.convert(file, \"mp4\")` ukrywa kodeki, bufory, muxery. Ryzyko: fasada rośnie do God Object.\n- **Proxy** — ma **ten sam interfejs** co oryginał i kontroluje dostęp do niego: lazy loading (virtual proxy), cache, kontrola uprawnień, logowanie, remote proxy (stub RPC). W JS mamy natywny `Proxy` (Vue 3 reactivity, MobX).\n\nDo tego **Decorator** też ma ten sam interfejs co oryginał, ale jego celem jest **dodanie zachowania** (i można go nakładać warstwami), a Proxy zwykle sam zarządza cyklem życia obiektu. Rekruter chce usłyszeć rozróżnienie po intencji, bo struktura kodu bywa identyczna.",
+      "followUps": [
+        "Gdzie w architekturze hexagonal pojawia się Adapter?",
+        "Jak działa reaktywność Vue 3 oparta na Proxy?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Adapter",
+          "url": "https://refactoring.guru/design-patterns/adapter"
+        },
+        {
+          "title": "refactoring.guru: Facade",
+          "url": "https://refactoring.guru/design-patterns/facade"
+        },
+        {
+          "title": "refactoring.guru: Structural Patterns",
+          "url": "https://refactoring.guru/design-patterns/structural-patterns"
+        }
+      ],
+      "tags": [
+        "adapter",
+        "facade",
+        "proxy",
+        "structural"
+      ]
+    },
+    {
+      "id": "arch-dp-decorator",
+      "level": "mid",
+      "question": "Czym jest wzorzec Decorator i jak różni się od dziedziczenia oraz dekoratorów TypeScript?",
+      "questionEn": "What is the Decorator pattern, and how does it differ from inheritance and TypeScript decorators?",
+      "answer": "**Decorator** dynamicznie dodaje obiektowi odpowiedzialności, opakowując go w obiekt o **tym samym interfejsie**. Dekoratory można składać warstwami (np. `Compressed(Encrypted(FileDataSource))`). To alternatywa dla dziedziczenia: zamiast eksplozji podklas (`EncryptedCompressedFileSource`...) składasz zachowania w runtime — **composition over inheritance**.\n\nTypowe zastosowania: middleware w Express/Koa (funkcyjnie to też dekorator), cache/retry/logging wokół klienta HTTP, metryki wokół repozytorium, HOC w React.\n\n**Dekoratory TypeScript/ES** (`@Injectable()`, `@Get()`) to mechanizm języka do metaprogramowania klas/metod — mogą realizować wzorzec Decorator (np. `@Retry`), ale często służą do dodawania metadanych (NestJS, Angular). Warto rozróżnić te dwa pojęcia.\n\nPułapki: kolejność dekoratorów ma znaczenie (cache przed retry czy po?), głębokie stosy wrapperów utrudniają debugowanie, a tożsamość obiektu się zmienia (`decorated !== original`).",
+      "example": "```ts\ninterface HttpClient { get(url: string): Promise<string>; }\n\nconst withRetry = (inner: HttpClient, attempts = 3): HttpClient => ({\n  async get(url) {\n    for (let i = 1; ; i++) {\n      try { return await inner.get(url); }\n      catch (e) { if (i >= attempts) throw e; }\n    }\n  },\n});\n\nconst withLogging = (inner: HttpClient): HttpClient => ({\n  async get(url) { console.time(url); try { return await inner.get(url); } finally { console.timeEnd(url); } },\n});\n\nconst client = withLogging(withRetry(baseClient));\n```",
+      "followUps": [
+        "Czy kolejność withRetry/withCache ma znaczenie? Dlaczego?",
+        "Jak middleware w Express realizuje Chain of Responsibility i Decorator jednocześnie?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Decorator",
+          "url": "https://refactoring.guru/design-patterns/decorator"
+        },
+        {
+          "title": "refactoring.guru: Structural Patterns",
+          "url": "https://refactoring.guru/design-patterns/structural-patterns"
+        }
+      ],
+      "tags": [
+        "decorator",
+        "structural",
+        "composition"
+      ]
+    },
+    {
+      "id": "arch-dp-command",
+      "level": "mid",
+      "question": "Opisz wzorzec Command. Jakie problemy rozwiązuje w aplikacjach frontendowych i backendowych?",
+      "questionEn": "Describe the Command pattern. What problems does it solve in frontend and backend apps?",
+      "answer": "**Command** zamienia żądanie wykonania akcji w **samodzielny obiekt** zawierający wszystkie dane potrzebne do jej wykonania. Dzięki temu akcję można: przekazać dalej, zakolejkować, zalogować, opóźnić, ponowić albo **cofnąć** (undo, jeśli komenda zna operację odwrotną).\n\nZastosowania:\n- **Undo/redo** w edytorach (każda komenda ma `execute()` i `undo()`; stos historii).\n- Akcje Reduxa to de facto komendy/zdarzenia jako dane (`{ type, payload }`).\n- Kolejki zadań (BullMQ, SQS) — serializowany job to komenda wykonywana później przez workera.\n- **CQRS** po stronie zapisu: `PlaceOrderCommand` obsługiwany przez `CommandHandler`.\n- Makra, batchowanie operacji, audit log.\n\nCommand rozdziela \"kto prosi\" od \"kto wykonuje\" (invoker vs receiver). Różnica z Event: komenda to intencja w trybie rozkazującym (może zostać odrzucona), zdarzenie to fakt w czasie przeszłym (`OrderPlaced`).",
+      "example": "```ts\ninterface Command { execute(): void; undo(): void; }\nclass AddTextCommand implements Command {\n  constructor(private doc: { text: string }, private chunk: string) {}\n  execute() { this.doc.text += this.chunk; }\n  undo() { this.doc.text = this.doc.text.slice(0, -this.chunk.length); }\n}\nconst history: Command[] = [];\nfunction run(cmd: Command) { cmd.execute(); history.push(cmd); }\nfunction undo() { history.pop()?.undo(); }\n```",
+      "followUps": [
+        "Czym różni się komenda od zdarzenia w systemach event-driven?",
+        "Jak zaimplementowałbyś redo?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        }
+      ],
+      "tags": [
+        "command",
+        "behavioral",
+        "cqrs",
+        "undo"
+      ]
+    },
+    {
+      "id": "arch-dp-state",
+      "level": "mid",
+      "question": "Kiedy zastosować wzorzec State lub jawną maszynę stanów zamiast flag boolean?",
+      "questionEn": "When should you use the State pattern or an explicit state machine instead of boolean flags?",
+      "answer": "Problem: obiekt ma zachowanie zależne od stanu, a stan modelujemy flagami (`isLoading`, `isError`, `isPaid`, `isShipped`). Liczba kombinacji rośnie wykładniczo, a wiele z nich jest **niemożliwych** (np. `isLoading && isError`), co prowadzi do bugów.\n\n**State pattern**: każdy stan to osobny obiekt/klasa implementująca wspólny interfejs; kontekst deleguje do bieżącego stanu, a stany same decydują o przejściach. Alternatywa (częstsza w TS): **jawna maszyna stanów** — discriminated union dla stanu + funkcja przejść (`transition(state, event)`), ewentualnie biblioteka (XState).\n\nKorzyści: niemożliwe stany stają się niereprezentowalne (\"make impossible states impossible\"), przejścia są jawne i testowalne, łatwo narysować diagram. Typowe domeny: status zamówienia (`Draft → Placed → Paid → Shipped → Delivered`, z `Cancelled`), proces płatności, połączenie WebSocket, formularz wieloetapowy.\n\nNa rozmowie mid/senior: wspomnij, że w bazie stan przechowujesz jako enum + walidujesz przejścia w domenie, a nie pozwalasz na dowolny `UPDATE status`.",
+      "example": "```ts\ntype Order =\n  | { status: \"placed\"; id: string }\n  | { status: \"paid\"; id: string; paymentId: string }\n  | { status: \"shipped\"; id: string; paymentId: string; trackingNo: string }\n  | { status: \"cancelled\"; id: string; reason: string };\n\nfunction ship(order: Order, trackingNo: string): Order {\n  if (order.status !== \"paid\") throw new Error(`Cannot ship order in status ${order.status}`);\n  return { ...order, status: \"shipped\", trackingNo };\n}\n```",
+      "followUps": [
+        "Jak zabezpieczysz przejścia stanów przy współbieżnych żądaniach (optimistic locking)?",
+        "Czym różni się State od Strategy?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        }
+      ],
+      "tags": [
+        "state",
+        "state-machine",
+        "behavioral",
+        "typescript"
+      ]
+    },
+    {
+      "id": "arch-dp-template-method-vs-strategy",
+      "level": "mid",
+      "question": "Template Method vs Strategy — dziedziczenie czy kompozycja?",
+      "questionEn": "Template Method vs Strategy — inheritance or composition?",
+      "answer": "**Template Method**: klasa bazowa definiuje szkielet algorytmu (kolejność kroków), a podklasy nadpisują wybrane kroki (hooks). Przykład: `DataImporter.import()` = `read() → parse() → validate() → save()`, gdzie `CsvImporter` nadpisuje `parse()`.\n\n**Strategy**: algorytm (lub jego część) jest wstrzykiwany jako osobny obiekt/funkcja.\n\nRóżnice:\n- Template Method używa **dziedziczenia** (statyczne, w compile-time), Strategy — **kompozycji** (dynamiczne, w runtime).\n- Template Method dobrze się sprawdza, gdy szkielet jest stabilny i chcesz go wymusić; Strategy — gdy wymieniasz całe algorytmy lub chcesz łączyć różne kombinacje.\n- Dziedziczenie tworzy silne sprzężenie (fragile base class problem) — zmiana bazy psuje podklasy.\n\nWspółcześnie częściej wybiera się kompozycję: szkielet jako funkcja przyjmująca kroki (`runImport({ parse, validate })`). Template Method nadal spotkasz we frameworkach (lifecycle hooks, `AbstractController`, testowe `beforeEach/afterEach`).",
+      "followUps": [
+        "Czym jest fragile base class problem?",
+        "Jak hooki cyklu życia frameworka realizują Template Method?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Strategy",
+          "url": "https://refactoring.guru/design-patterns/strategy"
+        },
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        }
+      ],
+      "tags": [
+        "template-method",
+        "strategy",
+        "composition",
+        "inheritance"
+      ]
+    },
+    {
+      "id": "arch-dp-chain-of-responsibility",
+      "level": "mid",
+      "question": "Jak działa Chain of Responsibility i gdzie go używasz w praktyce (np. middleware)?",
+      "questionEn": "How does Chain of Responsibility work and where is it used in practice (e.g. middleware)?",
+      "answer": "**Chain of Responsibility** przekazuje żądanie przez łańcuch handlerów; każdy może je obsłużyć, zmodyfikować, przerwać łańcuch albo przekazać dalej (`next()`). Nadawca nie wie, który handler ostatecznie obsłuży żądanie.\n\nPrzykłady:\n- **Middleware** w Express/Koa/Next.js: auth → rate limit → body parsing → handler. Zwrócenie 401 przerywa łańcuch.\n- Interceptory HTTP (Axios, Angular HttpInterceptor), pipeline'y walidacji, filtry w API gateway.\n- Obsługa zdarzeń DOM (bubbling) to też łańcuch.\n\nZalety: luźne powiązanie, łatwe dokładanie/zamiana kroków, SRP dla każdego handlera. Pułapki: kolejność jest krytyczna (np. logging powinien być przed auth, żeby logować odrzucone requesty), trudniej śledzić przepływ, ryzyko że żaden handler nie obsłuży żądania (trzeba mieć fallback). Model \"onion\" w Koa łączy CoR z Decoratorem — middleware może działać przed i po `await next()`.",
+      "example": "```ts\ntype Ctx = { headers: Record<string, string>; user?: string; status?: number };\ntype Middleware = (ctx: Ctx, next: () => Promise<void>) => Promise<void>;\n\nconst auth: Middleware = async (ctx, next) => {\n  if (!ctx.headers.authorization) { ctx.status = 401; return; } // przerwanie łańcucha\n  ctx.user = \"u1\"; await next();\n};\nconst compose = (mws: Middleware[]) => (ctx: Ctx) =>\n  mws.reduceRight<() => Promise<void>>((next, mw) => () => mw(ctx, next), async () => {})();\n```",
+      "followUps": [
+        "Jak w Koa działa model 'onion' middleware?",
+        "Jaką kolejność middleware'ów zaproponujesz dla publicznego API?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        }
+      ],
+      "tags": [
+        "chain-of-responsibility",
+        "middleware",
+        "behavioral"
+      ]
+    },
+    {
+      "id": "arch-dp-composite",
+      "level": "mid",
+      "question": "Czym jest wzorzec Composite i gdzie występuje w UI lub w modelu danych?",
+      "questionEn": "What is the Composite pattern and where does it appear in UI or data models?",
+      "answer": "**Composite** pozwala traktować pojedyncze obiekty i ich kompozycje (drzewa) w jednolity sposób przez wspólny interfejs. Liść i kontener implementują np. `getSize()`/`render()`; kontener deleguje do dzieci i agreguje wynik.\n\nPrzykłady: system plików (plik vs katalog), drzewo komponentów UI (React element może zawierać inne elementy), menu z podmenu, struktura organizacyjna, wyrażenia w AST, koszyk z pakietami produktów (bundle zawiera produkty, cena = suma).\n\nZalety: klient nie musi rozróżniać typów węzłów, łatwo dodawać nowe typy. Pułapki: interfejs bywa \"za szeroki\" (czy liść ma mieć `addChild`?), rekurencja po głębokich drzewach może być kosztowna; przy przechowywaniu w relacyjnej bazie musisz wybrać model drzewa (adjacency list + recursive CTE, materialized path, nested sets, closure table).",
+      "example": "```ts\ninterface CartItem { price(): number; }\nclass Product implements CartItem { constructor(private p: number) {} price() { return this.p; } }\nclass Bundle implements CartItem {\n  constructor(private items: CartItem[], private discount = 0.1) {}\n  price() { return this.items.reduce((s, i) => s + i.price(), 0) * (1 - this.discount); }\n}\nconst total = new Bundle([new Product(100), new Bundle([new Product(50), new Product(30)])]).price();\n```",
+      "followUps": [
+        "Jak przechowasz drzewo kategorii w PostgreSQL?",
+        "Jak Visitor współpracuje z Composite?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Structural Patterns",
+          "url": "https://refactoring.guru/design-patterns/structural-patterns"
+        }
+      ],
+      "tags": [
+        "composite",
+        "structural",
+        "trees"
+      ]
+    },
+    {
+      "id": "arch-dp-di-ioc",
+      "level": "mid",
+      "question": "Czym są Dependency Injection i Inversion of Control? Czy DI wymaga kontenera?",
+      "questionEn": "What are Dependency Injection and Inversion of Control? Does DI require a container?",
+      "answer": "**Inversion of Control** to ogólna zasada: to nie twój kod steruje przepływem i tworzeniem zależności, tylko framework/zewnętrzny mechanizm (\"Hollywood principle: don't call us, we'll call you\").\n\n**Dependency Injection** to konkretna technika IoC: obiekt **otrzymuje** zależności z zewnątrz (zwykle przez konstruktor), zamiast tworzyć je sam (`new`) lub pobierać z globalnego rejestru (Service Locator). Efekty: jawne zależności w sygnaturze, łatwe podmienianie implementacji w testach, realizacja Dependency Inversion Principle.\n\n**DI nie wymaga kontenera.** \"Pure DI\" / manual DI: wszystko składasz w jednym **composition root** (np. `main.ts`), który tworzy graf obiektów. Kontener (NestJS, InversifyJS, tsyringe, Angular injector) automatyzuje to przy dużych grafach, zarządza lifetime (singleton/scoped/transient), ale dodaje \"magię\", reflect-metadata i błędy w runtime.\n\nAnty-wzorce: Service Locator wywoływany w środku logiki, wstrzykiwanie kontenera jako zależności, konstruktory z 10+ zależnościami (sygnał łamania SRP).",
+      "example": "```ts\n// composition root — manual DI\nconst db = new PgPool(process.env.DATABASE_URL!);\nconst users = new PgUserRepository(db);\nconst mailer = new SesMailer();\nconst registerUser = new RegisterUser(users, mailer);\napp.post(\"/users\", (req, res) => registerUser.execute(req.body).then(r => res.json(r)));\n```",
+      "followUps": [
+        "Czym różni się DI od Service Locator?",
+        "Jakie lifetime'y zależności zna NestJS i kiedy scoped jest problemem wydajnościowym?"
+      ],
+      "links": [
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        }
+      ],
+      "tags": [
+        "dependency-injection",
+        "ioc",
+        "testing"
+      ]
+    },
+    {
+      "id": "arch-dp-repository-uow",
+      "level": "mid",
+      "question": "Czym jest wzorzec Repository (i Unit of Work)? Kiedy jest to zbędna abstrakcja nad ORM?",
+      "questionEn": "What are the Repository and Unit of Work patterns? When are they a needless abstraction over an ORM?",
+      "answer": "**Repository** (z *Patterns of Enterprise Application Architecture* Fowlera i z DDD) udostępnia kolekcjo-podobny interfejs do obiektów domenowych (`findById`, `save`), ukrywając szczegóły persystencji. Domena zależy od interfejsu, a implementacja (SQL, ORM, HTTP) jest w infrastrukturze.\n\n**Unit of Work** śledzi zmiany w obiektach w ramach transakcji biznesowej i zapisuje je razem (commit/rollback). ORM-y jak TypeORM/MikroORM/Hibernate (EntityManager, `flush()`) mają go wbudowanego.\n\nKiedy warto: złożona domena (DDD, hexagonal), potrzeba testowania logiki bez bazy (in-memory repo), możliwość zmiany źródła danych, agregaty zapisywane jako całość.\n\nKiedy to over-engineering: prosty CRUD, gdzie repozytorium tylko przepisuje metody ORM 1:1 (`findAll`, `findOne`...) — dodajesz warstwę bez wartości i tracisz możliwości ORM (query builder, eager loading). Popularny anty-wzorzec: **generic repository** `Repository<T>` dla wszystkiego. Lepsze: repozytoria per agregat z metodami o nazwach biznesowych (`findActiveSubscriptionsExpiringBefore(date)`).",
+      "followUps": [
+        "Jak przekazujesz transakcję między kilkoma repozytoriami?",
+        "Czy Prisma/Drizzle client to już repozytorium?"
+      ],
+      "links": [
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        },
+        {
+          "title": "microservices.io: Database per service",
+          "url": "https://microservices.io/patterns/data/database-per-service.html"
+        }
+      ],
+      "tags": [
+        "repository",
+        "unit-of-work",
+        "orm",
+        "peaa"
+      ],
+      "source": "Patterns of Enterprise Application Architecture (Fowler)"
+    },
+    {
+      "id": "arch-dp-anti-patterns",
+      "level": "mid",
+      "question": "Wymień popularne anty-wzorce projektowe i jak je rozpoznać w code review.",
+      "questionEn": "List common design anti-patterns and how to spot them in code review.",
+      "answer": "- **God Object / God Class** — jedna klasa (np. `Utils`, `AppService`, `Manager`) wie i robi wszystko; tysiące linii, dziesiątki zależności. Lek: podział wg odpowiedzialności/bounded contexts.\n- **Spaghetti code** — brak struktury, przeplatane odpowiedzialności, głęboko zagnieżdżone warunki.\n- **Golden Hammer** — \"mamy Kafkę/mikroserwisy/Redux, więc użyjmy wszędzie\".\n- **Lava Flow / Dead code** — martwy kod, którego nikt nie odważy się usunąć.\n- **Copy-paste programming** — duplikacja logiki (ale uwaga na odwrotność: przedwczesna abstrakcja — \"duplication is far cheaper than the wrong abstraction\").\n- **Anemic Domain Model** — encje to worki z getterami/setterami, a cała logika w serwisach (w DDD uważany za anty-wzorzec; w prostym CRUD bywa OK).\n- **Primitive Obsession** — `string` dla email, kwot, ID; brak value objects.\n- **Shotgun Surgery** — jedna zmiana wymaga edycji wielu plików/modułów (zła kohezja).\n- **Singletonitis / Service Locator**, **Magic numbers/strings**, **Boolean parameters** (`render(true, false)`).\n- Architektoniczne: **distributed monolith**, **shared database** między serwisami, **big ball of mud**.\n\nW code review szukaj sygnałów: długie klasy/funkcje, wiele powodów do zmiany, niejasne nazwy (`Manager`, `Helper`), trudność napisania testu jednostkowego.",
+      "followUps": [
+        "Czy anemic domain model jest zawsze zły?",
+        "Jak bezpiecznie refaktoryzujesz God Class w działającym systemie?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Design Stamina Hypothesis",
+          "url": "https://martinfowler.com/bliki/DesignStaminaHypothesis.html"
+        },
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        }
+      ],
+      "tags": [
+        "anti-patterns",
+        "code-review",
+        "refactoring"
+      ]
+    },
+    {
+      "id": "arch-dp-singleton-testing-global-state",
+      "level": "senior",
+      "question": "Masz legacy kod pełen Singletonów i statycznych wywołań. Jak go uczynić testowalnym bez big-bang refaktoru?",
+      "questionEn": "You have legacy code full of Singletons and static calls. How do you make it testable without a big-bang refactor?",
+      "answer": "Strategia przyrostowa (inspirowana *Working Effectively with Legacy Code*, Feathers):\n1. **Characterization tests** — najpierw testy (często integracyjne/E2E) utrwalające obecne zachowanie, żeby refaktor był bezpieczny.\n2. **Seams** — znajdź miejsca, gdzie można podmienić zachowanie bez edycji logiki. W TS: wstrzyknięcie przez parametr z wartością domyślną (`constructor(private cfg = Config.get())`), `setInstanceForTests()` na singletonie (tymczasowo), mockowanie modułu (`vi.mock`) jako ostateczność.\n3. **Extract Interface + Parameterize Constructor** — wyciągnij interfejs z singletona, przyjmij go w konstruktorze konsumentów; produkcja nadal przekazuje singleton.\n4. Przenoś tworzenie obiektów do **composition root**, krok po kroku, moduł po module (Boy Scout Rule).\n5. Gdy konsumentów nie zostało — usuń `getInstance()`.\n\nSenior powinien też powiedzieć o ryzyku: singletony z mutowalnym stanem powodują **flaky tests** (stan przecieka między testami, zależność od kolejności) i problemy z równoległym uruchamianiem testów; reset stanu w `afterEach` to plaster, nie lek. Priorytetyzuj obszary o największym churnie i ryzyku biznesowym, a nie cały codebase naraz.",
+      "followUps": [
+        "Czym jest 'seam' wg Feathersa?",
+        "Kiedy mockowanie modułów (vi.mock/jest.mock) jest akceptowalne?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Singleton",
+          "url": "https://refactoring.guru/design-patterns/singleton"
+        },
+        {
+          "title": "Martin Fowler: Design Stamina Hypothesis",
+          "url": "https://martinfowler.com/bliki/DesignStaminaHypothesis.html"
+        }
+      ],
+      "tags": [
+        "legacy",
+        "testing",
+        "refactoring",
+        "singleton"
+      ],
+      "source": "Working Effectively with Legacy Code (Feathers)"
+    },
+    {
+      "id": "arch-dp-patterns-functional-ts",
+      "level": "senior",
+      "question": "Które wzorce GoF 'znikają' w funkcyjnym stylu TypeScript, a które nadal mają sens?",
+      "questionEn": "Which GoF patterns 'disappear' in functional-style TypeScript, and which still make sense?",
+      "answer": "Wiele wzorców GoF to obejścia ograniczeń języków bez funkcji pierwszej klasy (Java/C++ lat 90.). W TS:\n- **Strategy, Command, Template Method** → zwykłe funkcje / higher-order functions / domknięcia (`sortBy(compareFn)`, `retry(fn, policy)`).\n- **Iterator** → `Symbol.iterator`, generatory, async iterators.\n- **Observer** → `EventTarget`, RxJS, signals.\n- **Decorator** → kompozycja funkcji (`pipe(withAuth, withLogging)(handler)`), HOC.\n- **Factory** → funkcja zwracająca obiekt; **Singleton** → moduł ES.\n- **Visitor** → discriminated unions + exhaustive `switch` z `never` (pattern matching), co daje bezpieczeństwo typów bez double dispatch.\n\nNadal mają sens (bo dotyczą struktury, nie składni): **Adapter, Facade, Proxy** (granice systemu, integracje), **State/state machines**, **Composite** (drzewa), **Builder** (DSL, test data), **Mediator** (koordynacja wielu komponentów), **Repository**.\n\nSenior powinien pokazać, że rozumie **problem**, który wzorzec rozwiązuje (zmienność, sprzężenie, cykl życia), i potrafi wybrać najprostszą realizację w danym języku — zamiast przenosić klasowe UML-e z Javy. Peter Norvig już w latach 90. pokazał, że większość wzorców GoF upraszcza się lub znika w językach dynamicznych.",
+      "example": "```ts\ntype Shape = { kind: \"circle\"; r: number } | { kind: \"rect\"; w: number; h: number };\nconst area = (s: Shape): number => {\n  switch (s.kind) {\n    case \"circle\": return Math.PI * s.r ** 2;\n    case \"rect\": return s.w * s.h;\n    default: { const _exhaustive: never = s; return _exhaustive; }\n  }\n};\n```",
+      "followUps": [
+        "Jak discriminated unions zastępują Visitor?",
+        "Kiedy wybrałbyś klasę zamiast domknięcia w TS?"
+      ],
+      "links": [
+        {
+          "title": "refactoring.guru: Design Patterns in TypeScript",
+          "url": "https://refactoring.guru/design-patterns/typescript"
+        },
+        {
+          "title": "refactoring.guru: Catalog of Design Patterns",
+          "url": "https://refactoring.guru/design-patterns/catalog"
+        }
+      ],
+      "tags": [
+        "functional-programming",
+        "typescript",
+        "design-patterns"
+      ]
+    },
+    {
+      "id": "arch-dp-overengineering",
+      "level": "senior",
+      "question": "Jak rozpoznać nadużycie wzorców (patternitis / over-engineering) i jak o tym rozmawiać w zespole?",
+      "questionEn": "How do you recognize pattern overuse (over-engineering) and discuss it with the team?",
+      "answer": "Objawy over-engineeringu:\n- abstrakcje z **jedną implementacją** \"na przyszłość\" (interfejs `IUserService` + `UserServiceImpl`, fabryka zwracająca zawsze ten sam typ),\n- wiele warstw pośrednich, przez które trzeba przejść, by zrozumieć prosty przypadek (\"ravioli code\"),\n- generyczne frameworki wewnętrzne zamiast prostego kodu domenowego,\n- nazwy klas złożone z nazw wzorców (`AbstractNotificationStrategyFactoryProvider`),\n- koszty zmiany rosną zamiast maleć.\n\nZasady pomocnicze: **YAGNI**, **Rule of Three** (abstrahuj przy trzecim powtórzeniu), \"duplication is cheaper than the wrong abstraction\" (Sandi Metz), projektowanie pod **znane** osie zmienności, a nie wyobrażone. Pamiętaj o asymetrii: dodać abstrakcję później jest zwykle łatwo, usunąć złą — trudno, bo kod się na niej opiera.\n\nJak rozmawiać: odnosić się do konkretnych kosztów (czas onboardingu, liczba plików do zmiany przy typowym feature), proponować eksperyment/spike, opisywać decyzję w ADR z kontekstem i kryteriami rewizji. Senior balansuje — under-engineering (spaghetti, brak granic modułów) też jest kosztowny; celem jest **design proporcjonalny do złożoności i niepewności**.",
+      "followUps": [
+        "Podaj przykład abstrakcji, którą usunąłeś i dlaczego.",
+        "Kiedy warto zainwestować w abstrakcję z góry?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Design Stamina Hypothesis",
+          "url": "https://martinfowler.com/bliki/DesignStaminaHypothesis.html"
+        },
+        {
+          "title": "Martin Fowler: Is High Quality Software Worth the Cost?",
+          "url": "https://martinfowler.com/articles/is-quality-worth-cost.html"
+        }
+      ],
+      "tags": [
+        "over-engineering",
+        "yagni",
+        "leadership"
+      ]
+    },
+    {
+      "id": "arch-dp-mediator-event-bus",
+      "level": "senior",
+      "question": "Mediator i in-process event bus: kiedy upraszczają architekturę, a kiedy ukrywają przepływ sterowania?",
+      "questionEn": "Mediator and in-process event bus: when do they simplify architecture, and when do they hide control flow?",
+      "answer": "**Mediator** centralizuje komunikację między wieloma obiektami — zamiast siatki zależności N×N każdy komponent rozmawia tylko z mediatorem (np. kontroler formularza koordynujący pola, MediatR w .NET, `CommandBus` w NestJS CQRS). **In-process event bus** pozwala modułom publikować zdarzenia domenowe, na które reagują inne moduły.\n\nKiedy pomagają:\n- **modular monolith** — moduły komunikują się zdarzeniami zamiast importować nawzajem swoje serwisy (luźne sprzężenie, przygotowanie do ewentualnego wydzielenia serwisu),\n- cross-cutting reakcje (po `OrderPlaced` wyślij e-mail, zaktualizuj statystyki) bez zaśmiecania głównego use case'u,\n- pipeline behaviors (walidacja, transakcje, logowanie wokół każdego handlera).\n\nKiedy szkodzą:\n- **ukryty przepływ sterowania** — \"kto obsługuje to zdarzenie?\" wymaga grepowania; trudniej debugować i czytać stack trace,\n- łańcuchy zdarzeń wywołujących zdarzenia (event ping-pong),\n- niejasna **semantyka transakcji i błędów**: czy handler działa w tej samej transakcji? co jeśli rzuci wyjątek po commicie? (stąd outbox, nawet w monolicie),\n- mediator rośnie do God Object.\n\nRekomendacja: używaj zdarzeń do **powiadamiania o faktach** między modułami, a bezpośrednich wywołań dla synchronicznej logiki, której wynik jest potrzebny; dokumentuj kontrakty zdarzeń i stosuj tracing/logowanie korelacyjne.",
+      "followUps": [
+        "Czy handler zdarzenia domenowego powinien działać w tej samej transakcji co komenda?",
+        "Jak testujesz przepływy oparte na event busie?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: What do you mean by Event-Driven?",
+          "url": "https://martinfowler.com/articles/201701-event-driven.html"
+        },
+        {
+          "title": "microservices.io: How modular can your monolith go? Part 1",
+          "url": "https://microservices.io/post/architecture/2023/07/31/how-modular-can-your-monolith-go-part-1.html"
+        }
+      ],
+      "tags": [
+        "mediator",
+        "event-bus",
+        "modular-monolith",
+        "coupling"
+      ]
+    }
+  ]
+}

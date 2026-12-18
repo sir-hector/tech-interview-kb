@@ -1,0 +1,491 @@
+{
+  "domain": "ai",
+  "category": "Podstawy LLM",
+  "categorySlug": "llm-fundamentals",
+  "questions": [
+    {
+      "id": "ai-llm-what-is-llm",
+      "level": "junior",
+      "question": "Czym jest duży model językowy (LLM) i jak w uproszczeniu generuje tekst?",
+      "questionEn": "What is a large language model (LLM) and how does it generate text, in simple terms?",
+      "answer": "**LLM** to sieć neuronowa (prawie zawsze **Transformer** typu decoder-only) wytrenowana na ogromnych zbiorach tekstu do zadania **next-token prediction**: na podstawie dotychczasowej sekwencji tokenów przewiduje rozkład prawdopodobieństwa następnego tokenu.\n\nGenerowanie jest **autoregresywne**: model wybiera token (zgodnie z parametrami samplingu, np. temperature), dokleja go do wejścia i powtarza, aż wygeneruje token końca lub osiągnie limit `max_tokens`. Dlatego odpowiedź „płynie” token po tokenie — i dlatego streaming jest naturalny.\n\nModel nie ma „bazy faktów” ani pamięci między requestami — wiedza jest zakodowana statystycznie w wagach (z datą odcięcia, **knowledge cutoff**), a wszystko, co ma „wiedzieć” w danej rozmowie, musi być w **context window**. Po pretrainingu model jest dostrajany (instruction tuning, RLHF), by zachowywał się jak pomocny asystent.\n\nNa rozmowie dobrze pokazać, że rozumiesz konsekwencje: halucynacje, niedeterminizm, koszt liczony w tokenach i to, że API jest bezstanowe.",
+      "followUps": [
+        "Czym jest knowledge cutoff i jak go obejść?",
+        "Dlaczego odpowiedzi LLM-a mogą się różnić przy tym samym promptcie?"
+      ],
+      "links": [
+        {
+          "title": "Hugging Face LLM Course",
+          "url": "https://huggingface.co/learn/llm-course/chapter1/1"
+        },
+        {
+          "title": "Vaswani et al. — Attention Is All You Need (arXiv)",
+          "url": "https://arxiv.org/abs/1706.03762"
+        }
+      ],
+      "tags": [
+        "llm",
+        "basics",
+        "generation"
+      ]
+    },
+    {
+      "id": "ai-llm-tokens",
+      "level": "junior",
+      "question": "Czym są tokeny i tokenizacja? Dlaczego to ważne dla developera?",
+      "questionEn": "What are tokens and tokenization? Why does it matter for a developer?",
+      "answer": "LLM nie operuje na znakach ani słowach, tylko na **tokenach** — fragmentach tekstu z ustalonego słownika (vocabulary, zwykle dziesiątki–setki tysięcy pozycji). Tokenizery typu **BPE** (Byte Pair Encoding) łączą częste sekwencje bajtów w jeden token: popularne angielskie słowo to często 1 token, a rzadkie słowo lub słowo w innym języku rozbija się na kilka.\n\nDlaczego to ważne:\n- **Koszt i limity** liczone są w tokenach (input i output osobno), tak samo jak rozmiar context window.\n- Język ma znaczenie: tekst po polsku zwykle zużywa *więcej tokenów* niż ten sam tekst po angielsku, więc kosztuje więcej i szybciej zapełnia kontekst.\n- Kod, JSON, długie identyfikatory, UUID-y i base64 są „tokenożerne”.\n- Dziwne zachowania modeli (liczenie liter w słowie, odwracanie stringów, arytmetyka na długich liczbach) często wynikają z tokenizacji — model „nie widzi” pojedynczych liter.\n\nW praktyce liczbę tokenów sprawdza się endpointem/biblioteką do token counting danego dostawcy, a nie przez `text.length / 4` (to tylko zgrubna heurystyka dla angielskiego).",
+      "followUps": [
+        "Dlaczego modele mylą się przy liczeniu liter „r” w słowie strawberry?",
+        "Jak oszacować koszt przetworzenia 10 000 dokumentów?"
+      ],
+      "links": [
+        {
+          "title": "Hugging Face LLM Course: Tokenizers",
+          "url": "https://huggingface.co/learn/llm-course/en/chapter2/4?fw=pt"
+        },
+        {
+          "title": "Simon Willison o „Let's build the GPT Tokenizer” (Karpathy)",
+          "url": "https://simonwillison.net/2024/Feb/20/lets-build-the-gpt-tokenizer/"
+        }
+      ],
+      "tags": [
+        "tokens",
+        "tokenization",
+        "cost"
+      ]
+    },
+    {
+      "id": "ai-llm-context-window",
+      "level": "junior",
+      "question": "Czym jest context window i co się dzieje, gdy go przekroczymy?",
+      "questionEn": "What is the context window and what happens when you exceed it?",
+      "answer": "**Context window** to maksymalna liczba tokenów, którą model przetwarza w jednym wywołaniu — obejmuje **wszystko**: system prompt, definicje narzędzi, historię rozmowy, wklejone dokumenty, wyniki narzędzi *oraz* generowaną odpowiedź (`max_tokens`).\n\nPo przekroczeniu limitu API zwraca błąd (request za duży) albo — zależnie od API/frameworka — najstarsze treści są obcinane. Model nie ma innej pamięci, więc to, co wypadło z kontekstu, „nie istnieje”.\n\nStrategie w aplikacji: **sliding window** (ostatnie N wiadomości), **summarization** starszej historii, **RAG** zamiast wklejania całych dokumentów, przycinanie wyników narzędzi, kompaktowanie kontekstu w agentach.\n\nWażne: nawet jeśli coś mieści się w oknie, jakość może spadać przy bardzo długim kontekście (zjawiska „lost in the middle” i „context rot”), a każdy token kosztuje i wydłuża latencję. Duże okno to nie powód, by wysyłać wszystko.",
+      "example": "```ts\ntype Msg = { role: \"user\" | \"assistant\"; content: string };\n\n// Bardzo uproszczone przycinanie historii do budżetu tokenów\nfunction trimHistory(msgs: Msg[], budget: number, count: (s: string) => number) {\n  const out: Msg[] = [];\n  let used = 0;\n  for (let i = msgs.length - 1; i >= 0; i--) {\n    const t = count(msgs[i].content);\n    if (used + t > budget) break;\n    out.unshift(msgs[i]);\n    used += t;\n  }\n  return out;\n}\n```",
+      "followUps": [
+        "Czy max_tokens wlicza się do context window?",
+        "Jak zaimplementowałbyś pamięć długiej rozmowy w chatbocie?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        },
+        {
+          "title": "Liu et al. — Lost in the Middle (arXiv)",
+          "url": "https://arxiv.org/abs/2307.03172"
+        }
+      ],
+      "tags": [
+        "context-window",
+        "tokens",
+        "memory"
+      ]
+    },
+    {
+      "id": "ai-llm-temperature-top-p",
+      "level": "junior",
+      "question": "Co robią parametry temperature i top-p? Jak dobrać je do zadania?",
+      "questionEn": "What do temperature and top-p do? How do you choose them for a task?",
+      "answer": "Model zwraca rozkład prawdopodobieństwa następnego tokenu; **sampling** decyduje, który token wybrać.\n\n- **Temperature** skaluje logity przed softmaxem. Niska (bliska 0) → rozkład „ostry”, model wybiera prawie zawsze najbardziej prawdopodobny token (bardziej przewidywalne, powtarzalne odpowiedzi). Wysoka (np. 1.0+) → rozkład spłaszczony, więcej różnorodności i kreatywności, ale też więcej błędów.\n- **Top-p (nucleus sampling)** losuje tylko spośród najmniejszego zbioru tokenów, których łączne prawdopodobieństwo ≥ p (np. 0.9), odcinając „długi ogon” nieprawdopodobnych tokenów.\n- **Top-k** ogranicza wybór do k najbardziej prawdopodobnych tokenów.\n\nDobór: ekstrakcja danych, klasyfikacja, kod, odpowiedzi faktograficzne → niska temperature. Brainstorming, copywriting, warianty tekstu → wyższa. Zwykle stroi się **jeden** parametr naraz (dostawcy często to zalecają).\n\nPułapki: temperature 0 **nie gwarantuje pełnego determinizmu** (różnice numeryczne, batching po stronie dostawcy); w modelach z rozszerzonym rozumowaniem niektóre parametry samplingu bywają ograniczone — sprawdź dokumentację konkretnego API.",
+      "followUps": [
+        "Dlaczego temperature 0 nie daje 100% powtarzalnych wyników?",
+        "Jakie ustawienia wybrałbyś do generowania SQL?"
+      ],
+      "links": [
+        {
+          "title": "Hugging Face LLM Course",
+          "url": "https://huggingface.co/learn/llm-course/chapter1/1"
+        },
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        }
+      ],
+      "tags": [
+        "sampling",
+        "temperature",
+        "parameters"
+      ]
+    },
+    {
+      "id": "ai-llm-hallucinations",
+      "level": "junior",
+      "question": "Czym są halucynacje LLM-ów, skąd się biorą i jak je ograniczać?",
+      "questionEn": "What are LLM hallucinations, where do they come from and how do you reduce them?",
+      "answer": "**Halucynacja** to wygenerowana treść, która brzmi wiarygodnie, ale jest nieprawdziwa lub niezgodna z dostarczonym źródłem: zmyślone API, nieistniejące paczki npm, fałszywe cytaty, błędne liczby.\n\nPrzyczyny: model optymalizuje *prawdopodobieństwo tekstu*, nie prawdziwość; wiedza w wagach jest niepełna i nieaktualna; trening często nagradza pewną odpowiedź zamiast „nie wiem”; pytania o rzadkie fakty lub poza danymi treningowymi.\n\nOgraniczanie:\n- **Grounding / RAG** — podaj źródła w kontekście i każ odpowiadać tylko na ich podstawie.\n- Pozwól modelowi powiedzieć „nie wiem” i wymagaj **cytatów** z dostarczonych dokumentów.\n- **Structured output** + walidacja; weryfikacja narzędziami (np. sprawdzenie, czy paczka istnieje, uruchomienie testów).\n- Niższa temperature przy zadaniach faktograficznych.\n- **Evals** mierzące faithfulness; human-in-the-loop przy decyzjach o wysokiej stawce.\n\nKluczowy przekaz: halucynacji nie da się całkowicie wyeliminować — system trzeba projektować tak, by je wykrywał i ograniczał ich skutki.",
+      "followUps": [
+        "Jak zmierzyłbyś odsetek halucynacji w swoim chatbocie?",
+        "Czym różni się halucynacja „wewnątrzkontekstowa” od braku wiedzy?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Reduce hallucinations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+        },
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        }
+      ],
+      "tags": [
+        "hallucinations",
+        "grounding",
+        "reliability"
+      ]
+    },
+    {
+      "id": "ai-llm-attention",
+      "level": "mid",
+      "question": "Wyjaśnij mechanizm self-attention w Transformerze.",
+      "questionEn": "Explain the self-attention mechanism in the Transformer.",
+      "answer": "Transformer (paper „Attention Is All You Need”, 2017) zastąpił rekurencję mechanizmem **attention**, dzięki czemu każda pozycja może bezpośrednio „patrzeć” na każdą inną i trening jest równoległy.\n\nDla każdego tokenu liczone są trzy wektory (projekcje embeddingu): **Query**, **Key**, **Value**. Waga, z jaką token *i* uwzględnia token *j*, to softmax z iloczynu skalarnego `Q_i · K_j / sqrt(d_k)`; wynik to ważona suma wektorów `V`. Intuicyjnie: query mówi „czego szukam”, key „co oferuję”, value „co przekazuję”.\n\n**Multi-head attention** uruchamia kilka takich „głów” równolegle, każda może uczyć się innych relacji (składnia, koreferencja, odległe zależności). W modelach generatywnych (decoder-only) stosuje się **causal mask** — token widzi tylko poprzednie tokeny. Ponieważ attention jest niezależne od kolejności, dodaje się **positional encoding** (dziś zwykle RoPE).\n\nKoszt: standardowe attention ma złożoność **O(n²)** względem długości sekwencji — stąd koszt długiego kontekstu i cała rodzina optymalizacji (FlashAttention, KV cache, sparse/sliding attention).",
+      "example": "```ts\n// Scaled dot-product attention dla jednej głowy (koncepcyjnie)\nfunction attention(Q: number[][], K: number[][], V: number[][]) {\n  const d = K[0].length;\n  return Q.map((q, i) => {\n    const scores = K.map((k, j) =>\n      j > i ? -Infinity : q.reduce((s, qv, x) => s + qv * k[x], 0) / Math.sqrt(d)); // causal mask\n    const max = Math.max(...scores);\n    const exp = scores.map((s) => Math.exp(s - max));\n    const sum = exp.reduce((a, b) => a + b, 0);\n    const w = exp.map((e) => e / sum);\n    return V[0].map((_, c) => V.reduce((acc, v, j) => acc + w[j] * v[c], 0));\n  });\n}\n```",
+      "followUps": [
+        "Dlaczego dzielimy przez sqrt(d_k)?",
+        "Skąd bierze się kwadratowy koszt attention?",
+        "Czym różni się encoder od decodera?"
+      ],
+      "links": [
+        {
+          "title": "Vaswani et al. — Attention Is All You Need (arXiv)",
+          "url": "https://arxiv.org/abs/1706.03762"
+        },
+        {
+          "title": "Hugging Face LLM Course",
+          "url": "https://huggingface.co/learn/llm-course/chapter1/1"
+        }
+      ],
+      "tags": [
+        "transformer",
+        "attention",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-llm-training-pipeline",
+      "level": "mid",
+      "question": "Opisz etapy powstawania modelu czatowego: pretraining, SFT, RLHF/RLAIF/DPO.",
+      "questionEn": "Describe the stages of building a chat model: pretraining, SFT, RLHF/RLAIF/DPO.",
+      "answer": "1. **Pretraining** — self-supervised next-token prediction na bilionach tokenów (web, książki, kod). Powstaje **base model**: ma wiedzę i umiejętności językowe, ale tylko „dokańcza tekst”, nie wykonuje poleceń. Najdroższy etap.\n2. **Supervised fine-tuning (SFT) / instruction tuning** — trening na parach (instrukcja, wzorcowa odpowiedź) pisanych przez ludzi lub generowanych; model uczy się formatu dialogu i wykonywania poleceń.\n3. **Preference tuning**:\n   - **RLHF** — ludzie porównują pary odpowiedzi → trenuje się **reward model** → model jest optymalizowany RL-em (np. PPO), by maksymalizować nagrodę przy ograniczeniu odchylenia od modelu SFT (InstructGPT).\n   - **RLAIF / Constitutional AI** — preferencje generuje model oceniający według spisanych zasad („konstytucji”), co skaluje feedback.\n   - **DPO** — optymalizuje model bezpośrednio na parach preferencji, bez osobnego reward modelu i pętli RL; prostsze i stabilniejsze.\n4. Coraz częściej dochodzi **RL na weryfikowalnych zadaniach** (matematyka, kod z testami), który uczy dłuższego rozumowania — stąd reasoning models.\n\nDla developera: *fine-tuning*, który robisz sam (np. przez API dostawcy lub LoRA), to zwykle odmiana SFT na Twoich danych — nie uczy nowej wiedzy tak skutecznie jak RAG, a raczej formatu, stylu i zachowania.",
+      "followUps": [
+        "Czym różni się base model od instruct modelu?",
+        "Dlaczego w RLHF dodaje się karę KL względem modelu SFT?",
+        "Kiedy DPO jest lepsze od PPO?"
+      ],
+      "links": [
+        {
+          "title": "Ouyang et al. — InstructGPT (arXiv)",
+          "url": "https://arxiv.org/abs/2203.02155"
+        },
+        {
+          "title": "Hugging Face: Illustrating RLHF",
+          "url": "https://huggingface.co/blog/rlhf"
+        },
+        {
+          "title": "Rafailov et al. — DPO (arXiv)",
+          "url": "https://arxiv.org/abs/2305.18290"
+        }
+      ],
+      "tags": [
+        "training",
+        "rlhf",
+        "fine-tuning",
+        "alignment"
+      ]
+    },
+    {
+      "id": "ai-llm-reasoning-models",
+      "level": "mid",
+      "question": "Czym są reasoning models (modele z „myśleniem”) i kiedy warto ich używać?",
+      "questionEn": "What are reasoning models (models with \"thinking\") and when are they worth using?",
+      "answer": "**Reasoning models** przed udzieleniem odpowiedzi generują wewnętrzny ciąg rozumowania (thinking / reasoning tokens) — to wbudowana, wytrenowana wersja chain-of-thought. Trenuje się je m.in. RL-em na zadaniach z weryfikowalnym wynikiem, więc uczą się planować, sprawdzać i poprawiać pośrednie kroki. Mówi się o skalowaniu **test-time compute**: więcej „myślenia” w inference daje lepsze wyniki na trudnych zadaniach.\n\nKiedy warto: złożona matematyka i logika, wieloetapowe debugowanie, planowanie w agentach, analiza długich specyfikacji, zadania, gdzie pomyłka jest droga.\n\nKiedy nie: proste klasyfikacje, ekstrakcja, czat o niskiej stawce, ścieżki wymagające niskiej latencji — reasoning tokens są płatne jak output, wydłużają **time-to-first-token** i całkowity czas odpowiedzi.\n\nPraktyka API: zwykle można sterować budżetem/wysiłkiem rozumowania (np. budżet tokenów thinking lub poziom effort — szczegóły zależą od dostawcy i wersji API). Przy takich modelach mniej potrzeba ręcznego „think step by step”, a bardziej jasnego celu i kryteriów sukcesu. Warto pamiętać, że widoczne podsumowanie rozumowania nie zawsze wiernie odzwierciedla faktyczny proces modelu.",
+      "followUps": [
+        "Jak zbalansowałbyś koszt i jakość, routując zapytania między szybkim a reasoning modelem?",
+        "Czy zawartość „thinking” można pokazywać użytkownikowi?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Features overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/overview"
+        },
+        {
+          "title": "Yao et al. — ReAct (arXiv)",
+          "url": "https://arxiv.org/abs/2210.03629"
+        }
+      ],
+      "tags": [
+        "reasoning",
+        "test-time-compute",
+        "cost"
+      ]
+    },
+    {
+      "id": "ai-llm-multimodality",
+      "level": "mid",
+      "question": "Czym jest multimodalność w LLM-ach i jakie ma zastosowania oraz ograniczenia?",
+      "questionEn": "What is multimodality in LLMs and what are its uses and limitations?",
+      "answer": "**Multimodalny model** przyjmuje (i/lub generuje) więcej niż tekst: obrazy, PDF-y, audio, wideo. Typowo obraz jest dzielony na „łatki” (patches), kodowany przez vision encoder i rzutowany do tej samej przestrzeni co embeddingi tokenów tekstu, więc model „czyta” obraz jak dodatkowe tokeny.\n\nZastosowania w aplikacjach: ekstrakcja danych z faktur i skanów, analiza zrzutów ekranu (np. raporty błędów UI, **computer use**), opis wykresów, porównanie makiety z implementacją, transkrypcja i rozumienie mowy, accessibility (alt text).\n\nOgraniczenia: obrazy zużywają sporo tokenów (koszt zależy od rozdzielczości), modele mogą mylić się przy precyzyjnym liczeniu obiektów, odczycie drobnego tekstu, lokalizacji współrzędnych i rozumowaniu przestrzennym; halucynują szczegóły. Dochodzą kwestie prywatności (zrzuty ekranu z danymi osobowymi) i **prompt injection przez obraz** (tekst ukryty w obrazku).\n\nDobra praktyka: przeskaluj obrazy do potrzebnej rozdzielczości, dla dokumentów rozważ hybrydę OCR + LLM, a wynik waliduj (np. sumy na fakturze).",
+      "followUps": [
+        "Jak zbudowałbyś ekstrakcję pól z faktur PDF?",
+        "Jak prompt injection może przyjść w obrazku?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Features overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/overview"
+        },
+        {
+          "title": "Claude Docs: Computer use tool",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool"
+        }
+      ],
+      "tags": [
+        "multimodal",
+        "vision",
+        "documents"
+      ]
+    },
+    {
+      "id": "ai-llm-cost-latency",
+      "level": "mid",
+      "question": "Od czego zależy koszt i latencja wywołania LLM? Jakie metryki latencji mierzysz?",
+      "questionEn": "What drives the cost and latency of an LLM call? Which latency metrics do you measure?",
+      "answer": "**Koszt** ≈ `input_tokens × cena_input + output_tokens × cena_output` (output jest zwykle kilka razy droższy). Dochodzą: reasoning tokens (liczone jak output), tokeny obrazów, definicje narzędzi i system prompt w *każdym* requeście, a także rabaty za **prompt caching** i **batch API**.\n\n**Latencja** składa się z:\n- **TTFT (time to first token)** — zależy głównie od długości inputu (prefill) i kolejki u dostawcy; kluczowe dla odczuwalnej szybkości UI.\n- **TPOT / tokens per second** — tempo generowania (decode); całkowity czas ≈ TTFT + output_tokens / TPS.\n- Czas narzędzi i kolejnych rund w agentach.\n\nDźwignie: mniejszy/szybszy model dla prostych kroków (routing), krótszy prompt, ograniczenie `max_tokens` i żądanie zwięzłych odpowiedzi, **streaming** (nie skraca czasu, ale poprawia percepcję), prompt caching (tańszy i szybszy prefill), równoległe wywołania, cache odpowiedzi, batch dla zadań offline.\n\nMierz **p50/p95/p99** TTFT i całkowitego czasu, koszt per request/użytkownika/funkcję oraz liczbę tokenów in/out — bez tego optymalizacja to zgadywanie.",
+      "example": "```ts\nconst t0 = performance.now();\nlet ttft: number | undefined;\nlet outTokens = 0;\nfor await (const ev of stream) {\n  if (ev.type === \"text-delta\") {\n    ttft ??= performance.now() - t0;\n    outTokens++; // w praktyce bierz usage z finalnego eventu\n  }\n}\nmetrics.histogram(\"llm.ttft_ms\", ttft!);\nmetrics.histogram(\"llm.total_ms\", performance.now() - t0);\n```",
+      "followUps": [
+        "Dlaczego output jest droższy od inputu?",
+        "Jak obniżyłbyś koszt o 50% bez utraty jakości?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+        },
+        {
+          "title": "Simon Willison o „Building LLM applications for production” (Chip Huyen)",
+          "url": "https://www.simonwillison.net/2023/Apr/14/building-llm-applications-for-production"
+        }
+      ],
+      "tags": [
+        "cost",
+        "latency",
+        "performance",
+        "ttft"
+      ]
+    },
+    {
+      "id": "ai-llm-stateless-roles",
+      "level": "mid",
+      "question": "Czy API LLM-a „pamięta” rozmowę? Jak działają role system/user/assistant?",
+      "questionEn": "Does an LLM API \"remember\" the conversation? How do system/user/assistant roles work?",
+      "answer": "Typowe API czatowe jest **bezstanowe**: przy każdym wywołaniu wysyłasz całą listę wiadomości, którą model ma uwzględnić. „Pamięć” czatu to po prostu historia przechowywana przez Twoją aplikację (lub opcjonalny mechanizm stanu po stronie dostawcy, jeśli z niego korzystasz).\n\nRole:\n- **system** — instrukcje wysokiego poziomu: rola, ton, zasady, format, ograniczenia. Model jest trenowany, by traktować je priorytetowo, ale **nie jest to granica bezpieczeństwa** — użytkownik może próbować je obejść (prompt injection, jailbreak).\n- **user** — wejście użytkownika (i/lub dane wstrzykiwane przez aplikację).\n- **assistant** — poprzednie odpowiedzi modelu; można też „prefillować” początek odpowiedzi, by wymusić format (jeśli API to wspiera).\n- Do tego bloki **tool_use / tool_result** w rozmowach z narzędziami.\n\nKonsekwencje: koszt rośnie z długością rozmowy (cała historia jest wysyłana za każdym razem — tu pomaga prompt caching), trzeba zarządzać historią (przycinanie, streszczanie), a dane wrażliwe w historii są wysyłane przy każdym requeście. Nigdy nie ufaj, że użytkownik nie zmanipulował historii, jeśli trzymasz ją po stronie klienta.",
+      "example": "```ts\nconst messages = [\n  { role: \"user\", content: \"Jak mam na imię?\" },\n];\n// Model nie wie — imię musi być w kontekście:\nconst system = \"Jesteś asystentem sklepu. Użytkownik: Anna (klientka premium). Odpowiadaj po polsku.\";\nawait client.messages.create({ model, system, messages, max_tokens: 300 });\n```",
+      "followUps": [
+        "Dlaczego nie warto trzymać historii czatu tylko w localStorage i wysyłać jej z klienta?",
+        "Czym jest prefill odpowiedzi asystenta?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        },
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        }
+      ],
+      "tags": [
+        "api",
+        "chat",
+        "system-prompt",
+        "state"
+      ]
+    },
+    {
+      "id": "ai-llm-fine-tuning-lora",
+      "level": "mid",
+      "question": "Kiedy fine-tuning ma sens? Czym jest LoRA/PEFT?",
+      "questionEn": "When does fine-tuning make sense? What is LoRA/PEFT?",
+      "answer": "**Fine-tuning** dostosowuje wagi gotowego modelu do Twoich danych. Ma sens, gdy chcesz zmienić **zachowanie, styl lub format** (np. stały format JSON, ton marki, klasyfikacja do własnej taksonomii), osiągnąć jakość dużego modelu mniejszym i tańszym modelem (**distillation**), skrócić długie prompty z dziesiątkami przykładów albo nauczyć specyficznej domeny językowej.\n\nNie jest dobrym sposobem na **dodawanie wiedzy faktograficznej**, która się zmienia (do tego RAG) — model może ją „przyswoić” połowicznie i dalej halucynować, a każda aktualizacja wymaga retrainingu.\n\n**PEFT (parameter-efficient fine-tuning)** trenuje mały ułamek parametrów. **LoRA** zamraża oryginalne wagi i dodaje do warstw pary małych macierzy niskiego rzędu (`W + B·A`), które się trenuje. Efekt: radykalnie mniej trenowalnych parametrów i pamięci GPU, małe „adaptery” (MB zamiast GB), które można podmieniać na jednym modelu bazowym; **QLoRA** łączy to z kwantyzacją.\n\nKolejność, którą warto przedstawić: najpierw prompt engineering + evals, potem RAG, dopiero potem fine-tuning — gdy masz eval set i setki/tysiące dobrych przykładów.",
+      "followUps": [
+        "Ile przykładów potrzebujesz do sensownego fine-tuningu?",
+        "Czym jest catastrophic forgetting?"
+      ],
+      "links": [
+        {
+          "title": "Hu et al. — LoRA (arXiv)",
+          "url": "https://arxiv.org/abs/2106.09685"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "fine-tuning",
+        "lora",
+        "peft"
+      ]
+    },
+    {
+      "id": "ai-llm-tokenization-quirks",
+      "level": "mid",
+      "question": "Podaj przykłady problemów wynikających z tokenizacji i jak je obejść w aplikacji.",
+      "questionEn": "Give examples of problems caused by tokenization and how to work around them in an application.",
+      "answer": "Ponieważ model widzi tokeny, a nie znaki:\n- **Operacje na znakach** (liczenie liter, odwracanie stringa, anagramy) bywają zawodne.\n- **Arytmetyka** na długich liczbach jest niepewna — liczby dzielone są na nieintuicyjne fragmenty.\n- **Języki inne niż angielski** (w tym polski) zużywają więcej tokenów → wyższy koszt i szybsze zapełnianie kontekstu; czasem nieco gorsza jakość.\n- **Białe znaki i formatowanie** (wcięcia w kodzie, spacje na końcu prompta) zmieniają tokenizację; nietypowe sekwencje i „glitch tokens” potrafią wywołać dziwne zachowanie.\n- **Ucinanie przez `max_tokens`** może przerwać JSON w połowie.\n- Liczenie długości w znakach zamiast tokenów prowadzi do przekroczeń limitu.\n\nObejścia: deleguj deterministyczne operacje do **kodu/narzędzi** (kalkulator, interpreter, funkcja `countChars`), licz tokeny tokenizerem/endpointem dostawcy, zostaw zapas w `max_tokens` i sprawdzaj `stop_reason`, waliduj structured output, w danych wejściowych usuwaj zbędne tokenożerne fragmenty (base64, długie ID).",
+      "followUps": [
+        "Jak wykryć, że odpowiedź została ucięta przez limit tokenów?",
+        "Dlaczego warto dać modelowi narzędzie kalkulatora?"
+      ],
+      "links": [
+        {
+          "title": "Simon Willison o „Let's build the GPT Tokenizer” (Karpathy)",
+          "url": "https://simonwillison.net/2024/Feb/20/lets-build-the-gpt-tokenizer/"
+        },
+        {
+          "title": "Hugging Face LLM Course: Tokenizers",
+          "url": "https://huggingface.co/learn/llm-course/en/chapter2/4?fw=pt"
+        }
+      ],
+      "tags": [
+        "tokenization",
+        "pitfalls"
+      ]
+    },
+    {
+      "id": "ai-llm-kv-cache",
+      "level": "senior",
+      "question": "Czym jest KV cache i jak wpływa na wydajność i koszt inferencji?",
+      "questionEn": "What is the KV cache and how does it affect inference performance and cost?",
+      "answer": "Przy generowaniu autoregresywnym każdy nowy token potrzebuje attention do wszystkich poprzednich. Bez optymalizacji model liczyłby wektory **Key** i **Value** dla całego prefiksu przy każdym kroku. **KV cache** przechowuje K i V już przetworzonych tokenów (dla każdej warstwy i głowy), więc każdy krok decode liczy je tylko dla nowego tokenu.\n\nKonsekwencje:\n- Inference dzieli się na **prefill** (równoległe przetworzenie promptu, compute-bound, decyduje o TTFT) i **decode** (token po tokenie, zwykle memory-bandwidth-bound).\n- KV cache **zużywa dużo pamięci GPU**, rosnąc liniowo z długością kontekstu i liczbą równoległych sekwencji — to główne ograniczenie throughputu i powód, dla którego długi kontekst jest drogi. Optymalizacje: **GQA/MQA** (współdzielone K/V między głowami), kwantyzacja cache, **PagedAttention** (vLLM) — stronicowanie pamięci jak w OS, eliminujące fragmentację.\n- **Prompt caching** u dostawców API to w praktyce ponowne użycie wyliczonego prefiksu (KV) między requestami — dlatego działa tylko dla **identycznego prefiksu** i daje niższą cenę oraz krótszy TTFT.\n\nSenior powinien umieć połączyć te fakty z decyzjami projektowymi: stała część prompta na początku, zmienna na końcu; świadomość kosztu długich historii; wybór między długim kontekstem a RAG.",
+      "followUps": [
+        "Dlaczego prompt caching wymaga identycznego prefiksu?",
+        "Czym jest prefill vs decode i który etap jest memory-bound?"
+      ],
+      "links": [
+        {
+          "title": "Kwon et al. — PagedAttention / vLLM (arXiv)",
+          "url": "https://arxiv.org/abs/2309.06180"
+        },
+        {
+          "title": "Claude Docs: Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+        }
+      ],
+      "tags": [
+        "inference",
+        "kv-cache",
+        "performance"
+      ]
+    },
+    {
+      "id": "ai-llm-inference-optimizations",
+      "level": "senior",
+      "question": "Jakie techniki przyspieszają serwowanie LLM-ów (batching, kwantyzacja, speculative decoding)?",
+      "questionEn": "Which techniques speed up LLM serving (batching, quantization, speculative decoding)?",
+      "answer": "- **Continuous (in-flight) batching** — zamiast czekać, aż cały batch skończy, serwer dokłada nowe żądania na poziomie pojedynczych kroków decode; ogromny wzrost throughputu (vLLM, TGI, TensorRT-LLM).\n- **PagedAttention** — efektywne zarządzanie pamięcią KV cache w blokach, więcej równoległych sekwencji na GPU.\n- **Quantization** — wagi (i czasem aktywacje/KV cache) w int8/int4/FP8 zamiast FP16/BF16: mniej pamięci i szybszy decode kosztem niewielkiej utraty jakości (trzeba zmierzyć evalem).\n- **Speculative decoding** — mały „draft model” proponuje kilka tokenów, a duży model weryfikuje je w jednym przebiegu; przy dobrej zgodności daje przyspieszenie bez zmiany rozkładu wyjścia.\n- **FlashAttention** — implementacja attention minimalizująca transfery pamięci.\n- **Prefix caching** — współdzielenie KV dla wspólnych prefiksów (system prompt).\n- **Distillation / mniejsze modele**, **MoE** (aktywna tylko część parametrów na token), **tensor/pipeline parallelism** dla dużych modeli.\n\nTrade-off: throughput vs latencja pojedynczego żądania — większe batch'e zwiększają tokens/s całego serwera, ale mogą pogorszyć TTFT. Przy self-hostingu mierzysz koszt per 1M tokenów przy docelowym p95, a nie tylko „tokens/s” w benchmarku.",
+      "followUps": [
+        "Dlaczego speculative decoding nie zmienia jakości wyjścia?",
+        "Kiedy self-hosting open-weights modelu opłaca się bardziej niż API?"
+      ],
+      "links": [
+        {
+          "title": "Kwon et al. — PagedAttention / vLLM (arXiv)",
+          "url": "https://arxiv.org/abs/2309.06180"
+        },
+        {
+          "title": "Leviathan et al. — Speculative decoding (arXiv)",
+          "url": "https://arxiv.org/abs/2211.17192"
+        },
+        {
+          "title": "Hugging Face: Mixture of Experts Explained",
+          "url": "https://huggingface.co/blog/moe"
+        }
+      ],
+      "tags": [
+        "inference",
+        "serving",
+        "quantization",
+        "performance"
+      ]
+    },
+    {
+      "id": "ai-llm-moe",
+      "level": "senior",
+      "question": "Czym jest architektura Mixture of Experts (MoE) i jakie ma trade-offy?",
+      "questionEn": "What is the Mixture of Experts (MoE) architecture and what are its trade-offs?",
+      "answer": "W **MoE** część warstw feed-forward Transformera zastępuje się zestawem „ekspertów” (wiele równoległych MLP) i **routerem (gating network)**, który dla każdego tokenu wybiera kilku ekspertów (np. top-2). Model ma więc ogromną *łączną* liczbę parametrów, ale na token aktywuje tylko ich część (**sparse activation**).\n\nZalety: pretraining tańszy obliczeniowo niż gęsty model o podobnej jakości; szybsza inferencja niż dense model z tą samą liczbą wszystkich parametrów.\n\nWady i wyzwania:\n- **Pamięć** — wszystkie eksperty muszą być załadowane, więc wymagania VRAM odpowiadają łącznej liczbie parametrów.\n- **Load balancing** — router ma tendencję do faworyzowania kilku ekspertów; stosuje się auxiliary loss wyrównujący obciążenie.\n- Trudniejszy, mniej stabilny trening i fine-tuning; komunikacja między GPU przy rozproszonych ekspertach (expert parallelism).\n- Eksperci nie są „ekspertami tematycznymi” w ludzkim sensie — specjalizują się raczej w wzorcach tokenów.\n\nDla inżyniera aplikacji praktyczny wniosek: liczba „aktywnych parametrów” lepiej przewiduje koszt/szybkość inferencji, a „łączna” — wymagania pamięciowe przy self-hostingu.",
+      "followUps": [
+        "Dlaczego model MoE może być szybki, a jednocześnie wymagać dużo VRAM?",
+        "Do czego służy auxiliary load-balancing loss?"
+      ],
+      "links": [
+        {
+          "title": "Hugging Face: Mixture of Experts Explained",
+          "url": "https://huggingface.co/blog/moe"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "moe",
+        "inference"
+      ]
+    },
+    {
+      "id": "ai-llm-long-context-limits",
+      "level": "senior",
+      "question": "Model ma ogromne okno kontekstowe — dlaczego mimo to nie zawsze warto wrzucać do niego wszystko?",
+      "questionEn": "The model has a huge context window — why is it still not always worth putting everything into it?",
+      "answer": "1. **Jakość wykorzystania kontekstu** — badania („Lost in the Middle”) pokazały krzywą w kształcie U: informacje na początku i końcu są wykorzystywane lepiej niż w środku. Anthropic opisuje zjawisko **context rot** — wraz z liczbą tokenów spada precyzja odnajdywania i wiązania informacji. Benchmarki „needle in a haystack” mierzą głównie wyszukiwanie jednego faktu, a nie rozumowanie nad wieloma rozproszonymi.\n2. **Szum i rozproszenie** — nieistotne fragmenty zwiększają ryzyko błędnych wniosków i halucynacji; więcej treści = więcej powierzchni na prompt injection.\n3. **Koszt i latencja** — każdy token inputu jest płatny i wydłuża prefill (TTFT); w rozmowie lub pętli agenta płacisz za niego wielokrotnie (częściowo łagodzi to prompt caching).\n4. **Skalowalność** — korpus firmowy i tak nie zmieści się w oknie; dane się zmieniają.\n\nPodejście seniorskie: traktuj kontekst jak **ograniczony budżet uwagi** („context engineering”): selekcja (RAG, reranking), kompresja (streszczenia, przycinanie wyników narzędzi), strukturyzacja (sekcje XML/Markdown, najważniejsze instrukcje i pytanie blisko końca), a decyzję długi kontekst vs RAG podejmuj na podstawie evali jakości, kosztu i latencji na własnych danych. Długi kontekst świetnie sprawdza się np. przy analizie jednego dużego dokumentu lub repozytorium w całości.",
+      "followUps": [
+        "Gdzie w promptcie umieścić pytanie względem długich dokumentów?",
+        "Jak zaprojektowałbyś eval porównujący RAG z długim kontekstem?"
+      ],
+      "links": [
+        {
+          "title": "Liu et al. — Lost in the Middle (arXiv)",
+          "url": "https://arxiv.org/abs/2307.03172"
+        },
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        }
+      ],
+      "tags": [
+        "context-window",
+        "long-context",
+        "rag",
+        "context-engineering"
+      ]
+    },
+    {
+      "id": "ai-llm-nondeterminism",
+      "level": "senior",
+      "question": "Jak radzić sobie z niedeterminizmem LLM-ów w systemie produkcyjnym i w testach?",
+      "questionEn": "How do you deal with LLM non-determinism in a production system and in tests?",
+      "answer": "Źródła niedeterminizmu: sampling (temperature/top-p), różnice numeryczne na GPU i w batchingu po stronie dostawcy (nawet przy temperature 0), zmiany wersji modelu, zmiany w promptach/kontekście (np. inna kolejność wyników RAG), stan zewnętrznych narzędzi.\n\nStrategie w produkcji:\n- **Pinuj wersję modelu** (konkretny snapshot/ID, nie alias „latest”) i traktuj zmianę modelu jak deploy wymagający evali.\n- **Zawężaj przestrzeń wyjść**: structured output z JSON Schema, enumy, walidacja (Zod), retry z komunikatem o błędzie.\n- **Logika deterministyczna w kodzie**, LLM tylko tam, gdzie potrzebna interpretacja języka.\n- Idempotencja i guardy dla akcji wywoływanych przez model.\n\nStrategie w testach:\n- Unit testy na deterministycznych częściach (parsowanie, walidacja, routing narzędzi) z **mockowanym** LLM-em lub nagranymi odpowiedziami (fixtures).\n- **Evals** zamiast asercji równości: asercje na właściwościach (zawiera pole X, poprawny JSON, brak PII), LLM-as-judge z rubryką, uruchamianie każdego przypadku kilka razy i raportowanie **pass rate** z progiem (np. ≥ 95%).\n- Śledzenie trendów jakości w czasie, a nie pojedynczych przebiegów.\n\nSeniorska myśl: projektujesz *system* odporny na probabilistyczny komponent, tak jak projektujesz system odporny na zawodną sieć.",
+      "example": "```ts\nimport { z } from \"zod\";\nconst Ticket = z.object({ category: z.enum([\"billing\", \"bug\", \"other\"]), urgent: z.boolean() });\n\n// Eval: ten sam przypadek 5x, oczekujemy pass rate >= 80%\nconst runs = await Promise.all(Array.from({ length: 5 }, () => classify(input)));\nconst passRate = runs.filter((r) => Ticket.safeParse(r).success && r.category === \"billing\").length / 5;\nexpect(passRate).toBeGreaterThanOrEqual(0.8);\n```",
+      "followUps": [
+        "Jak przetestowałbyś zmianę wersji modelu u dostawcy?",
+        "Czym różni się eval od unit testu?"
+      ],
+      "links": [
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        },
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        }
+      ],
+      "tags": [
+        "testing",
+        "determinism",
+        "production",
+        "evals"
+      ]
+    }
+  ]
+}

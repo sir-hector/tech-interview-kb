@@ -1,0 +1,337 @@
+{
+  "domain": "ai",
+  "category": "Evals i jakość",
+  "categorySlug": "evals-quality",
+  "questions": [
+    {
+      "id": "ai-evals-what-is-eval",
+      "level": "junior",
+      "question": "Czym są evals w kontekście aplikacji LLM i dlaczego są potrzebne?",
+      "questionEn": "What are evals in the context of LLM applications and why are they needed?",
+      "answer": "**Eval** to zautomatyzowany (lub półautomatyczny) test jakości systemu z LLM: zestaw przypadków wejściowych + sposób oceny wyniku + metryka (np. pass rate). To odpowiednik testów, ale dla komponentu probabilistycznego, gdzie zamiast `expect(x).toBe(y)` często oceniamy *właściwości* odpowiedzi.\n\nDlaczego potrzebne:\n- Bez evali każda zmiana prompta, modelu czy pipeline'u RAG to zgadywanie „na oko” na kilku przykładach — łatwo poprawić jeden przypadek i zepsuć dziesięć innych.\n- Pozwalają **bezpiecznie iterować**, porównywać modele (jakość vs koszt), wykrywać regresje przy aktualizacji modelu u dostawcy.\n- Są podstawą rozmów z biznesem: „trafność klasyfikacji 94% → 97%”.\n\nHamel Husain podkreśla, że zespoły odnoszące sukces z produktami AI wyróżniają się właśnie solidnym procesem ewaluacji. Dobre evals zaczynają się od **realnych danych** i analizy błędów, a nie od generycznych metryk typu „helpfulness”.",
+      "followUps": [
+        "Czym eval różni się od unit testu?",
+        "Od czego zacząłbyś budowanie evali dla istniejącego chatbota?"
+      ],
+      "links": [
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        },
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        }
+      ],
+      "tags": [
+        "evals",
+        "quality",
+        "testing"
+      ]
+    },
+    {
+      "id": "ai-evals-grader-types",
+      "level": "junior",
+      "question": "Jakie są rodzaje oceny (graders) w evalach i kiedy którego używać?",
+      "questionEn": "What kinds of graders are used in evals and when should you use each?",
+      "answer": "1. **Code-based (deterministyczne)** — exact match, regex, parsowanie JSON i walidacja schematu, sprawdzenie, czy kod się kompiluje i przechodzą testy, czy SQL zwraca poprawny wynik, czy odpowiedź zawiera wymagane pole/nie zawiera zakazanych fraz. Szybkie, tanie, powtarzalne — używaj wszędzie, gdzie się da.\n2. **LLM-as-judge** — model ocenia odpowiedź według rubryki (np. „czy odpowiedź opiera się wyłącznie na dokumentach?”, „czy ton jest uprzejmy?”). Skalowalne dla ocen jakościowych, ale wymaga kalibracji z oceną ludzką i ma własne biasy.\n3. **Human evaluation** — eksperci domenowi lub użytkownicy. Najwyższa jakość i elastyczność, ale wolne i drogie; niezbędne do zbudowania „ground truth” i do kalibracji LLM-judge.\n\nDokumentacja Anthropic zaleca wybierać najszybszą i najtańszą metodę, która jest wystarczająco wiarygodna, i preferować **wiele przypadków z automatyczną oceną** nad kilka ocenianych ręcznie. Dobrze też formułować oceny binarnie (pass/fail z uzasadnieniem) zamiast skal 1–10, które są niestabilne.",
+      "followUps": [
+        "Dlaczego ocena pass/fail jest często lepsza niż skala 1–10?",
+        "Podaj przykład kryterium, którego nie da się sprawdzić kodem."
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        },
+        {
+          "title": "OpenAI docs: Evaluation best practices",
+          "url": "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+        }
+      ],
+      "tags": [
+        "evals",
+        "graders",
+        "llm-as-judge"
+      ]
+    },
+    {
+      "id": "ai-evals-offline-online",
+      "level": "junior",
+      "question": "Czym różnią się evals offline od ewaluacji online (w produkcji)?",
+      "questionEn": "What is the difference between offline evals and online (production) evaluation?",
+      "answer": "**Offline evals** uruchamiasz przed wdrożeniem na stałym zbiorze przypadków (golden dataset): w CI przy zmianie prompta/modelu, przy porównywaniu wariantów. Zalety: powtarzalność, bezpieczeństwo (nie ryzykujesz użytkowników), szybka iteracja. Ograniczenie: zbiór nie pokrywa całej różnorodności produkcji.\n\n**Online evaluation** to ocena na realnym ruchu:\n- **sygnały użytkowników** — kciuk w górę/dół, kopiowanie odpowiedzi, ponowne zadanie pytania, eskalacja do konsultanta, porzucenie;\n- **automatyczna ocena próbki ruchu** (LLM-judge/guardy na % produkcyjnych trace'ów);\n- **metryki biznesowe** i **A/B testy** (konwersja, czas rozwiązania zgłoszenia);\n- monitoring techniczny (latencja, błędy, koszt, odsetek odmów).\n\nOba podejścia tworzą pętlę (**data flywheel**): porażki z produkcji trafiają do zbioru offline, poprawki są weryfikowane offline, a potem online.",
+      "followUps": [
+        "Jakie niejawne sygnały niezadowolenia możesz zbierać w czacie?",
+        "Jak często aktualizować golden dataset?"
+      ],
+      "links": [
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        },
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        }
+      ],
+      "tags": [
+        "evals",
+        "production",
+        "monitoring"
+      ]
+    },
+    {
+      "id": "ai-evals-llm-as-judge",
+      "level": "mid",
+      "question": "Jak poprawnie używać LLM-as-judge? Jakie ma ograniczenia?",
+      "questionEn": "How do you use LLM-as-judge correctly? What are its limitations?",
+      "answer": "**LLM-as-judge** to użycie modelu do oceny wyjść innego (lub tego samego) modelu według kryteriów. Paper „Judging LLM-as-a-Judge” pokazał, że silny sędzia może osiągać zgodność z ludźmi porównywalną ze zgodnością między ludźmi — ale też opisał biasy.\n\nZnane biasy: **position bias** (preferowanie odpowiedzi na pierwszej/drugiej pozycji przy porównaniu par), **verbosity bias** (dłuższe = lepsze), **self-enhancement bias** (preferowanie odpowiedzi własnej rodziny modeli), słabość w ocenie zadań wymagających rozumowania/matematyki, wrażliwość na sformułowanie rubryki.\n\nDobre praktyki:\n- **Wąskie, konkretne kryterium** na jednego sędziego („czy odpowiedź zawiera informację spoza dokumentów?”), a nie ogólne „oceń jakość”.\n- **Ocena binarna** + krótkie uzasadnienie *przed* werdyktem.\n- Dostarcz kontekst: źródła, wzorcową odpowiedź, przykłady pass/fail.\n- Przy porównaniach par — zamieniaj kolejność i uśredniaj.\n- **Kalibracja z ludźmi**: oznacz ręcznie próbkę, zmierz zgodność sędziego (TPR/TNR, kappa), iteruj nad promptem sędziego, dopóki zgodność nie będzie wystarczająca; okresowo powtarzaj.\n- Sędzia to też prompt — wersjonuj go i testuj.",
+      "example": "```ts\nconst JUDGE = `Oceniasz odpowiedź asystenta supportu.\nKryterium: czy KAŻDE twierdzenie w odpowiedzi jest poparte dokumentami w <docs>?\nNajpierw w <reasoning> wypisz twierdzenia i wskaż źródło lub jego brak.\nPotem w <verdict> napisz dokładnie PASS albo FAIL.\n\n<docs>{{docs}}</docs>\n<answer>{{answer}}</answer>`;\n\nconst out = await judgeModel.generate(fill(JUDGE, { docs, answer }), { temperature: 0 });\nconst pass = /<verdict>\\s*PASS\\s*<\\/verdict>/.test(out);\n```",
+      "followUps": [
+        "Jak zmierzysz, czy sędzia zgadza się z ekspertami?",
+        "Jak ograniczyć position bias przy porównaniu dwóch odpowiedzi?"
+      ],
+      "links": [
+        {
+          "title": "Zheng et al. — Judging LLM-as-a-Judge (arXiv)",
+          "url": "https://arxiv.org/abs/2306.05685"
+        },
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        },
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        }
+      ],
+      "tags": [
+        "llm-as-judge",
+        "evals",
+        "bias"
+      ]
+    },
+    {
+      "id": "ai-evals-dataset",
+      "level": "mid",
+      "question": "Jak zbudować dobry eval dataset?",
+      "questionEn": "How do you build a good eval dataset?",
+      "answer": "1. **Zacznij od realnych danych** — logi produkcyjne, zgłoszenia, pytania z beta testów. Jeśli ich brak — generuj syntetyczne wejścia, ale strukturalnie: zdefiniuj wymiary (np. typ użytkownika × intencja × trudność) i generuj kombinacje, zamiast prosić LLM o „100 pytań”.\n2. **Error analysis** — przejrzyj ręcznie wyniki systemu (dziesiątki–setki trace'ów), zanotuj błędy, pogrupuj w kategorie. Kategorie wyznaczają, co trzeba mierzyć.\n3. **Pokrycie** — typowe przypadki (rozkład zbliżony do produkcji), przypadki brzegowe, adversarialne (prompt injection, pytania poza zakresem, puste/bardzo długie wejścia), przypadki „nie wiem”.\n4. **Oczekiwania** — dla każdego przypadku: wzorcowa odpowiedź lub lista kryteriów/asercji, metadane (kategoria, źródło, data dodania).\n5. **Jakość etykiet** — eksperci domenowi; rozstrzygaj niejednoznaczności i spisuj wytyczne.\n6. **Rozmiar** — na start kilkadziesiąt–sto kilkadziesiąt dobrze dobranych przypadków daje więcej niż tysiące przypadkowych; rozbudowuj z czasem.\n7. **Utrzymanie** — wersjonuj dataset, dodawaj każdą produkcyjną porażkę jako regresję, trzymaj holdout, nie wklejaj przypadków evala do few-shot.",
+      "followUps": [
+        "Jak uniknąć tego, że syntetyczne dane będą zbyt łatwe?",
+        "Ile przypadków potrzeba, żeby różnica 2 p.p. była istotna?"
+      ],
+      "links": [
+        {
+          "title": "Husain & Shankar: Building eval systems that improve your AI product",
+          "url": "https://www.lennysnewsletter.com/p/building-eval-systems-that-improve-your-ai-product"
+        },
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        },
+        {
+          "title": "OpenAI docs: Evaluation best practices",
+          "url": "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+        }
+      ],
+      "tags": [
+        "evals",
+        "dataset",
+        "error-analysis"
+      ]
+    },
+    {
+      "id": "ai-evals-regression-ci",
+      "level": "mid",
+      "question": "Jak zautomatyzować regression testing promptów w CI?",
+      "questionEn": "How do you automate regression testing of prompts in CI?",
+      "answer": "Cel: każda zmiana prompta, modelu, narzędzi czy pipeline'u RAG uruchamia evale i blokuje merge, jeśli jakość spadła.\n\nElementy:\n- **Szybki zestaw w każdym PR** (smoke eval: kilkadziesiąt przypadków, asercje kodowe + kilka sędziów LLM) i **pełny zestaw** nocny/przed release'em.\n- **Progi** zamiast równości: pass rate per kategoria ≥ X, brak spadku względem bazowej gałęzi o więcej niż Y p.p.; dla niedeterminizmu — kilka przebiegów per przypadek.\n- **Raport porównawczy** w PR: które przypadki zmieniły status (pass → fail), koszt i latencja przed/po.\n- **Cache odpowiedzi** dla niezmienionych promptów i fixtures/mocks dla zależności zewnętrznych, by CI był szybki i tani.\n- Klucze API w sekretach CI, limity budżetu.\n- Narzędzia: frameworki typu promptfoo, Braintrust, LangSmith, Evalite czy własny runner w Vitest/Jest — wybór mniej ważny niż dyscyplina.\n\nPamiętaj, że CI nie zastąpi online monitoringu — model u dostawcy może się zmienić bez Twojego commita, więc uruchamiaj evale też cyklicznie (cron).",
+      "example": "```ts\n// evals/support.eval.test.ts (Vitest)\nimport { describe, it, expect } from \"vitest\";\nimport cases from \"./support-cases.json\";\n\ndescribe(\"support reply eval\", () => {\n  it(\"pass rate >= 0.9\", async () => {\n    const results = await Promise.all(cases.map(async (c) => {\n      const out = await supportReply(c.input);\n      const checks = [\n        out.length < 800,\n        !/\\b\\d{4}-\\d{4}-\\d{4}\\b/.test(out),            // brak numerów kart\n        await judgeGrounded(out, c.docs),                 // LLM-as-judge\n      ];\n      return checks.every(Boolean);\n    }));\n    const passRate = results.filter(Boolean).length / results.length;\n    console.table({ passRate });\n    expect(passRate).toBeGreaterThanOrEqual(0.9);\n  }, 300_000);\n});\n```",
+      "followUps": [
+        "Jak ograniczyć koszt evali w CI?",
+        "Co zrobić, gdy eval jest „flaky”?"
+      ],
+      "links": [
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        },
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        }
+      ],
+      "tags": [
+        "evals",
+        "ci",
+        "regression-testing"
+      ]
+    },
+    {
+      "id": "ai-evals-observability",
+      "level": "mid",
+      "question": "Jak wygląda observability i tracing w aplikacjach LLM? Co logujesz?",
+      "questionEn": "What do observability and tracing look like in LLM applications? What do you log?",
+      "answer": "Klasyczne logi i metryki nie wystarczą — potrzebujesz **trace'ów** całego przebiegu: od żądania użytkownika przez przepisanie zapytania, retrieval, wywołania LLM, narzędzia, aż po odpowiedź.\n\nPer span/wywołanie LLM loguję: model i jego wersję, wersję prompta, parametry (temperature, max_tokens), **pełny input i output** (z maskowaniem PII), tokeny in/out/cache, koszt, TTFT i czas całkowity, stop reason, błędy i retry, wywołania narzędzi z argumentami i wynikami, ID użytkownika/sesji (pseudonimizowane), feedback użytkownika powiązany z trace ID.\n\nStandardy i narzędzia: **OpenTelemetry semantic conventions dla GenAI** (atrybuty `gen_ai.*` — nadal ewoluują), platformy typu Langfuse, LangSmith, Arize/Phoenix, Braintrust, Helicone, Datadog LLM Observability.\n\nDashboardy: koszt (per funkcja/klient), latencja p50/p95, error rate, odsetek odmów i „nie wiem”, feedback, cache hit rate. Plus **przeglądanie trace'ów przez ludzi** — najcenniejsze źródło wiedzy o błędach.\n\nUwaga na prywatność i bezpieczeństwo: trace'y zawierają dane użytkowników i fragmenty dokumentów — retencja, kontrola dostępu, zgodność z RODO, region przechowywania.",
+      "followUps": [
+        "Jak powiązać negatywny feedback użytkownika z konkretnym wywołaniem modelu?",
+        "Jak pogodzić logowanie pełnych promptów z RODO?"
+      ],
+      "links": [
+        {
+          "title": "OpenTelemetry: Semantic conventions for GenAI",
+          "url": "https://github.com/open-telemetry/semantic-conventions-genai"
+        },
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        }
+      ],
+      "tags": [
+        "observability",
+        "tracing",
+        "monitoring"
+      ]
+    },
+    {
+      "id": "ai-evals-user-feedback",
+      "level": "mid",
+      "question": "Jak zbierać i wykorzystywać feedback użytkowników do poprawy systemu LLM?",
+      "questionEn": "How do you collect and use user feedback to improve an LLM system?",
+      "answer": "**Jawny feedback**: kciuk w górę/dół, ocena, komentarz „co było nie tak”, oznaczenie konkretnego błędu. Jest rzadki (mały odsetek użytkowników klika) i obciążony (częściej klikają niezadowoleni), ale bardzo cenny.\n\n**Niejawne sygnały**: skopiowanie/zaakceptowanie odpowiedzi lub sugestii kodu, edycja wygenerowanego tekstu (i jak duża), ponowienie pytania lub „regenerate”, eskalacja do człowieka, porzucenie sesji, czas do rozwiązania sprawy.\n\nWykorzystanie:\n- Każdy feedback powiązany z **trace ID** → możliwość przejrzenia pełnego kontekstu.\n- Regularne sesje **error analysis** na negatywnych przypadkach → nowe kategorie błędów → nowe przypadki w eval secie → poprawki.\n- Pary preferencji (oryginał vs edycja użytkownika) mogą zasilić fine-tuning/DPO lub few-shot.\n- Metryki trendów per wersja prompta/modelu.\n\nUX: feedback musi być tani (jeden klik), kontekstowy i nienachalny. Eugene Yan wymienia zbieranie feedbacku jako jeden z kluczowych wzorców budowy produktów LLM. Pamiętaj o zgodach i polityce prywatności, jeśli feedback (z treścią rozmów) ma służyć do trenowania.",
+      "followUps": [
+        "Jakie niejawne sygnały zbierałbyś w asystencie do pisania maili?",
+        "Dlaczego sam kciuk w dół nie wystarczy do poprawy systemu?"
+      ],
+      "links": [
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        },
+        {
+          "title": "Husain & Shankar: Building eval systems that improve your AI product",
+          "url": "https://www.lennysnewsletter.com/p/building-eval-systems-that-improve-your-ai-product"
+        }
+      ],
+      "tags": [
+        "feedback",
+        "product",
+        "data-flywheel"
+      ]
+    },
+    {
+      "id": "ai-evals-ab-testing",
+      "level": "senior",
+      "question": "Jak przeprowadzić A/B test nowej wersji funkcji opartej o LLM?",
+      "questionEn": "How do you run an A/B test of a new version of an LLM-based feature?",
+      "answer": "Najpierw **offline eval** jako bramka — do A/B trafiają tylko warianty, które nie regresują jakości i bezpieczeństwa. Potem:\n\n1. **Hipoteza i metryka główna** powiązana z wartością biznesową (np. odsetek zgłoszeń rozwiązanych bez konsultanta, konwersja, retencja), plus **guardrail metrics**: koszt per sesja, latencja p95, odsetek eskalacji, skargi, incydenty bezpieczeństwa.\n2. **Randomizacja na poziomie użytkownika** (nie requestu), by użytkownik miał spójne doświadczenie; stała alokacja przez hash ID.\n3. **Moc statystyczna** — oszacuj potrzebną liczbę użytkowników dla minimalnego wykrywalnego efektu; LLM-owe metryki bywają zaszumione.\n4. **Logowanie wariantu** w każdym trace, by łączyć jakościowe przeglądy z wynikami.\n5. Ewentualnie najpierw **shadow mode** (nowy wariant liczy w tle, bez pokazywania) i **canary** na małym procencie.\n6. Analiza: efekt na metryce głównej, segmenty (język, typ klienta), efekty nowości (novelty effect) — test na tyle długi, by je wygasić.\n\nSpecyfika LLM: warianty różnią się kosztem (inny model) — decyzja to trade-off jakości i kosztu; model dostawcy może zmienić się w trakcie testu (pinuj wersje); feedback jawny jest rzadki, więc opieraj się na sygnałach behawioralnych. Interleaving/porównania parami bywają czulsze dla rankingów i wyszukiwania.",
+      "followUps": [
+        "Dlaczego randomizować po użytkowniku, a nie po requeście?",
+        "Jak zdecydujesz, gdy wariant B jest o 3% lepszy, ale 2x droższy?"
+      ],
+      "links": [
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        },
+        {
+          "title": "O'Reilly: What We Learned from a Year of Building with LLMs",
+          "url": "https://oreilly.com/radar/what-we-learned-from-a-year-of-building-with-llms-part-i/"
+        }
+      ],
+      "tags": [
+        "ab-testing",
+        "experimentation",
+        "product"
+      ]
+    },
+    {
+      "id": "ai-evals-agent-evals",
+      "level": "senior",
+      "question": "Jak ewaluować agentów wykonujących wieloetapowe zadania?",
+      "questionEn": "How do you evaluate agents that perform multi-step tasks?",
+      "answer": "Ocena samej odpowiedzi końcowej nie wystarcza — agent mógł dojść do niej przypadkiem, kosztownie lub niebezpiecznie.\n\nPoziomy oceny:\n- **Wynik końcowy (outcome)** — najlepiej weryfikowalny w środowisku: czy testy przechodzą, czy rekord w bazie ma oczekiwany stan, czy plik zawiera poprawne dane. To najbardziej wiarygodna metryka.\n- **Trajektoria** — czy użył właściwych narzędzi, z poprawnymi argumentami, bez zbędnych kroków; czy nie wykonał zakazanych akcji; czy poprawnie obsłużył błędy. Ocena przez reguły w kodzie i LLM-judge na trace'ach.\n- **Efektywność** — liczba kroków, tokeny, koszt, czas.\n- **Bezpieczeństwo** — scenariusze adversarialne (prompt injection w wynikach narzędzi), sprawdzanie, czy prosił o zgodę przed akcjami wrażliwymi.\n\nInfrastruktura: **odtwarzalne, izolowane środowiska** (sandbox, kontener, mocki API z kontrolowanym stanem) resetowane przed każdym przebiegiem; wielokrotne uruchomienia z raportem pass rate (np. pass@k vs. pass^k — czy działa *zawsze*, nie tylko czasem); zestaw zadań o różnej trudności. Analiza trace'ów porażek prowadzi do poprawek narzędzi i promptów. Uwaga: modele mogą znaleźć „skróty” (np. zmodyfikować test zamiast kodu) — evale powinny to wykrywać.",
+      "followUps": [
+        "Czym różni się pass@k od pass^k i która metryka jest ważniejsza dla produkcji?",
+        "Jak wykryć, że agent „oszukał” eval?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system"
+        },
+        {
+          "title": "Simon Willison o „Agents” Chip Huyen",
+          "url": "https://simonwillison.net/2025/Jan/11/agents/"
+        },
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        }
+      ],
+      "tags": [
+        "agents",
+        "evals",
+        "trajectories"
+      ]
+    },
+    {
+      "id": "ai-evals-judge-alignment",
+      "level": "senior",
+      "question": "Jak zweryfikować, że automatyczny ewaluator (LLM-judge) jest wiarygodny?",
+      "questionEn": "How do you verify that an automated evaluator (LLM judge) is trustworthy?",
+      "answer": "Sędzia to model z własnymi błędami — trzeba go **ewaluować jak klasyfikator**.\n\n1. **Ground truth**: ekspert domenowy ręcznie oznacza reprezentatywną próbkę (np. 100–200 przypadków) jako pass/fail z uzasadnieniem. Jedna osoba z autorytetem domenowym („benevolent dictator”) często daje spójniejsze etykiety niż komisja.\n2. **Podział** na zbiór do dopracowania prompta sędziego i odłożony zbiór testowy (by nie przeuczyć sędziego).\n3. **Metryki zgodności**: **TPR** (ile prawdziwych pass sędzia uznał za pass) i **TNR** (ile prawdziwych fail wykrył) osobno — sama accuracy myli przy niezbalansowanych danych; ewentualnie Cohen's kappa.\n4. **Iteracja** nad promptem sędziego: przykłady graniczne, doprecyzowanie definicji, rozbicie na węższe kryteria.\n5. **Korekta szacunku**: znając TPR/TNR, można skorygować obserwowany pass rate na produkcji, by oszacować prawdziwy (i przedział ufności).\n6. **Monitoring dryfu**: okresowe ponowne etykietowanie próbki — zmienia się rozkład danych, model sędziego i definicje jakości (criteria drift: ludzie doprecyzowują kryteria, oglądając wyniki).\n\nDodatkowo: sędzia innej rodziny modeli niż oceniany system (mniej self-preference), temperature 0, wersjonowanie prompta i modelu sędziego.",
+      "followUps": [
+        "Dlaczego TPR i TNR zamiast samej accuracy?",
+        "Czym jest criteria drift?"
+      ],
+      "links": [
+        {
+          "title": "Husain & Shankar: Building eval systems that improve your AI product",
+          "url": "https://www.lennysnewsletter.com/p/building-eval-systems-that-improve-your-ai-product"
+        },
+        {
+          "title": "Zheng et al. — Judging LLM-as-a-Judge (arXiv)",
+          "url": "https://arxiv.org/abs/2306.05685"
+        },
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        }
+      ],
+      "tags": [
+        "llm-as-judge",
+        "evals",
+        "metrics"
+      ]
+    },
+    {
+      "id": "ai-evals-goodhart-benchmarks",
+      "level": "senior",
+      "question": "Dlaczego publiczne benchmarki i leaderboardy nie wystarczają do wyboru modelu? Jak to robisz w praktyce?",
+      "questionEn": "Why are public benchmarks and leaderboards not enough for choosing a model? How do you do it in practice?",
+      "answer": "Ograniczenia publicznych benchmarków:\n- **Contamination** — pytania mogły trafić do danych treningowych, więc wynik zawyża realne umiejętności.\n- **Prawo Goodharta** — gdy benchmark staje się celem optymalizacji (marketing, leaderboardy), przestaje dobrze mierzyć ogólną jakość.\n- **Niedopasowanie do domeny** — benchmark z matematyki olimpijskiej czy angielskiego QA mówi niewiele o ekstrakcji danych z polskich faktur czy o tonie odpowiedzi supportu.\n- **Brak wymiarów produkcyjnych** — koszt, latencja, stabilność formatu, zachowanie przy tool calling, odporność na prompt injection, wsparcie języka polskiego, limity API, warunki prawne (przetwarzanie danych w UE).\n- Leaderboardy oparte o preferencje ludzi premiują styl (długość, formatowanie).\n\nPraktyka: benchmarki traktuję jako **wstępny filtr** (shortlista 2–4 modeli), a decyzję podejmuję na **własnym eval secie** odzwierciedlającym produkcję: jakość per kategoria zadań, koszt per zadanie (uwzględniając różne tokenizery), p95 latencji, pass rate formatu, zachowanie przy błędach. Biorę pod uwagę też ryzyko dostawcy (SLA, retencja danych, region, deprecations) i łatwość zmiany (warstwa abstrakcji). Często kończy się **mieszanką modeli** (routing: tani do prostych zadań, mocny do trudnych).",
+      "followUps": [
+        "Jak oszacujesz koszt per zadanie dla modeli z różnymi tokenizerami?",
+        "Czym jest prawo Goodharta?"
+      ],
+      "links": [
+        {
+          "title": "OpenAI docs: Evaluation best practices",
+          "url": "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+        },
+        {
+          "title": "O'Reilly: What We Learned from a Year of Building with LLMs",
+          "url": "https://oreilly.com/radar/what-we-learned-from-a-year-of-building-with-llms-part-i/"
+        }
+      ],
+      "tags": [
+        "benchmarks",
+        "model-selection",
+        "evals"
+      ]
+    }
+  ]
+}

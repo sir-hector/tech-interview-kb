@@ -1,0 +1,544 @@
+{
+  "domain": "frontend",
+  "category": "React – podstawy",
+  "categorySlug": "react-fundamentals",
+  "questions": [
+    {
+      "id": "fe-react-fund-component-props-state",
+      "level": "junior",
+      "question": "Czym różnią się props od state w React?",
+      "questionEn": "What is the difference between props and state in React?",
+      "answer": "**Props** to dane przekazywane z komponentu rodzica do dziecka – z perspektywy dziecka są *read-only*. **State** to dane, które komponent sam posiada i może zmieniać (np. przez `useState`), a zmiana state powoduje ponowny render komponentu i jego dzieci.\n\nKluczowa zasada: dane płyną w dół (*one-way data flow*). Jeśli dziecko ma coś zmienić u rodzica, rodzic przekazuje mu callback (np. `onChange`). Gdy dwa komponenty potrzebują tego samego state, przenosimy go do najbliższego wspólnego rodzica (*lifting state up*).\n\nTypowe pułapki: kopiowanie props do state (`useState(props.value)`) – state zainicjalizuje się tylko raz i potem się „rozjedzie” z propsem; trzymanie w state danych, które można wyliczyć (*derived state*). Rekruter chce usłyszeć: props = konfiguracja z zewnątrz, state = pamięć komponentu, i że render powinien być czystą funkcją `(props, state) => UI`.",
+      "example": "```tsx\nfunction Counter({ step }: { step: number }) {   // step = prop\n  const [count, setCount] = useState(0);         // count = state\n  return <button onClick={() => setCount(c => c + step)}>{count}</button>;\n}\n```",
+      "followUps": [
+        "Co to jest lifting state up?",
+        "Dlaczego nie warto kopiować props do state?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Sharing State Between Components",
+          "url": "https://react.dev/learn/sharing-state-between-components"
+        },
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        }
+      ],
+      "tags": [
+        "react",
+        "state",
+        "props"
+      ]
+    },
+    {
+      "id": "fe-react-fund-rules-of-hooks",
+      "level": "junior",
+      "question": "Jakie są zasady używania hooków (Rules of Hooks) i skąd się biorą?",
+      "questionEn": "What are the Rules of Hooks and why do they exist?",
+      "answer": "Dwie zasady: (1) wywołuj hooki **tylko na najwyższym poziomie** komponentu lub custom hooka – nie w warunkach, pętlach, po `return` ani w callbackach; (2) wywołuj hooki **tylko z komponentów funkcyjnych lub custom hooków** (nazwa zaczyna się od `use`).\n\nPowód jest implementacyjny: React nie zna „nazw” twoich `useState` – przypisuje state do hooków **na podstawie kolejności wywołań** w danym renderze (pod spodem to lista powiązana na obiekcie Fiber). Jeśli w jednym renderze warunek pominie hook, kolejne hooki „przesuną się” i dostaną cudzy state.\n\nW praktyce pilnuje tego `eslint-plugin-react-hooks` (`rules-of-hooks` + `exhaustive-deps`). Wyjątkiem jest `use()` z React 19, który może być wywołany warunkowo. Dobra odpowiedź wspomina o kolejności wywołań i linterze.",
+      "example": "```tsx\n// ŹLE\nif (user) { const [x, setX] = useState(0); }\n// DOBRZE\nconst [x, setX] = useState(0);\nif (!user) return null;\n```",
+      "followUps": [
+        "Jak React przechowuje state hooków wewnętrznie?",
+        "Czym `use()` różni się od pozostałych hooków?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Rules of Hooks",
+          "url": "https://react.dev/reference/rules/rules-of-hooks"
+        },
+        {
+          "title": "React docs: Rules of React",
+          "url": "https://react.dev/reference/rules"
+        }
+      ],
+      "tags": [
+        "react",
+        "hooks"
+      ]
+    },
+    {
+      "id": "fe-react-fund-keys",
+      "level": "junior",
+      "question": "Do czego służy prop `key` na listach i dlaczego indeks tablicy bywa złym kluczem?",
+      "questionEn": "What is the `key` prop for in lists and why can array index be a bad key?",
+      "answer": "`key` pozwala Reactowi w trakcie reconciliation dopasować elementy listy między renderami – dzięki temu wie, który element został dodany, usunięty lub przesunięty, i **zachowuje state oraz DOM właściwego elementu**.\n\nKlucz musi być **stabilny i unikalny wśród rodzeństwa** (np. `id` z bazy). Indeks jest problematyczny, gdy lista zmienia kolejność, wstawiamy element na początek lub filtrujemy: indeksy przesuwają się, React myśli że to „te same” elementy i przenosi state (np. wartość niekontrolowanego inputa, focus, stan checkboxa) do złego wiersza. Do tego traci się optymalizację przesunięć.\n\nIndeks jest OK, gdy lista jest statyczna i nigdy nie jest reorderowana. Nie generuj kluczy w renderze (`Math.random()`, `crypto.randomUUID()`) – każdy render tworzy nowe komponenty i gubi state. Bonus: zmiana `key` na komponencie to idiomatyczny sposób na **zresetowanie jego state**.",
+      "example": "```tsx\n{todos.map(t => <TodoRow key={t.id} todo={t} />)}\n// reset formularza przy zmianie użytkownika:\n<ProfileForm key={userId} userId={userId} />\n```",
+      "followUps": [
+        "Co się stanie z inputem w wierszu przy kluczu = index po usunięciu pierwszego elementu?",
+        "Jak zresetować state komponentu bez useEffect?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Rendering Lists",
+          "url": "https://react.dev/learn/rendering-lists"
+        },
+        {
+          "title": "React docs: Preserving and Resetting State",
+          "url": "https://react.dev/learn/preserving-and-resetting-state"
+        }
+      ],
+      "tags": [
+        "react",
+        "reconciliation",
+        "keys"
+      ]
+    },
+    {
+      "id": "fe-react-fund-controlled-vs-uncontrolled",
+      "level": "junior",
+      "question": "Czym różni się komponent kontrolowany od niekontrolowanego (controlled vs uncontrolled input)?",
+      "questionEn": "Controlled vs uncontrolled components – what is the difference?",
+      "answer": "**Controlled input**: wartość pola pochodzi z React state (`value` + `onChange`), React jest *single source of truth*. Łatwo walidować na bieżąco, formatować, blokować znaki, warunkowo włączać przycisk.\n\n**Uncontrolled input**: wartość trzyma DOM; ustawiamy tylko `defaultValue`, a odczytujemy przez `ref` albo `FormData` przy submit. Mniej renderów i mniej kodu – dobre dla prostych formularzy, inputów typu `file` (który zawsze jest niekontrolowany) i integracji z bibliotekami nie-Reactowymi. React Hook Form opiera się głównie na tym podejściu dla wydajności.\n\nPułapka: przełączenie z `value={undefined}` na string daje ostrzeżenie „changing an uncontrolled input to be controlled” – inicjalizuj state pustym stringiem. Druga pułapka: `value` bez `onChange` tworzy pole tylko do odczytu.",
+      "example": "```tsx\nconst [email, setEmail] = useState(\"\");\n<input value={email} onChange={e => setEmail(e.target.value)} />   // controlled\n<input name=\"email\" defaultValue=\"\" ref={inputRef} />              // uncontrolled\n```",
+      "followUps": [
+        "Kiedy wybrałbyś React Hook Form zamiast własnego state?",
+        "Jak w React 19 działają form actions?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        }
+      ],
+      "tags": [
+        "react",
+        "forms"
+      ]
+    },
+    {
+      "id": "fe-react-fund-useeffect-basics",
+      "level": "junior",
+      "question": "Do czego służy `useEffect` i jak działa tablica zależności?",
+      "questionEn": "What is `useEffect` for and how does the dependency array work?",
+      "answer": "`useEffect` służy do **synchronizacji komponentu z systemem zewnętrznym** (subskrypcja, WebSocket, timer, API przeglądarki, nie-Reactowy widget). Effect uruchamia się **po** commit do DOM.\n\nTablica zależności: brak tablicy → po każdym renderze; `[]` → po zamontowaniu (i cleanup przy odmontowaniu); `[a, b]` → gdy `a` lub `b` zmieni się wg `Object.is`. Funkcja zwrócona z effectu to **cleanup** – wywoływany przed kolejnym uruchomieniem effectu i przy unmount.\n\nW trybie dev z `StrictMode` React celowo montuje komponent dwa razy (mount → unmount → mount), żeby wyłapać brak cleanupu. Zależności nie są „wyborem” – to wszystkie reaktywne wartości używane w effekcie; lint `exhaustive-deps` ich pilnuje. Rekruter chce usłyszeć, że effect to nie „lifecycle”, tylko synchronizacja.",
+      "example": "```tsx\nuseEffect(() => {\n  const conn = createConnection(roomId);\n  conn.connect();\n  return () => conn.disconnect(); // cleanup\n}, [roomId]);\n```",
+      "followUps": [
+        "Dlaczego effect uruchamia się dwa razy w dev?",
+        "Czym różni się useLayoutEffect?"
+      ],
+      "links": [
+        {
+          "title": "React docs: useEffect",
+          "url": "https://react.dev/reference/react/useEffect"
+        },
+        {
+          "title": "React docs: Synchronizing with Effects",
+          "url": "https://react.dev/learn/synchronizing-with-effects"
+        }
+      ],
+      "tags": [
+        "react",
+        "hooks",
+        "useEffect"
+      ]
+    },
+    {
+      "id": "fe-react-fund-useref",
+      "level": "junior",
+      "question": "Do czego służy `useRef` i czym różni się od state?",
+      "questionEn": "What is `useRef` for and how does it differ from state?",
+      "answer": "`useRef` zwraca mutowalny obiekt `{ current }`, który **przetrwa między renderami**, ale jego zmiana **nie powoduje re-renderu**. Dwa główne zastosowania: (1) referencja do elementu DOM (`ref={inputRef}` → `inputRef.current.focus()`), (2) przechowywanie wartości „instancyjnych”: id timera, poprzedniej wartości, flagi „czy zamontowany”, AbortController.\n\nRóżnica względem state: state jest częścią outputu renderu (zmiana → nowy UI), ref to „schowek” poza przepływem renderowania. Zasada: **nie czytaj ani nie zapisuj `ref.current` w trakcie renderu** (poza leniwą inicjalizacją) – render ma być czysty, a odczyt z ref daje nieprzewidywalne wyniki, szczególnie w concurrent rendering.\n\nW React 19 `ref` można przekazać jako zwykły prop do komponentu funkcyjnego (bez `forwardRef`), a callback ref może zwracać funkcję cleanup.",
+      "example": "```tsx\nconst intervalRef = useRef<number | null>(null);\nconst start = () => { intervalRef.current = window.setInterval(tick, 1000); };\nconst stop = () => { if (intervalRef.current) clearInterval(intervalRef.current); };\n```",
+      "followUps": [
+        "Co to jest callback ref?",
+        "Jak przekazać ref do komponentu dziecka?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Built-in Hooks",
+          "url": "https://react.dev/reference/react/hooks"
+        },
+        {
+          "title": "React docs: Escape Hatches",
+          "url": "https://react.dev/learn/escape-hatches"
+        }
+      ],
+      "tags": [
+        "react",
+        "hooks",
+        "refs"
+      ]
+    },
+    {
+      "id": "fe-react-fund-context",
+      "level": "junior",
+      "question": "Czym jest Context w React i kiedy go używać?",
+      "questionEn": "What is React Context and when should you use it?",
+      "answer": "Context pozwala przekazać wartość głęboko w drzewo bez *prop drillingu*: `createContext` tworzy kontekst, `<Ctx value={...}>` (w starszych wersjach `<Ctx.Provider>`) go dostarcza, a `useContext(Ctx)` odczytuje najbliższą wartość w górę drzewa.\n\nDobre zastosowania: motyw, język/i18n, zalogowany użytkownik, wstrzykiwanie zależności (klient API, feature flags). Context **nie jest biblioteką state management** – to mechanizm transportu. Każda zmiana `value` re-renderuje **wszystkich konsumentów**, a nowy obiekt tworzony w każdym renderze providera (`value={{user, setUser}}`) powoduje re-render nawet bez zmiany danych.\n\nOptymalizacje: memoizacja `value` (`useMemo`), rozdzielenie kontekstów na stan i akcje, dzielenie na mniejsze konteksty, a dla często zmieniających się danych – zewnętrzny store z selektorami (Zustand, Redux) oparty o `useSyncExternalStore`.",
+      "followUps": [
+        "Dlaczego Context z często zmienianym stanem powoduje problemy z wydajnością?",
+        "Jak rozdzielić kontekst na state i dispatch?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Built-in React APIs",
+          "url": "https://react.dev/reference/react/apis"
+        },
+        {
+          "title": "React docs: Built-in Hooks",
+          "url": "https://react.dev/reference/react/hooks"
+        }
+      ],
+      "tags": [
+        "react",
+        "context",
+        "state"
+      ]
+    },
+    {
+      "id": "fe-react-fund-rerender-triggers",
+      "level": "junior",
+      "question": "Kiedy komponent React się re-renderuje?",
+      "questionEn": "When does a React component re-render?",
+      "answer": "Komponent renderuje się ponownie, gdy: (1) zmieni się jego **state** (`setState` z nową wartością wg `Object.is`), (2) **renderuje się jego rodzic** – domyślnie wszystkie dzieci renderują się ponownie, niezależnie od tego, czy props się zmieniły, (3) zmieni się wartość **contextu**, który konsumuje, (4) zmieni się zewnętrzny store, do którego jest zasubskrybowany (`useSyncExternalStore`).\n\nPopularny mit: „komponent renderuje się, gdy zmienią się props”. W rzeczywistości props się „zmieniają”, bo rodzic się wyrenderował. `React.memo` pozwala pominąć render dziecka, gdy props są płytko równe.\n\nRe-render ≠ zmiana DOM: render to wywołanie funkcji komponentu, a React potem porównuje wynik i dotyka DOM tylko tam, gdzie trzeba. Re-rendery są zwykle tanie; optymalizuj dopiero po zmierzeniu w React DevTools Profiler.",
+      "followUps": [
+        "Co robi React.memo i kiedy nie działa?",
+        "Jak znaleźć niepotrzebne re-rendery?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Built-in React APIs",
+          "url": "https://react.dev/reference/react/apis"
+        },
+        {
+          "title": "React docs: Rules of React",
+          "url": "https://react.dev/reference/rules"
+        }
+      ],
+      "tags": [
+        "react",
+        "rendering",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-react-fund-you-might-not-need-effect",
+      "level": "mid",
+      "question": "Jakie są najczęstsze błędy z `useEffect` i kiedy effect jest zbędny?",
+      "questionEn": "What are common `useEffect` mistakes and when don't you need an effect?",
+      "answer": "Najczęstsze anty-wzorce: (1) **derived state w effecie** – `useEffect(() => setFullName(first + ' ' + last))` powoduje dodatkowy render; zamiast tego licz w renderze (ew. `useMemo`); (2) **reagowanie na zdarzenia w effekcie** – logika „po kliknięciu wyślij request” należy do event handlera, nie do effectu obserwującego flagę; (3) **resetowanie state przy zmianie propsa** – lepiej `key`; (4) **łańcuchy effectów** ustawiających state jeden po drugim; (5) **brak cleanupu** → wycieki subskrypcji i race conditions; (6) **kłamanie w tablicy zależności** (wyłączanie lintera) → stale closures.\n\nReguła z dokumentacji: jeśli nie ma systemu zewnętrznego, prawdopodobnie nie potrzebujesz effectu. Fetchowanie danych w effekcie jest dopuszczalne, ale wymaga obsługi wyścigów; w praktyce lepiej użyć TanStack Query / loaderów frameworka / Server Components.\n\nDobra odpowiedź pokazuje konkretny przykład refaktoru effect → obliczenie w renderze lub handler.",
+      "example": "```tsx\n// ŹLE\nconst [visible, setVisible] = useState([]);\nuseEffect(() => setVisible(todos.filter(t => !t.done)), [todos]);\n// DOBRZE\nconst visible = useMemo(() => todos.filter(t => !t.done), [todos]);\n```",
+      "followUps": [
+        "Jak zrobiłbyś fetch w effekcie bez race condition?",
+        "Co to jest useEffectEvent?"
+      ],
+      "links": [
+        {
+          "title": "React docs: You Might Not Need an Effect",
+          "url": "https://react.dev/learn/you-might-not-need-an-effect"
+        },
+        {
+          "title": "Overreacted: A Complete Guide to useEffect",
+          "url": "https://overreacted.io/a-complete-guide-to-useeffect/"
+        },
+        {
+          "title": "React docs: Lifecycle of Reactive Effects",
+          "url": "https://react.dev/learn/lifecycle-of-reactive-effects"
+        }
+      ],
+      "tags": [
+        "react",
+        "useEffect",
+        "anti-patterns"
+      ]
+    },
+    {
+      "id": "fe-react-fund-stale-closure",
+      "level": "mid",
+      "question": "Co to jest stale closure w hookach i jak go uniknąć?",
+      "questionEn": "What is a stale closure in hooks and how do you avoid it?",
+      "answer": "Każdy render to osobne wywołanie funkcji komponentu z własnymi wartościami props i state. Funkcje (handlery, callbacki w `setInterval`, effecty) „domykają” wartości z **renderu, w którym zostały utworzone**. Jeśli callback żyje dłużej (interval ustawiony raz w `useEffect(..., [])`), widzi stare wartości – to *stale closure*.\n\nRozwiązania: (1) **functional update** `setCount(c => c + 1)` – nie potrzebujesz aktualnego `count` w domknięciu; (2) poprawna **tablica zależności** – effect się odtworzy z nowymi wartościami; (3) **ref** z najnowszą wartością (`latestRef.current = value` w effekcie) dla callbacków, które nie powinny restartować subskrypcji; (4) `useEffectEvent` (React 19.2) – „niereaktywna” funkcja, która zawsze widzi najnowsze props/state, do użycia wewnątrz effectów.\n\nRekruter sprawdza, czy rozumiesz model „każdy render ma swoje props i state” (Dan Abramov).",
+      "example": "```tsx\nuseEffect(() => {\n  const id = setInterval(() => setCount(c => c + 1), 1000); // brak stale closure\n  return () => clearInterval(id);\n}, []);\n```",
+      "followUps": [
+        "Dlaczego wyłączanie exhaustive-deps jest niebezpieczne?",
+        "Jak działa useEffectEvent?"
+      ],
+      "links": [
+        {
+          "title": "Overreacted: A Complete Guide to useEffect",
+          "url": "https://overreacted.io/a-complete-guide-to-useeffect/"
+        },
+        {
+          "title": "React docs: Lifecycle of Reactive Effects",
+          "url": "https://react.dev/learn/lifecycle-of-reactive-effects"
+        }
+      ],
+      "tags": [
+        "react",
+        "hooks",
+        "closures"
+      ]
+    },
+    {
+      "id": "fe-react-fund-effect-race-condition",
+      "level": "mid",
+      "question": "Jak uniknąć race condition przy pobieraniu danych w `useEffect`?",
+      "questionEn": "How do you avoid race conditions when fetching data in `useEffect`?",
+      "answer": "Problem: użytkownik szybko zmienia `id` (1 → 2). Request dla 1 wraca później niż dla 2 i nadpisuje UI starymi danymi. Effect nie gwarantuje kolejności odpowiedzi.\n\nRozwiązania: (1) flaga `ignore`/`cancelled` w cleanupie – po zmianie zależności poprzedni effect ustawia `ignore = true` i jego odpowiedź jest odrzucana; (2) `AbortController` – cleanup przerywa request (oszczędza też sieć); (3) biblioteka z cache kluczowanym po parametrach (TanStack Query, SWR) – odpowiedź trafia do wpisu cache dla swojego klucza, więc nie nadpisze innego; (4) w Suspense/RSC dane są wiązane z renderem.\n\nWarto wspomnieć, że ten sam problem dotyczy autocomplete, paginacji i każdego UI, gdzie wiele żądań może być w locie (patrz też „race conditions in UI state”).",
+      "example": "```tsx\nuseEffect(() => {\n  const ctrl = new AbortController();\n  fetch(`/api/users/${id}`, { signal: ctrl.signal })\n    .then(r => r.json())\n    .then(setUser)\n    .catch(e => { if (e.name !== \"AbortError\") setError(e); });\n  return () => ctrl.abort();\n}, [id]);\n```",
+      "followUps": [
+        "Czy AbortController gwarantuje, że serwer nie wykona operacji?",
+        "Jak TanStack Query rozwiązuje ten problem?"
+      ],
+      "links": [
+        {
+          "title": "React docs: useEffect",
+          "url": "https://react.dev/reference/react/useEffect"
+        },
+        {
+          "title": "React docs: Synchronizing with Effects",
+          "url": "https://react.dev/learn/synchronizing-with-effects"
+        }
+      ],
+      "tags": [
+        "react",
+        "async",
+        "race-conditions"
+      ]
+    },
+    {
+      "id": "fe-react-fund-usememo-usecallback",
+      "level": "mid",
+      "question": "Kiedy używać `useMemo`, `useCallback` i `React.memo`, a kiedy to przesada?",
+      "questionEn": "When to use `useMemo`, `useCallback` and `React.memo`, and when is it overkill?",
+      "answer": "`useMemo` cache'uje wynik obliczenia, `useCallback` cache'uje referencję funkcji, `React.memo` pomija render komponentu przy płytko równych props. Mają sens, gdy: (1) obliczenie jest naprawdę drogie (zmierzone), (2) wartość/funkcja trafia do `memo`-izowanego dziecka lub do tablicy zależności effectu/innego hooka i jej zmiana referencji powoduje zbędną pracę.\n\nPrzesada: owijanie wszystkiego „na wszelki wypadek” – memoizacja ma koszt (porównanie zależności, pamięć, czytelność), a `useCallback` bez `memo` po stronie dziecka nic nie daje. Często lepsze są zmiany strukturalne: *move state down*, przekazywanie `children` jako props (elementy już utworzone przez rodzica nie re-renderują się), rozbicie contextu.\n\nOd React Compiler 1.0 memoizacja jest wykonywana automatycznie w czasie builda, więc w nowych projektach ręczne `useMemo`/`useCallback` są potrzebne rzadko (np. jako „escape hatch” dla zależności effectów).",
+      "followUps": [
+        "Dlaczego `memo` nie działa, gdy przekazujesz inline obiekt w props?",
+        "Co zmienia React Compiler?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Built-in Hooks",
+          "url": "https://react.dev/reference/react/hooks"
+        },
+        {
+          "title": "React docs: Built-in React APIs",
+          "url": "https://react.dev/reference/react/apis"
+        },
+        {
+          "title": "React docs: React Compiler introduction",
+          "url": "https://react.dev/learn/react-compiler/introduction"
+        }
+      ],
+      "tags": [
+        "react",
+        "performance",
+        "memoization"
+      ]
+    },
+    {
+      "id": "fe-react-fund-usereducer",
+      "level": "mid",
+      "question": "Kiedy wybrać `useReducer` zamiast `useState`?",
+      "questionEn": "When should you choose `useReducer` over `useState`?",
+      "answer": "`useReducer(reducer, initialState)` centralizuje logikę przejść stanu w czystej funkcji `(state, action) => newState`. Sprawdza się, gdy: kilka pól state zmienia się razem, następny stan zależy od poprzedniego w złożony sposób, jest dużo typów zdarzeń (formularz wielokrokowy, edytor), chcesz testować logikę bez renderowania komponentu, albo przekazać `dispatch` w dół przez context (referencja `dispatch` jest stabilna).\n\nAkcje warto modelować jako **zdarzenia** („`item_added`”), a nie setery („`setItems`”) – to zbliża reducer do maszyny stanów i event sourcingu. W TypeScript discriminated unions dają pełną kontrolę typów akcji.\n\n`useState` jest lepszy dla prostych, niezależnych wartości. Pułapka: mutowanie state w reducerze (zamiast zwracać nowy obiekt) – React nie wykryje zmiany. Pomocny jest Immer (`useImmerReducer`).",
+      "example": "```ts\ntype Action = { type: \"added\"; text: string } | { type: \"toggled\"; id: string };\nfunction reducer(state: Todo[], a: Action): Todo[] {\n  switch (a.type) {\n    case \"added\": return [...state, { id: crypto.randomUUID(), text: a.text, done: false }];\n    case \"toggled\": return state.map(t => t.id === a.id ? { ...t, done: !t.done } : t);\n  }\n}\n```",
+      "followUps": [
+        "Jak połączyć useReducer z Context?",
+        "Dlaczego akcje jako zdarzenia, a nie setery?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        },
+        {
+          "title": "Redux Style Guide",
+          "url": "https://redux.js.org/style-guide"
+        }
+      ],
+      "tags": [
+        "react",
+        "state",
+        "hooks"
+      ]
+    },
+    {
+      "id": "fe-react-fund-strict-mode",
+      "level": "mid",
+      "question": "Co robi `<StrictMode>` i dlaczego komponenty renderują się dwa razy w dev?",
+      "questionEn": "What does `<StrictMode>` do and why do components render twice in development?",
+      "answer": "`StrictMode` to narzędzie deweloperskie (bez wpływu na produkcję), które pomaga wykryć błędy zgodności z regułami Reacta: (1) **podwójnie wywołuje** funkcje komponentów, inicjalizatory `useState`, reducery i `useMemo` – żeby ujawnić nieczyste renderowanie (mutacje, efekty uboczne w renderze); (2) **montuje, odmontowuje i ponownie montuje** komponenty, uruchamiając effecty dwukrotnie – żeby wyłapać brak cleanupu; (3) ostrzega przed przestarzałymi API.\n\nDlaczego to ważne: concurrent rendering może wywołać render wielokrotnie, przerwać go lub porzucić; przyszłe funkcje (np. `<Activity>`, wcześniej Offscreen) zachowują state przy ukryciu i ponownym pokazaniu. Komponent, który działa tylko przy „jednym renderze i jednym mount”, zepsuje się.\n\nCzęsty błąd juniorów: „naprawianie” podwójnego fetchowania przez flagę `useRef(false)`. Poprawnie: cleanup (abort) albo biblioteka do fetchowania z deduplikacją.",
+      "followUps": [
+        "Dlaczego czystość renderu jest konieczna w concurrent React?",
+        "Co to jest komponent Activity?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Rules of React",
+          "url": "https://react.dev/reference/rules"
+        },
+        {
+          "title": "React docs: Synchronizing with Effects",
+          "url": "https://react.dev/learn/synchronizing-with-effects"
+        }
+      ],
+      "tags": [
+        "react",
+        "strict-mode",
+        "debugging"
+      ]
+    },
+    {
+      "id": "fe-react-fund-custom-hooks",
+      "level": "mid",
+      "question": "Czym są custom hooki i jak projektować je dobrze?",
+      "questionEn": "What are custom hooks and how do you design them well?",
+      "answer": "Custom hook to funkcja zaczynająca się od `use`, która wywołuje inne hooki, by **współdzielić logikę stanową** (nie sam state!) między komponentami. Każde wywołanie hooka ma własny, niezależny state.\n\nDobre praktyki: (1) hook powinien opisywać konkretny cel (`useOnlineStatus`, `useDebouncedValue`), a nie lifecycle (`useMount` to zapach); (2) zwracaj stabilne API – obiekt lub krotkę, z funkcjami opakowanymi tak, by nie łamały zależności konsumentów; (3) ukrywaj effecty i subskrypcje wewnątrz – komponent nie powinien wiedzieć o `addEventListener`; (4) dla zewnętrznych źródeł używaj `useSyncExternalStore`; (5) testuj przez `renderHook` z Testing Library lub przez komponent.\n\nPułapka: hook, który zwraca nowy obiekt/funkcję w każdym renderze, psuje memoizację u konsumenta.",
+      "example": "```ts\nexport function useDebouncedValue<T>(value: T, ms = 300) {\n  const [debounced, setDebounced] = useState(value);\n  useEffect(() => {\n    const id = setTimeout(() => setDebounced(value), ms);\n    return () => clearTimeout(id);\n  }, [value, ms]);\n  return debounced;\n}\n```",
+      "followUps": [
+        "Czy dwa komponenty używające tego samego custom hooka dzielą state?",
+        "Jak przetestować custom hook?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Rules of Hooks",
+          "url": "https://react.dev/reference/rules/rules-of-hooks"
+        },
+        {
+          "title": "React docs: Escape Hatches",
+          "url": "https://react.dev/learn/escape-hatches"
+        }
+      ],
+      "tags": [
+        "react",
+        "hooks",
+        "patterns"
+      ]
+    },
+    {
+      "id": "fe-react-fund-state-batching-snapshot",
+      "level": "mid",
+      "question": "Dlaczego po `setCount(count + 1)` trzy razy z rzędu licznik rośnie tylko o 1?",
+      "questionEn": "Why does calling `setCount(count + 1)` three times only increment by 1?",
+      "answer": "State w danym renderze to **snapshot** – `count` w handlerze ma stałą wartość z renderu, w którym handler powstał. `setCount(count + 1)` trzy razy to trzy razy „ustaw na 0 + 1”. Dodatkowo React **batchuje** aktualizacje: zbiera je w kolejce i wykonuje jeden re-render po zakończeniu handlera (od React 18 – również w `setTimeout`, promise'ach i natywnych eventach, *automatic batching*).\n\nRozwiązanie: **updater function** `setCount(c => c + 1)` – React stosuje kolejne funkcje do wyniku poprzedniej w kolejce, więc dostaniemy +3.\n\nWnioski: nie czytaj state „zaraz po” `setState` licząc na nową wartość; jeśli potrzebujesz wartości do dalszej logiki, policz ją do zmiennej lokalnej. `flushSync` wymusza synchroniczne zastosowanie aktualizacji (rzadko potrzebne, np. przed odczytem DOM/scroll).",
+      "followUps": [
+        "Co to jest automatic batching w React 18?",
+        "Kiedy użyłbyś flushSync?"
+      ],
+      "links": [
+        {
+          "title": "React blog: React v18.0",
+          "url": "https://react.dev/blog/2022/03/29/react-v18"
+        },
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        }
+      ],
+      "tags": [
+        "react",
+        "state",
+        "batching"
+      ]
+    },
+    {
+      "id": "fe-react-fund-composition-children",
+      "level": "mid",
+      "question": "Jak wykorzystać kompozycję (children, render props, compound components) zamiast prop drillingu?",
+      "questionEn": "How do you use composition (children, render props, compound components) instead of prop drilling?",
+      "answer": "**Children/slots**: zamiast przekazywać dane przez 5 poziomów, przekaż gotowe elementy – `<Layout sidebar={<UserMenu user={user} />}>`. Komponenty pośrednie nie muszą znać `user`, a jako bonus elementy przekazane jako `children` nie re-renderują się przy zmianie state w komponencie-wrapperze.\n\n**Render props**: komponent przyjmuje funkcję `(data) => ReactNode` – kontrola renderu u konsumenta (dziś często zastępowane hookami).\n\n**Compound components**: zestaw współpracujących komponentów dzielących state przez prywatny context (`<Tabs><Tabs.List/><Tabs.Panel/></Tabs>`) – elastyczne API design systemów (Radix, Headless UI).\n\nRekruter oczekuje, że kompozycja jest pierwszym narzędziem przed Contextem czy globalnym store. Uwaga na „wrapper hell” i zbyt magiczne API.",
+      "followUps": [
+        "Kiedy context jest lepszy niż kompozycja?",
+        "Jak zaimplementować compound components?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Sharing State Between Components",
+          "url": "https://react.dev/learn/sharing-state-between-components"
+        },
+        {
+          "title": "React docs: Built-in React APIs",
+          "url": "https://react.dev/reference/react/apis"
+        }
+      ],
+      "tags": [
+        "react",
+        "patterns",
+        "composition"
+      ]
+    },
+    {
+      "id": "fe-react-fund-error-boundaries",
+      "level": "mid",
+      "question": "Czym są Error Boundaries i jakich błędów nie łapią?",
+      "questionEn": "What are Error Boundaries and which errors don't they catch?",
+      "answer": "Error Boundary to komponent (nadal tylko klasowy: `static getDerivedStateFromError` + `componentDidCatch`, w praktyce często `react-error-boundary`), który łapie błędy rzucone **podczas renderowania, w lifecycle i konstruktorach** komponentów poniżej i wyświetla fallback zamiast odmontowywać całą aplikację.\n\nNie łapie: błędów w **event handlerach** (zwykły try/catch), w kodzie asynchronicznym (`setTimeout`, promise poza renderem), błędów w samym boundary oraz w SSR. Można jednak „przerzucić” błąd async do boundary przez `setState(() => { throw err })` lub hook `showBoundary`.\n\nDobre praktyki: granularne boundaries (widget, route), reset przy zmianie klucza / akcja „spróbuj ponownie”, raportowanie do Sentry w `componentDidCatch`/`onCaughtError` (React 19 `createRoot` options). Boundaries współpracują z Suspense – razem definiują „loading” i „error” stany fragmentu UI.",
+      "followUps": [
+        "Jak połączyć Error Boundary z Suspense i data fetchingiem?",
+        "Jak zaraportować błędy z handlerów?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Built-in React APIs",
+          "url": "https://react.dev/reference/react/apis"
+        },
+        {
+          "title": "React docs: Suspense",
+          "url": "https://react.dev/reference/react/Suspense"
+        }
+      ],
+      "tags": [
+        "react",
+        "errors"
+      ]
+    },
+    {
+      "id": "fe-react-fund-forward-ref-imperative",
+      "level": "senior",
+      "question": "Kiedy użyłbyś `useImperativeHandle` i jakie są ryzyka imperatywnego API komponentów?",
+      "questionEn": "When would you use `useImperativeHandle` and what are the risks of imperative component APIs?",
+      "answer": "`useImperativeHandle(ref, () => ({ focus, scrollToItem }))` pozwala komponentowi wystawić rodzicowi **ograniczone imperatywne API** zamiast surowego węzła DOM. Przykłady: `focus()` w inpucie design systemu, `open()` w modalu sterowanym z zewnątrz, `scrollToIndex()` w wirtualizowanej liście, integracja z biblioteką wideo/mapy.\n\nRyzyka: łamie deklaratywny przepływ danych (stan „otwarty” żyje poza propsami, trudniej o SSR i testy), łatwo o niespójność z state, refy nie są dostępne w renderze (dopiero po commit), API jest trudne do typowania i ewolucji. Zasada: jeśli coś da się wyrazić propsem (`isOpen`), użyj propsa; imperatywność tylko dla akcji „jednorazowych” (focus, scroll, play).\n\nW React 19 `ref` jest zwykłym propem, więc `forwardRef` przestaje być potrzebny; wzorzec `useImperativeHandle` pozostaje bez zmian.",
+      "followUps": [
+        "Jak zaprojektowałbyś API modala w design systemie?",
+        "Dlaczego ref nie jest dostępny w trakcie renderu?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Escape Hatches",
+          "url": "https://react.dev/learn/escape-hatches"
+        },
+        {
+          "title": "React docs: Built-in Hooks",
+          "url": "https://react.dev/reference/react/hooks"
+        }
+      ],
+      "tags": [
+        "react",
+        "refs",
+        "api-design"
+      ]
+    },
+    {
+      "id": "fe-react-fund-derived-state-sync",
+      "level": "senior",
+      "question": "Jak projektujesz state komponentu, żeby uniknąć duplikacji i niespójności (single source of truth)?",
+      "questionEn": "How do you structure component state to avoid duplication and inconsistency?",
+      "answer": "Zasady z dokumentacji Reacta i praktyki: (1) **nie przechowuj tego, co da się wyliczyć** – pełne imię, przefiltrowana lista, `isValid` liczymy w renderze; (2) **unikaj duplikacji** – zamiast trzymać `selectedItem` (kopię obiektu) trzymaj `selectedId`; (3) **grupuj powiązane pola** i eliminuj sprzeczności – zamiast `isLoading`, `isError`, `isSuccess` jako booleanów, jeden `status: 'idle'|'loading'|'error'|'success'` (to krok w stronę maszyny stanów); (4) **normalizuj zagnieżdżone dane** (mapa po id); (5) **nie kopiuj server state do lokalnego** – trzymaj go w cache (TanStack Query), lokalnie tylko edycję/draft.\n\nGdy potrzebujesz „resetu” po zmianie propsa, użyj `key`, a w rzadkich przypadkach aktualizacji w trakcie renderu z porównaniem z poprzednim propsem, nie `useEffect`.\n\nSenior powinien umieć powiedzieć, że niepoprawne stany powinny być **niereprezentowalne** (discriminated unions w TS).",
+      "example": "```ts\ntype State =\n  | { status: \"idle\" }\n  | { status: \"loading\" }\n  | { status: \"success\"; data: User }\n  | { status: \"error\"; error: Error };\n```",
+      "followUps": [
+        "Jak zamodelowałbyś stan formularza wielokrokowego?",
+        "Kiedy state powinien żyć w URL?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        },
+        {
+          "title": "React docs: You Might Not Need an Effect",
+          "url": "https://react.dev/learn/you-might-not-need-an-effect"
+        },
+        {
+          "title": "React docs: Preserving and Resetting State",
+          "url": "https://react.dev/learn/preserving-and-resetting-state"
+        }
+      ],
+      "tags": [
+        "react",
+        "state",
+        "architecture"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,400 @@
+{
+  "domain": "backend",
+  "category": "Observability i DevOps",
+  "categorySlug": "observability-devops",
+  "questions": [
+    {
+      "id": "be-ops-logging",
+      "level": "junior",
+      "question": "Jak powinno wyglądać dobre logowanie w aplikacji backendowej?",
+      "questionEn": "What does good logging look like in a backend application?",
+      "answer": "- **Structured logging** (JSON) zamiast sklejanych stringów – logi da się filtrować i agregować po polach (`userId`, `orderId`, `durationMs`). W Node: **pino** (szybki, asynchroniczny), winston.\n- **Poziomy**: `error` (wymaga uwagi), `warn`, `info` (istotne zdarzenia biznesowe/cykl życia), `debug` (wyłączony na produkcji). Poziom konfigurowalny bez redeployu.\n- **Korelacja**: `requestId`/`traceId` w każdym logu, propagowany między serwisami – pozwala złożyć historię jednego żądania.\n- **Kontekst** błędów: stack trace, `cause`, parametry operacji – ale **bez danych wrażliwych** (hasła, tokeny, numery kart, PII – redaction).\n- **12-factor**: aplikacja pisze na stdout, a zbieraniem/przesyłaniem zajmuje się platforma (Fluent Bit, Vector → Loki/Elasticsearch/Datadog).\n- Nie loguj w nadmiarze w gorących ścieżkach (koszt I/O i pieniędzy), nie loguj tego samego błędu na każdej warstwie.",
+      "example": "```ts\nimport pino from 'pino';\nconst logger = pino({ level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization', '*.password'] });\n\nlogger.info({ orderId, userId, totalCents, durationMs }, 'order placed');\nlogger.error({ err, orderId }, 'payment capture failed');\n```",
+      "followUps": [
+        "Dlaczego logi powinny iść na stdout?",
+        "Jak powiązać logi z trace'ami?"
+      ],
+      "links": [
+        {
+          "title": "Pino",
+          "url": "https://www.getpino.io/"
+        },
+        {
+          "title": "12factor: Logs",
+          "url": "https://12factor.net/logs"
+        }
+      ],
+      "tags": [
+        "observability",
+        "logging"
+      ]
+    },
+    {
+      "id": "be-ops-three-pillars",
+      "level": "junior",
+      "question": "Czym jest observability i czym różnią się logi, metryki i trace'y?",
+      "questionEn": "What is observability and how do logs, metrics and traces differ?",
+      "answer": "**Observability** to zdolność zrozumienia stanu wewnętrznego systemu na podstawie danych, które emituje – także dla problemów, których nie przewidzieliśmy (w odróżnieniu od monitoringu znanych awarii).\n\n- **Logi** – dyskretne zdarzenia z kontekstem; najlepsze do szczegółów konkretnego przypadku („dlaczego to zamówienie się nie udało?”). Drogie w dużej skali.\n- **Metryki** – liczby agregowane w czasie (liczniki, gauge, histogramy): RPS, error rate, latencja p95, zużycie CPU. Tanie, idealne do dashboardów i alertów, ale tracą szczegóły (uwaga na kardynalność etykiet).\n- **Trace'y** (distributed tracing) – ścieżka jednego żądania przez wiele serwisów jako drzewo **spanów** z czasami; pokazują, *gdzie* tracony jest czas i gdzie wystąpił błąd.\n\nDobra praktyka: korelacja wszystkich trzech (trace ID w logach, exemplars w metrykach), standard **OpenTelemetry** jako neutralny sposób instrumentacji. Coraz częściej wymienia się też profile (continuous profiling) jako czwarty sygnał.",
+      "followUps": [
+        "Czym jest kardynalność metryk i dlaczego jest problemem?",
+        "Kiedy log, a kiedy metryka?"
+      ],
+      "links": [
+        {
+          "title": "OpenTelemetry: Observability primer",
+          "url": "https://opentelemetry.io/docs/concepts/observability-primer/"
+        },
+        {
+          "title": "Google SRE Book: Monitoring Distributed Systems",
+          "url": "https://sre.google/sre-book/monitoring-distributed-systems/"
+        }
+      ],
+      "tags": [
+        "observability",
+        "logs",
+        "metrics",
+        "tracing"
+      ]
+    },
+    {
+      "id": "be-ops-health-checks",
+      "level": "junior",
+      "question": "Czym różnią się liveness, readiness i startup probe?",
+      "questionEn": "What is the difference between liveness, readiness and startup probes?",
+      "answer": "W Kubernetesie:\n- **Liveness probe** – „czy proces żyje i nie jest zakleszczony?”. Porażka → **restart kontenera**. Powinna być lekka i **nie sprawdzać zależności** zewnętrznych – jeśli baza padnie, restart wszystkich podów nic nie da, a może pogorszyć sytuację (kaskada restartów).\n- **Readiness probe** – „czy mogę teraz przyjmować ruch?”. Porażka → pod usuwany z endpointów Service (bez restartu). Tu można sprawdzić, czy aplikacja się rozgrzała, ma połączenie z kluczowymi zależnościami, nie jest przeciążona, nie jest w trakcie shutdownu.\n- **Startup probe** – dla wolno startujących aplikacji; dopóki nie przejdzie, liveness i readiness są wstrzymane (zapobiega zabiciu aplikacji w trakcie startu).\n\nTypowe endpointy: `/livez` (lub `/healthz`) i `/readyz`. Ustaw sensowne `periodSeconds`, `failureThreshold` i timeouty; health check nie powinien robić ciężkich zapytań.",
+      "example": "```yaml\nlivenessProbe:\n  httpGet: { path: /livez, port: 3000 }\n  periodSeconds: 10\n  failureThreshold: 3\nreadinessProbe:\n  httpGet: { path: /readyz, port: 3000 }\n  periodSeconds: 5\nstartupProbe:\n  httpGet: { path: /livez, port: 3000 }\n  failureThreshold: 30\n  periodSeconds: 2\n```",
+      "followUps": [
+        "Dlaczego liveness nie powinna sprawdzać bazy danych?",
+        "Co readiness powinna zwracać w trakcie graceful shutdown?"
+      ],
+      "links": [
+        {
+          "title": "Kubernetes: Configure Liveness, Readiness and Startup Probes",
+          "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+        },
+        {
+          "title": "Microservices.io: Health Check API",
+          "url": "https://microservices.io/patterns/observability/health-check-api.html"
+        }
+      ],
+      "tags": [
+        "kubernetes",
+        "health-checks",
+        "devops"
+      ]
+    },
+    {
+      "id": "be-ops-docker-basics",
+      "level": "junior",
+      "question": "Jak zbudować dobry obraz Dockera dla aplikacji Node.js?",
+      "questionEn": "How do you build a good Docker image for a Node.js application?",
+      "answer": "- **Multi-stage build**: etap build (devDependencies, kompilacja TS) i lekki etap runtime tylko z `dist` i produkcyjnymi zależnościami.\n- **Mały obraz bazowy** z przypiętą wersją (`node:22-alpine`/`-slim` lub distroless) – mniej podatności, szybszy pull.\n- **Cache warstw**: najpierw `COPY package*.json` + `npm ci`, dopiero potem reszta kodu – zmiana kodu nie unieważnia warstwy z zależnościami.\n- `.dockerignore` (`node_modules`, `.git`, `.env`, testy).\n- Uruchamianie jako **non-root** (`USER node`).\n- `CMD [\"node\", \"dist/main.js\"]` w formie exec – Node jako PID 1 dostaje SIGTERM (nie `npm start`); ewentualnie `--init`/tini.\n- `NODE_ENV=production`, brak sekretów w obrazie (ani w `ARG`/`ENV`), healthcheck po stronie orkiestratora.\n- Skanowanie obrazu (Trivy), jeden proces na kontener.",
+      "example": "```dockerfile\nFROM node:22-alpine AS build\nWORKDIR /app\nCOPY package*.json ./\nRUN npm ci\nCOPY . .\nRUN npm run build && npm prune --omit=dev\n\nFROM node:22-alpine\nENV NODE_ENV=production\nWORKDIR /app\nCOPY --from=build --chown=node:node /app/node_modules ./node_modules\nCOPY --from=build --chown=node:node /app/dist ./dist\nUSER node\nEXPOSE 3000\nCMD [\"node\", \"dist/main.js\"]\n```",
+      "followUps": [
+        "Dlaczego kolejność instrukcji COPY ma znaczenie?",
+        "Czym różni się obraz od kontenera?"
+      ],
+      "links": [
+        {
+          "title": "Docker: Multi-stage builds",
+          "url": "https://docs.docker.com/build/building/multi-stage/"
+        },
+        {
+          "title": "Docker: Building best practices",
+          "url": "https://docs.docker.com/build/building/best-practices/"
+        },
+        {
+          "title": "Docker: Understanding image layers",
+          "url": "https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/"
+        }
+      ],
+      "tags": [
+        "docker",
+        "nodejs",
+        "devops"
+      ]
+    },
+    {
+      "id": "be-ops-k8s-basics",
+      "level": "junior",
+      "question": "Omów podstawowe obiekty Kubernetesa: Pod, Deployment, Service, ConfigMap, Secret.",
+      "questionEn": "Explain the basic Kubernetes objects: Pod, Deployment, Service, ConfigMap, Secret.",
+      "answer": "- **Pod** – najmniejsza jednostka: jeden lub kilka kontenerów współdzielących sieć (IP) i wolumeny. Pody są efemeryczne – mogą zostać zabite i odtworzone z nowym IP.\n- **Deployment** – deklaratywnie opisuje pożądany stan (obraz, liczba replik), zarządza ReplicaSetami, realizuje **rolling update** i rollback.\n- **Service** – stabilny adres (DNS + virtual IP) i load balancing do zbioru podów wybranych **selectorem** etykiet. Typy: ClusterIP (wewnętrzny), NodePort, LoadBalancer. Ruch z zewnątrz zwykle przez **Ingress**/Gateway API.\n- **ConfigMap** – niewrażliwa konfiguracja jako zmienne środowiskowe lub pliki.\n- **Secret** – dane wrażliwe (domyślnie tylko base64 – trzeba włączyć szyfrowanie lub użyć zewnętrznego menedżera).\n- Także: **requests/limits** zasobów (CPU, pamięć – przekroczenie limitu pamięci = OOMKilled), **HPA** (autoskalowanie wg metryk), namespace'y, StatefulSet (bazy, stabilna tożsamość), Job/CronJob.\n\nKluczowa idea: deklaratywny model i **pętle kontrolerów** stale doprowadzające stan faktyczny do pożądanego.",
+      "followUps": [
+        "Co się stanie, gdy kontener przekroczy limit pamięci?",
+        "Czym różni się Deployment od StatefulSet?"
+      ],
+      "links": [
+        {
+          "title": "Kubernetes: Pods",
+          "url": "https://kubernetes.io/docs/concepts/workloads/pods/"
+        },
+        {
+          "title": "Kubernetes: Deployments",
+          "url": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"
+        },
+        {
+          "title": "Kubernetes: Service",
+          "url": "https://kubernetes.io/docs/concepts/services-networking/service/"
+        }
+      ],
+      "tags": [
+        "kubernetes",
+        "devops"
+      ]
+    },
+    {
+      "id": "be-ops-12factor",
+      "level": "junior",
+      "question": "Czym jest metodologia 12-factor app? Wymień najważniejsze zasady.",
+      "questionEn": "What is the 12-factor app methodology? Name the most important principles.",
+      "answer": "Zbiór zasad (Heroku) dla aplikacji cloud-native. Najczęściej przywoływane:\n- **Codebase** – jedno repo, wiele deployów.\n- **Dependencies** – jawnie zadeklarowane i izolowane (lockfile).\n- **Config** – konfiguracja w zmiennych środowiskowych, nie w kodzie; ten sam artefakt na wszystkich środowiskach.\n- **Backing services** – baza, cache, kolejka jako podpinane zasoby wskazywane URL-em.\n- **Build, release, run** – ścisłe rozdzielenie etapów; niezmienny artefakt (obraz).\n- **Processes** – procesy **bezstanowe** (stan w bazie/Redis), co umożliwia skalowanie horyzontalne.\n- **Port binding**, **Concurrency** (skalowanie przez procesy), **Disposability** (szybki start i graceful shutdown).\n- **Dev/prod parity** – środowiska jak najbardziej podobne.\n- **Logs** jako strumień zdarzeń na stdout.\n- **Admin processes** (migracje) jako jednorazowe procesy z tym samym kodem.",
+      "followUps": [
+        "Dlaczego ten sam obraz powinien trafiać na staging i produkcję?",
+        "Co znaczy, że proces jest bezstanowy?"
+      ],
+      "links": [
+        {
+          "title": "The Twelve-Factor App",
+          "url": "https://12factor.net/"
+        },
+        {
+          "title": "12factor: Processes",
+          "url": "https://12factor.net/processes"
+        }
+      ],
+      "tags": [
+        "12-factor",
+        "cloud-native",
+        "devops"
+      ]
+    },
+    {
+      "id": "be-ops-metrics-red-use",
+      "level": "mid",
+      "question": "Jakie metryki zbierasz dla serwisu? Omów metody RED i USE oraz typy metryk w Prometheusie.",
+      "questionEn": "Which metrics do you collect for a service? Explain the RED and USE methods and Prometheus metric types.",
+      "answer": "**RED** (dla serwisów obsługujących żądania): **Rate** (żądania/s), **Errors** (odsetek/liczba błędów), **Duration** (rozkład latencji – percentyle, nie średnia). Per endpoint i per zależność.\n\n**USE** (dla zasobów: CPU, pamięć, dysk, pule połączeń, kolejki): **Utilization**, **Saturation** (ile pracy czeka – długość kolejki, event loop lag), **Errors**.\n\nGoogle dodaje „Four Golden Signals”: latency, traffic, errors, saturation. Do tego metryki biznesowe (zamówienia/min, płatności nieudane).\n\nTypy w Prometheusie: **Counter** (tylko rośnie – liczba żądań; liczymy `rate()`), **Gauge** (może rosnąć i maleć – aktywne połączenia, pamięć), **Histogram** (buckety – pozwala liczyć percentyle *po agregacji* wielu instancji przez `histogram_quantile`), **Summary** (percentyle liczone po stronie klienta – nie da się ich poprawnie agregować). Pułapka: etykiety o wysokiej **kardynalności** (userId, pełny URL z ID) eksplodują liczbę serii – używaj szablonu trasy (`/orders/:id`).",
+      "followUps": [
+        "Dlaczego średnia latencja jest złą metryką?",
+        "Dlaczego nie można uśrednić percentyli z wielu instancji?"
+      ],
+      "links": [
+        {
+          "title": "Prometheus: Metric types",
+          "url": "https://prometheus.io/docs/concepts/metric_types/"
+        },
+        {
+          "title": "Grafana: The RED Method",
+          "url": "https://grafana.com/blog/2018/08/02/the-red-method-how-to-instrument-your-services/"
+        },
+        {
+          "title": "The USE Method (Brendan Gregg)",
+          "url": "https://www.brendangregg.com/usemethod.html"
+        }
+      ],
+      "tags": [
+        "observability",
+        "metrics",
+        "prometheus"
+      ]
+    },
+    {
+      "id": "be-ops-tracing-otel",
+      "level": "mid",
+      "question": "Jak działa distributed tracing i OpenTelemetry? Jak kontekst przechodzi między serwisami?",
+      "questionEn": "How does distributed tracing and OpenTelemetry work? How is context propagated between services?",
+      "answer": "**Trace** to drzewo **spanów**; span opisuje jedną operację (żądanie HTTP, zapytanie SQL, publikację wiadomości) z nazwą, czasem startu/końca, atrybutami, statusem i eventami. Wszystkie spany jednego żądania mają wspólny `trace_id`, a każdy ma `span_id` i `parent_span_id`.\n\n**Propagacja kontekstu**: przy wywołaniu innego serwisu klient dokleja nagłówek **W3C `traceparent`** (`00-<trace_id>-<span_id>-<flags>`); serwer go odczytuje i tworzy span-dziecko. Przy kolejkach kontekst trafia do nagłówków wiadomości. Wewnątrz procesu Node OTel trzyma aktywny span w kontekście (AsyncLocalStorage).\n\n**OpenTelemetry** to vendor-neutralny standard: API + SDK + **auto-instrumentacja** (http, express, pg, redis, kafka) + protokół **OTLP** + **Collector** (odbiera, przetwarza, próbkuje, eksportuje do Jaeger/Tempo/Datadog/Honeycomb). **Sampling**: head-based (decyzja na początku, np. 10%) vs tail-based (w Collectorze, po zakończeniu – można zachować wszystkie błędy i wolne trace'y).",
+      "example": "```ts\n// instrumentation.ts – ładowany przed aplikacją: node --import ./instrumentation.js dist/main.js\nimport { NodeSDK } from '@opentelemetry/sdk-node';\nimport { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';\nimport { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';\n\nnew NodeSDK({\n  serviceName: 'orders-api',\n  traceExporter: new OTLPTraceExporter({ url: 'http://otel-collector:4318/v1/traces' }),\n  instrumentations: [getNodeAutoInstrumentations()],\n}).start();\n```",
+      "followUps": [
+        "Head-based czy tail-based sampling?",
+        "Jak propagować kontekst przez Kafkę?"
+      ],
+      "links": [
+        {
+          "title": "OpenTelemetry: Traces",
+          "url": "https://opentelemetry.io/docs/concepts/signals/traces/"
+        },
+        {
+          "title": "W3C Trace Context",
+          "url": "https://www.w3.org/TR/trace-context/"
+        },
+        {
+          "title": "OpenTelemetry: JavaScript",
+          "url": "https://opentelemetry.io/docs/languages/js/"
+        }
+      ],
+      "tags": [
+        "observability",
+        "tracing",
+        "opentelemetry"
+      ]
+    },
+    {
+      "id": "be-ops-sli-slo",
+      "level": "senior",
+      "question": "Czym są SLI, SLO, SLA i error budget? Jak alertować na podstawie SLO?",
+      "questionEn": "What are SLI, SLO, SLA and error budget? How do you alert based on SLOs?",
+      "answer": "- **SLI** (Service Level Indicator) – mierzalny wskaźnik jakości z perspektywy użytkownika, najlepiej jako stosunek dobrych zdarzeń do wszystkich: „% żądań `GET /checkout` zakończonych sukcesem w < 300 ms”.\n- **SLO** (Objective) – cel dla SLI w oknie czasu: 99,9% w 28 dni.\n- **SLA** (Agreement) – umowa z klientem z konsekwencjami finansowymi; zwykle luźniejsza niż wewnętrzne SLO.\n- **Error budget** = 100% − SLO (0,1% ≈ 40 min niedostępności na 28 dni). Daje obiektywny mechanizm decyzyjny: budżet jest – wdrażamy szybko i eksperymentujemy; budżet wyczerpany – zamrażamy ryzykowne zmiany i inwestujemy w niezawodność. 100% nigdy nie jest właściwym celem.\n\n**Alerting na SLO**: zamiast alertów na przyczyny (CPU 80%) – na objawy dla użytkownika, mierzone **burn rate** (jak szybko zużywamy budżet). Multi-window, multi-burn-rate: np. page, gdy burn rate > 14,4 w oknie 1h *i* 5 min (szybkie spalanie, 2% budżetu w godzinę), ticket przy wolnym spalaniu (burn rate 1–3 w oknie 3 dni). Dzięki temu alerty są rzadkie, istotne i z kontekstem.",
+      "followUps": [
+        "Jak wybrać dobre SLI dla API asynchronicznego?",
+        "Co zrobić, gdy error budget jest regularnie przekraczany?"
+      ],
+      "links": [
+        {
+          "title": "Google SRE Book: Service Level Objectives",
+          "url": "https://sre.google/sre-book/service-level-objectives/"
+        },
+        {
+          "title": "Google SRE Workbook: Alerting on SLOs",
+          "url": "https://sre.google/workbook/alerting-on-slos/"
+        }
+      ],
+      "tags": [
+        "sre",
+        "slo",
+        "observability",
+        "alerting"
+      ]
+    },
+    {
+      "id": "be-ops-deployment-strategies",
+      "level": "mid",
+      "question": "Porównaj strategie wdrożeń: rolling update, blue-green, canary, feature flags.",
+      "questionEn": "Compare deployment strategies: rolling update, blue-green, canary, feature flags.",
+      "answer": "- **Rolling update** – stopniowa wymiana instancji starej wersji na nową (domyślnie w K8s, `maxSurge`/`maxUnavailable`). Bez dodatkowej infrastruktury; przez chwilę działają obie wersje (kompatybilność API i schematu!), rollback = kolejny rolling.\n- **Blue-green** – dwa pełne środowiska; nowa wersja (green) jest wdrażana i testowana obok, potem przełączenie ruchu (router/LB) w całości. Natychmiastowy rollback przez przełączenie z powrotem; koszt podwójnych zasobów; problem współdzielonej bazy (migracje muszą być kompatybilne z obiema).\n- **Canary** – nowa wersja dostaje mały procent ruchu (1% → 10% → 50% → 100%), a przejścia są bramkowane metrykami (error rate, latencja, SLO), najlepiej automatycznie (Argo Rollouts, Flagger). Ogranicza blast radius.\n- **Feature flags** – oddzielenie *deployu* kodu od *release'u* funkcji: kod jest na produkcji wyłączony, włączany dla wybranych użytkowników/procentu, z natychmiastowym wyłączeniem bez deployu. Koszt: dług techniczny (sprzątanie flag), złożoność testowania kombinacji.\n\nW praktyce łączy się je: canary dla bezpieczeństwa infrastrukturalnego + flagi dla funkcji biznesowych.",
+      "followUps": [
+        "Jak bramkować canary automatycznie metrykami?",
+        "Jak zarządzać długiem związanym z feature flagami?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Blue Green Deployment",
+          "url": "https://martinfowler.com/bliki/BlueGreenDeployment.html"
+        },
+        {
+          "title": "Martin Fowler: Canary Release",
+          "url": "https://martinfowler.com/bliki/CanaryRelease.html"
+        },
+        {
+          "title": "Martin Fowler: Feature Toggles",
+          "url": "https://martinfowler.com/articles/feature-toggles.html"
+        }
+      ],
+      "tags": [
+        "deployment",
+        "ci-cd",
+        "devops"
+      ]
+    },
+    {
+      "id": "be-ops-cicd",
+      "level": "junior",
+      "question": "Jak wygląda typowy pipeline CI/CD dla serwisu backendowego?",
+      "questionEn": "What does a typical CI/CD pipeline for a backend service look like?",
+      "answer": "**CI (Continuous Integration)** – przy każdym push/PR: instalacja zależności (`npm ci` z cache), lint i formatowanie, type-check (`tsc --noEmit`), testy jednostkowe i integracyjne (np. z Testcontainers), skan bezpieczeństwa (dependencies, sekrety, SAST), build artefaktu – **obrazu Dockera** otagowanego SHA commita, skan obrazu, publikacja do registry.\n\n**CD (Continuous Delivery/Deployment)** – ten sam niezmienny artefakt promowany przez środowiska: deploy na staging → migracje bazy → smoke testy/E2E → deploy na produkcję (rolling/canary), automatyczny lub z manualnym zatwierdzeniem (delivery vs deployment). Monitorowanie po wdrożeniu i automatyczny rollback.\n\nDobre praktyki: szybki feedback (równoległe joby, cache), trunk-based development z małymi PR-ami, branch protection i wymagane checki, infrastruktura jako kod, GitOps (Argo CD – stan klastra z repozytorium). Metryki DORA: częstotliwość wdrożeń, lead time, change failure rate, czas przywrócenia.",
+      "followUps": [
+        "Czym różni się continuous delivery od continuous deployment?",
+        "Kiedy uruchamiać migracje bazy w pipeline?"
+      ],
+      "links": [
+        {
+          "title": "12factor: Build, release, run",
+          "url": "https://12factor.net/"
+        },
+        {
+          "title": "npm Docs: npm ci",
+          "url": "https://docs.npmjs.com/cli/v10/commands/npm-ci"
+        }
+      ],
+      "tags": [
+        "ci-cd",
+        "devops"
+      ]
+    },
+    {
+      "id": "be-ops-k8s-resources-autoscaling",
+      "level": "senior",
+      "question": "Jak ustawiać requests/limits i autoskalowanie dla serwisu Node.js w Kubernetesie?",
+      "questionEn": "How do you set requests/limits and autoscaling for a Node.js service in Kubernetes?",
+      "answer": "**Requests** – gwarantowane zasoby używane przez scheduler do rozmieszczania podów; **limits** – górna granica. Przekroczenie limitu **pamięci** → OOMKilled; przekroczenie limitu **CPU** → throttling (CFS quota) – zabija latencję w niewidoczny sposób (metryka `container_cpu_cfs_throttled_periods_total`). Wiele zespołów ustawia limit pamięci = request (przewidywalność, klasa QoS Guaranteed) i nie ustawia limitu CPU lub ustawia go z zapasem.\n\nSpecyfika Node: jeden event loop wykorzystuje głównie ~1 rdzeń, więc request ~0,5–1 CPU na pod i skalowanie horyzontalne zamiast dużych podów. Heap V8: ustaw `--max-old-space-size` (lub polegaj na nowszych wersjach Node, które biorą pod uwagę limit cgroup) z zapasem na pamięć poza heapem (Buffery, natywne moduły), np. ~75% limitu.\n\n**HPA**: skalowanie po CPU działa przeciętnie dla Node (I/O-bound serwis może być przeciążony przy niskim CPU); lepiej metryki niestandardowe – RPS na pod, event loop lag, długość kolejki (KEDA dla konsumentów kolejek). Ustaw `minReplicas` ≥ 2–3 dla HA, `PodDisruptionBudget`, anti-affinity między strefami, stabilization window, i pamiętaj o limitach zależności (pula połączeń do bazy × max replik!).",
+      "followUps": [
+        "Dlaczego CPU throttling jest groźny przy limitach?",
+        "Jak skalować konsumentów kolejki po długości kolejki (KEDA)?"
+      ],
+      "links": [
+        {
+          "title": "Kubernetes: Resource Management for Pods and Containers",
+          "url": "https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+        },
+        {
+          "title": "Kubernetes: Horizontal Pod Autoscaling",
+          "url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/"
+        }
+      ],
+      "tags": [
+        "kubernetes",
+        "autoscaling",
+        "nodejs",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-ops-incident",
+      "level": "senior",
+      "question": "Jesteś on-call, alert: error rate checkoutu 30%. Jak prowadzisz incydent?",
+      "questionEn": "You are on call and an alert fires: checkout error rate at 30%. How do you run the incident?",
+      "answer": "1. **Potwierdź i ogłoś** – acknowledge, otwórz kanał incydentu, określ severity, przypisz role (incident commander, komunikacja), jeśli to więcej niż chwila.\n2. **Najpierw mitygacja, potem przyczyna** – co się zmieniło? Ostatni deploy/feature flag/zmiana konfiguracji/migracja → **rollback** lub wyłączenie flagi to często najszybsza mitygacja. Zależność zewnętrzna padła → fallback, circuit breaker, degradacja funkcji.\n3. **Zawężanie** z użyciem danych: dashboardy RED (który endpoint, która wersja, która strefa/region, który tenant), trace'y nieudanych żądań, logi z `traceId`, metryki zależności (DB: połączenia, locki, wolne zapytania; kolejki: lag), USE dla zasobów.\n4. **Komunikacja** regularna (status page, interesariusze) – nawet „nadal badamy”.\n5. **Weryfikacja** naprawy metrykami, monitorowanie przez jakiś czas.\n6. **Postmortem blameless**: oś czasu, wpływ, przyczyny źródłowe i czynniki sprzyjające, co zadziałało/nie zadziałało w wykrywaniu i reakcji, konkretne action items z właścicielami (testy, alerty, guardraile, runbooki).\n\nRekruter chce usłyszeć priorytet przywrócenia usługi nad debugowaniem, pracę na danych i kulturę bez szukania winnych.",
+      "followUps": [
+        "Kiedy robić rollback, a kiedy fix forward?",
+        "Co powinien zawierać dobry postmortem?"
+      ],
+      "links": [
+        {
+          "title": "Google SRE Book: Monitoring Distributed Systems",
+          "url": "https://sre.google/sre-book/monitoring-distributed-systems/"
+        },
+        {
+          "title": "Google SRE Workbook: Alerting on SLOs",
+          "url": "https://sre.google/workbook/alerting-on-slos/"
+        }
+      ],
+      "tags": [
+        "incident-management",
+        "sre",
+        "on-call"
+      ]
+    },
+    {
+      "id": "be-ops-observability-design",
+      "level": "senior",
+      "question": "Jak zaprojektujesz observability od zera dla nowej platformy mikroserwisowej, pilnując kosztów?",
+      "questionEn": "How would you design observability from scratch for a new microservices platform while controlling costs?",
+      "answer": "**Standaryzacja**: OpenTelemetry SDK + wspólna biblioteka/bootstrap dla wszystkich serwisów (nazwy serwisów, środowisk, wersji jako resource attributes; semantic conventions), structured logging z `trace_id`/`span_id`, ustandaryzowane metryki RED dla HTTP/gRPC/konsumentów i USE dla pul/kolejek. **OTel Collector** jako warstwa pośrednia (agent per node + gateway) – vendor-agnostic, możliwość zmiany backendu.\n\n**SLO-first**: zdefiniuj SLI/SLO dla krytycznych ścieżek użytkownika, alerty na burn rate, dashboardy per serwis z szablonu, runbooki linkowane z alertów.\n\n**Koszty** (często największy problem):\n- trace'y: tail-based sampling (100% błędów i wolnych, niewielki % reszty);\n- logi: poziomy, sampling powtarzalnych logów, krótsza retencja dla debug/info, tiering (gorące vs archiwum w S3), nie logować payloadów;\n- metryki: kontrola **kardynalności** (zakaz ID użytkowników w etykietach, agregacja w Collectorze, limity per serwis), budżety per zespół, przegląd nieużywanych metryk i dashboardów.\n\nDodatkowo: korelacja sygnałów (exemplars, linki z logów do trace'ów), synthetic monitoring krytycznych flow, continuous profiling, ownership – każdy alert ma właściciela.",
+      "followUps": [
+        "Jak wymusić standardy telemetrii w 30 zespołach?",
+        "Jak działa tail-based sampling w OTel Collectorze?"
+      ],
+      "links": [
+        {
+          "title": "OpenTelemetry: Observability primer",
+          "url": "https://opentelemetry.io/docs/concepts/observability-primer/"
+        },
+        {
+          "title": "Microservices.io: Distributed tracing",
+          "url": "https://microservices.io/patterns/observability/distributed-tracing.html"
+        },
+        {
+          "title": "Prometheus: Histograms and summaries",
+          "url": "https://prometheus.io/docs/practices/histograms/"
+        }
+      ],
+      "tags": [
+        "observability",
+        "architecture",
+        "cost",
+        "senior"
+      ]
+    }
+  ]
+}

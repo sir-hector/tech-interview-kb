@@ -1,0 +1,430 @@
+{
+  "domain": "frontend",
+  "category": "Dostępność (a11y)",
+  "categorySlug": "accessibility",
+  "questions": [
+    {
+      "id": "fe-a11y-semantic-html",
+      "level": "junior",
+      "question": "Dlaczego semantyczny HTML jest podstawą dostępności?",
+      "questionEn": "Why is semantic HTML the foundation of accessibility?",
+      "answer": "Natywne elementy (`<button>`, `<a href>`, `<nav>`, `<main>`, `<h1>`–`<h6>`, `<label>`, `<ul>`, `<table>`, `<dialog>`) niosą **wbudowaną semantykę** (rolę, stan, nazwę), którą przeglądarka przekazuje do **accessibility tree**, a stamtąd do technologii asystujących. Do tego dostajesz za darmo zachowanie: fokusowalność, obsługę klawiatury (Enter/Spacja na przycisku), wysyłanie formularzy, nawigację po nagłówkach i landmarkach w czytniku ekranu.\n\n`<div onClick>` stylizowany na przycisk nie jest fokusowalny, nie reaguje na klawiaturę i czytnik nie wie, że to przycisk – musisz ręcznie dodać `role=\"button\"`, `tabindex=\"0\"`, obsługę `keydown` dla Enter i Spacji… i nadal łatwo o błąd.\n\nDobre praktyki: jeden `<h1>` i logiczna hierarchia nagłówków, landmarki (`header`, `nav`, `main`, `footer`), linki do nawigacji, przyciski do akcji, listy dla list, tabele dla danych tabelarycznych. Semantyka pomaga też SEO i trybom czytania.",
+      "example": "```html\n<!-- ŹLE -->\n<div class=\"btn\" onclick=\"save()\">Zapisz</div>\n<!-- DOBRZE -->\n<button type=\"button\" onclick=\"save()\">Zapisz</button>\n```",
+      "followUps": [
+        "Link czy przycisk – jak zdecydować?",
+        "Czym są landmarki?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: The Accessibility Tree",
+          "url": "https://web.dev/articles/the-accessibility-tree"
+        },
+        {
+          "title": "W3C: Using ARIA (Notes on ARIA Use in HTML)",
+          "url": "https://w3c.github.io/using-aria/"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "html",
+        "semantics"
+      ]
+    },
+    {
+      "id": "fe-a11y-alt-text-labels",
+      "level": "junior",
+      "question": "Jak poprawnie opisywać obrazy (alt) i pola formularzy (label)?",
+      "questionEn": "How do you correctly describe images (alt) and form fields (label)?",
+      "answer": "**Obrazy**: `alt` opisuje **funkcję lub treść** obrazu w kontekście, nie wygląd pliku („Logo firmy X – strona główna” dla linku-logo). Obraz dekoracyjny dostaje **pusty `alt=\"\"`** – czytnik go pominie (brak atrybutu `alt` w ogóle spowoduje odczytanie nazwy pliku). Ikona w przycisku bez tekstu: nazwa dostępna na przycisku (`aria-label=\"Zamknij\"`), a SVG `aria-hidden=\"true\"`. Złożone wykresy – krótki alt + dłuższy opis/tabela danych.\n\n**Formularze**: każde pole potrzebuje widocznej etykiety `<label for=\"id\">` (lub owijającej). **Placeholder nie jest etykietą** – znika przy wpisywaniu i ma słaby kontrast. Grupy (radio, checkboxy) → `<fieldset>` + `<legend>`. Podpowiedzi i błędy łączymy przez `aria-describedby`, błędne pole oznaczamy `aria-invalid=\"true\"`, wymagane – `required`. Kliknięcie w label fokusuje pole – większy obszar klikalny.",
+      "example": "```html\n<label for=\"email\">E-mail</label>\n<input id=\"email\" type=\"email\" required aria-invalid=\"true\" aria-describedby=\"email-err\" />\n<p id=\"email-err\">Podaj poprawny adres e-mail.</p>\n```",
+      "followUps": [
+        "Kiedy alt powinien być pusty?",
+        "Dlaczego placeholder nie zastępuje label?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: The Accessibility Tree",
+          "url": "https://web.dev/articles/the-accessibility-tree"
+        },
+        {
+          "title": "W3C WAI: WCAG 2 Overview",
+          "url": "https://www.w3.org/WAI/standards-guidelines/wcag/"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "forms",
+        "images"
+      ]
+    },
+    {
+      "id": "fe-a11y-keyboard-navigation",
+      "level": "junior",
+      "question": "Jak zapewnić dostępność z klawiatury i jak działa `tabindex`?",
+      "questionEn": "How do you ensure keyboard accessibility and how does `tabindex` work?",
+      "answer": "Wszystko, co da się zrobić myszą, musi być możliwe z klawiatury: Tab/Shift+Tab między elementami interaktywnymi, Enter/Spacja aktywują, Esc zamyka, strzałki wewnątrz złożonych widgetów (menu, zakładki, listy). Fokus musi być **widoczny** (nie usuwaj `outline` bez zamiennika; `:focus-visible`), a kolejność fokusu logiczna – zgodna z kolejnością w DOM.\n\n`tabindex`: **`0`** – element trafia do naturalnej kolejności Tab (dla własnych widgetów); **`-1`** – fokusowalny programowo (`el.focus()`), ale pomijany przez Tab (nagłówek strony po nawigacji, kontener modala, elementy w roving tabindex); **dodatnie wartości** – wymuszają kolejność i są **anty-wzorcem** (psują naturalny porządek).\n\nDodatkowo: link „Przejdź do treści” (skip link), brak pułapek klawiaturowych (poza modalami, z których jest wyjście przez Esc), nie zmieniaj kolejności wizualnej CSS-em (flex `order`, grid) niezgodnie z DOM.",
+      "followUps": [
+        "Co to jest skip link?",
+        "Dlaczego dodatni tabindex jest złą praktyką?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Using tabindex",
+          "url": "https://web.dev/articles/using-tabindex"
+        },
+        {
+          "title": "MDN: Keyboard-navigable JavaScript widgets",
+          "url": "https://developer.mozilla.org/docs/Web/Accessibility/Keyboard-navigable_JavaScript_widgets"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "keyboard",
+        "focus"
+      ]
+    },
+    {
+      "id": "fe-a11y-wcag-levels",
+      "level": "junior",
+      "question": "Czym jest WCAG i co oznaczają poziomy A, AA, AAA?",
+      "questionEn": "What is WCAG and what do levels A, AA and AAA mean?",
+      "answer": "**WCAG (Web Content Accessibility Guidelines)** to standard W3C opisujący dostępność treści internetowych. Aktualna rekomendacja to **WCAG 2.2** (październik 2023). Zbudowany wokół 4 zasad **POUR**: *Perceivable* (postrzegalność – alternatywy tekstowe, napisy, kontrast), *Operable* (funkcjonalność – klawiatura, czas, nawigacja, brak migających treści), *Understandable* (zrozumiałość – czytelność, przewidywalność, pomoc przy błędach), *Robust* (solidność – kompatybilność z technologiami asystującymi). WCAG 2.2 ma 13 wytycznych i testowalne kryteria sukcesu na trzech poziomach.\n\n- **A** – minimum; bez tego część użytkowników w ogóle nie skorzysta z treści (np. alt dla obrazów, obsługa klawiatury).\n- **AA** – standard rynkowy i prawny (np. kontrast tekstu 4.5:1, widoczny fokus, zmiana rozmiaru tekstu do 200%). Poziomy są kumulatywne: AA wymaga spełnienia A i AA.\n- **AAA** – najwyższy, zwykle nie wymagany dla całych serwisów (np. kontrast 7:1).\n\nKontekst prawny: w UE **European Accessibility Act** obowiązuje od czerwca 2025 dla wielu produktów i usług (e-commerce, bankowość), a norma EN 301 549 odwołuje się do WCAG na poziomie AA. W Polsce sektor publiczny ma ustawę o dostępności cyfrowej. Nowości 2.2: m.in. *Focus Not Obscured*, *Target Size (Minimum)* 24×24 px, *Dragging Movements*, *Accessible Authentication*, *Redundant Entry*.",
+      "followUps": [
+        "Jakie kryteria dodało WCAG 2.2?",
+        "Jaki kontrast wymaga poziom AA?"
+      ],
+      "links": [
+        {
+          "title": "W3C WAI: WCAG 2 Overview",
+          "url": "https://www.w3.org/WAI/standards-guidelines/wcag/"
+        },
+        {
+          "title": "W3C WAI: What's New in WCAG 2.2",
+          "url": "https://w3.org/WAI/standards-guidelines/wcag/new-in-22/"
+        },
+        {
+          "title": "WebAIM: WCAG 2 Checklist",
+          "url": "https://webaim.org/standards/wcag/"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "wcag",
+        "standards"
+      ]
+    },
+    {
+      "id": "fe-a11y-contrast-motion",
+      "level": "junior",
+      "question": "Jak uwzględnić kontrast, rozmiar tekstu i preferencje użytkownika (reduced motion, dark mode)?",
+      "questionEn": "How do you account for contrast, text size and user preferences (reduced motion, dark mode)?",
+      "answer": "**Kontrast** (WCAG AA): 4.5:1 dla zwykłego tekstu, 3:1 dla dużego tekstu (≥24 px lub ≥18.66 px bold) oraz dla komponentów UI i grafik niosących informację (obramowanie inputa, ikony, stan fokusu). Nie przekazuj informacji **tylko kolorem** (błąd = czerwony + ikona + tekst).\n\n**Rozmiar tekstu**: jednostki względne (`rem`), layout odporny na powiększenie 200% i reflow do 320 px szerokości bez poziomego scrolla; nie blokuj zoomu (`user-scalable=no`).\n\n**Preferencje**: `@media (prefers-reduced-motion: reduce)` – wyłącz/ogranicz animacje paralaksy, autoplay, duże przejścia (osoby z zaburzeniami przedsionkowymi); `prefers-color-scheme` dla dark mode (zachowaj kontrast w obu); `prefers-contrast`, `forced-colors` (Windows High Contrast – nie polegaj na `background-image` dla ważnych ikon, testuj obramowania fokusu).\n\nObszary klikalne min. 24×24 px (WCAG 2.2 AA), zalecane 44×44.",
+      "example": "```css\n@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }\n}\n```",
+      "followUps": [
+        "Jak sprawdzić kontrast w DevTools?",
+        "Co to jest forced-colors mode?"
+      ],
+      "links": [
+        {
+          "title": "W3C WAI: What's New in WCAG 2.2",
+          "url": "https://w3.org/WAI/standards-guidelines/wcag/new-in-22/"
+        },
+        {
+          "title": "WebAIM: WCAG 2 Checklist",
+          "url": "https://webaim.org/standards/wcag/"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "css",
+        "wcag"
+      ]
+    },
+    {
+      "id": "fe-a11y-accessibility-tree",
+      "level": "mid",
+      "question": "Czym jest accessibility tree i jak powstaje?",
+      "questionEn": "What is the accessibility tree and how is it built?",
+      "answer": "Accessibility tree to **równoległa do DOM struktura**, którą przeglądarka buduje z DOM (+ CSS + ARIA) i udostępnia technologiom asystującym przez **platformowe API dostępności** (MSAA/UIA na Windows, NSAccessibility/AX API na macOS, AT-SPI na Linuksie, IAccessible2). Czytnik ekranu nie czyta DOM bezpośrednio – czyta drzewo dostępności.\n\nKażdy węzeł ma: **role** (button, link, heading level 2, textbox), **name** (nazwa dostępna – obliczana wg algorytmu *Accessible Name Computation*: `aria-labelledby` → `aria-label` → `<label>`/`alt`/treść → `title`), **description** (`aria-describedby`), **state/properties** (checked, expanded, disabled, invalid, level), oraz relacje.\n\nDrzewo jest **przycięte**: elementy `display:none`, `visibility:hidden`, `hidden`, `aria-hidden=\"true\"`, `inert` są usuwane; generyczne `div`/`span` bez semantyki są ignorowane lub spłaszczane; `role=\"presentation\"`/`none` usuwa semantykę elementu. CSS wpływa na drzewo (np. `display: contents` w starszych przeglądarkach gubił role, `::before` content trafia do nazwy).\n\nRelacja w drugą stronę: AT wysyła akcje (np. „click”, „focus”, zmiana wartości) przez API do przeglądarki. Podgląd: zakładka *Accessibility* w Chrome DevTools (pełne drzewo), Firefox Accessibility Inspector. Rekruter chce usłyszeć: DOM → accessibility tree → platform API → AT, oraz role/name/state.",
+      "followUps": [
+        "Jak obliczana jest nazwa dostępna elementu?",
+        "Jak podejrzeć accessibility tree w DevTools?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: The Accessibility Tree",
+          "url": "https://web.dev/articles/the-accessibility-tree"
+        },
+        {
+          "title": "MDN Glossary: Accessibility tree",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Accessibility_tree"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "accessibility-tree",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-a11y-aria-rules",
+      "level": "mid",
+      "question": "Jakie są zasady używania ARIA („first rule of ARIA”)?",
+      "questionEn": "What are the rules of ARIA use (the 'first rule of ARIA')?",
+      "answer": "Zasady z dokumentu W3C *Using ARIA*:\n1. **Jeśli możesz użyć natywnego elementu HTML z wbudowaną semantyką i zachowaniem – zrób to** zamiast dodawać ARIA do `div`. („No ARIA is better than bad ARIA.”)\n2. **Nie zmieniaj natywnej semantyki**, chyba że naprawdę musisz (nie `<h2 role=\"tab\">` – owiń zamiast tego).\n3. **Wszystkie interaktywne kontrolki ARIA muszą być obsługiwane klawiaturą** – ARIA zmienia tylko to, co *ogłaszane*, **nie dodaje zachowania**. `role=\"button\"` nie sprawi, że Enter zadziała.\n4. **Nie używaj `role=\"presentation\"` ani `aria-hidden=\"true\"` na elementach fokusowalnych** – użytkownik trafi fokusem w „nic”.\n5. **Wszystkie interaktywne elementy muszą mieć nazwę dostępną.**\n\nDodatkowo: ARIA ma trzy kategorie – **role** (co to jest), **properties** (`aria-labelledby`, `aria-controls`, relatywnie stałe) i **states** (`aria-expanded`, `aria-selected`, `aria-checked`, zmienne – trzeba je aktualizować w JS). Wzorce złożonych widgetów (tabs, combobox, menu, tree) opisuje **WAI-ARIA Authoring Practices Guide (APG)**. Częste błędy: `aria-label` na `div` bez roli (ignorowany), role niezgodne z zachowaniem, nieaktualizowane stany, nadużywanie `role=\"menu\"` do nawigacji strony.",
+      "followUps": [
+        "Dlaczego aria-label na zwykłym div bywa ignorowany?",
+        "Czym różni się aria-label od aria-labelledby?"
+      ],
+      "links": [
+        {
+          "title": "W3C: Using ARIA (Notes on ARIA Use in HTML)",
+          "url": "https://w3c.github.io/using-aria/"
+        },
+        {
+          "title": "WAI-ARIA APG: Radio Group example (roving tabindex)",
+          "url": "https://w3.org/WAI/ARIA/apg/patterns/radio/examples/radio"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "aria"
+      ]
+    },
+    {
+      "id": "fe-a11y-hiding-content",
+      "level": "mid",
+      "question": "Jak ukrywać treść: `display:none`, `visually-hidden`, `aria-hidden`, `inert` – czym się różnią?",
+      "questionEn": "How do you hide content: `display:none`, visually-hidden, `aria-hidden`, `inert` – what's the difference?",
+      "answer": "- **`display:none` / `hidden` / `visibility:hidden`** – ukryte **dla wszystkich**: wizualnie i z accessibility tree; niefokusowalne.\n- **Klasa `visually-hidden`/`sr-only`** (clip, 1px, overflow hidden) – ukryte **wizualnie**, ale dostępne dla czytników: dodatkowy kontekst („Usuń *produkt X*”), etykiety ikon, nagłówki sekcji. Fokusowalne elementy powinny stać się widoczne przy fokusie (skip link).\n- **`aria-hidden=\"true\"`** – ukryte **tylko dla AT**, widoczne wizualnie: dekoracyjne ikony, zduplikowana treść. Nie wpływa na fokus – **nie stosuj na elementach fokusowalnych ani ich przodkach**.\n- **`inert`** – element i potomkowie są **niefokusowalni, nieklikalni i usunięci z accessibility tree**, ale nadal widoczni. Idealny do „wyłączenia” tła pod modalem, zamkniętych paneli off-canvas, nieaktywnych slajdów karuzeli. Modal otwarty przez `showModal()` automatycznie czyni resztę strony inert.\n\nPułapka: ukrywanie elementów przez `opacity:0` lub przesunięcie poza ekran zostawia je fokusowalnymi – użytkownik klawiatury „gubi” fokus.",
+      "example": "```css\n.visually-hidden {\n  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;\n  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;\n}\n```",
+      "followUps": [
+        "Dlaczego aria-hidden na przodku fokusowalnego elementu to błąd?",
+        "Jak ukryć zamknięty off-canvas menu?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Hiding and updating content",
+          "url": "https://web.dev/articles/hiding-and-updating-content"
+        },
+        {
+          "title": "MDN: inert global attribute",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inert"
+        },
+        {
+          "title": "web.dev: The inert attribute",
+          "url": "https://web.dev/articles/inert"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "css",
+        "aria"
+      ]
+    },
+    {
+      "id": "fe-a11y-focus-management-spa",
+      "level": "mid",
+      "question": "Jak zarządzać fokusem w SPA (zmiana trasy, usuwanie elementów, modale)?",
+      "questionEn": "How do you manage focus in an SPA (route changes, removed elements, modals)?",
+      "answer": "W klasycznej nawigacji przeglądarka resetuje fokus na początek nowej strony, a czytnik ogłasza tytuł. W SPA zmiana trasy to tylko podmiana DOM – fokus zostaje na klikniętym linku (lub na `body`, gdy element zniknął), a użytkownik czytnika **nie wie, że strona się zmieniła**.\n\nWzorce: (1) **Zmiana trasy** – przenieś fokus na `<h1>` nowej strony (z `tabindex=\"-1\"`) lub na kontener treści, zaktualizuj `document.title`, opcjonalnie ogłoś zmianę w live region („Załadowano stronę: Koszyk”). Next.js/Nuxt mają route announcer. (2) **Usunięcie elementu z fokusem** (usunięcie wiersza listy) – przenieś fokus na sąsiedni element lub nagłówek listy, inaczej fokus spada na `body`. (3) **Modal** – przy otwarciu fokus do środka (pierwszy element lub nagłówek), **focus trap** w środku, reszta strony `inert`, Esc zamyka, po zamknięciu **powrót fokusu** do elementu, który otworzył modal. (4) **Treść ładowana dynamicznie / błędy formularza** – po submit z błędami fokus na podsumowanie lub pierwsze błędne pole. (5) Nie „kradnij” fokusu bez akcji użytkownika (autofocus w losowych miejscach).",
+      "example": "```tsx\nconst headingRef = useRef<HTMLHeadingElement>(null);\nuseEffect(() => { headingRef.current?.focus(); }, [pathname]);\nreturn <h1 ref={headingRef} tabIndex={-1}>{title}</h1>;\n```",
+      "followUps": [
+        "Jak zaimplementować focus trap?",
+        "Co ogłosić czytnikowi po zmianie trasy?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Keyboard-navigable JavaScript widgets",
+          "url": "https://developer.mozilla.org/docs/Web/Accessibility/Keyboard-navigable_JavaScript_widgets"
+        },
+        {
+          "title": "web.dev: Using tabindex",
+          "url": "https://web.dev/articles/using-tabindex"
+        },
+        {
+          "title": "MDN: inert global attribute",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inert"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "focus",
+        "spa"
+      ]
+    },
+    {
+      "id": "fe-a11y-accessible-modal",
+      "level": "mid",
+      "question": "Jak zbudować dostępny modal dialog?",
+      "questionEn": "How do you build an accessible modal dialog?",
+      "answer": "Najprościej: natywny **`<dialog>` z `showModal()`** – daje top layer, `::backdrop`, automatyczne uczynienie reszty strony **inert** (fokus i czytnik nie wyjdą poza dialog), zamykanie Esc (zdarzenie `cancel`), fokus na pierwszy fokusowalny element, rolę `dialog` i `aria-modal`. Po `close()` warto ręcznie przywrócić fokus do elementu wyzwalającego (przeglądarki coraz częściej robią to same).\n\nWymagania (wzorzec APG Dialog Modal): nazwa dostępna (`aria-labelledby` wskazujący tytuł), opcjonalnie `aria-describedby`, fokus przeniesiony do środka przy otwarciu, Tab cyklicznie w obrębie dialogu, Esc zamyka, po zamknięciu fokus wraca, brak scrolla tła, przycisk zamknięcia z nazwą („Zamknij”), sensowny wybór elementu startowego (dla destrukcyjnych akcji – „Anuluj”, nie „Usuń”).\n\nWłasna implementacja (`div role=\"dialog\" aria-modal=\"true\"`) wymaga ręcznego focus trapu i `inert`/`aria-hidden` na tle – dużo miejsc na błędy; biblioteki (Radix, React Aria, Headless UI) to robią poprawnie.",
+      "example": "```html\n<button id=\"open\">Usuń konto</button>\n<dialog id=\"dlg\" aria-labelledby=\"dlg-title\">\n  <h2 id=\"dlg-title\">Na pewno usunąć konto?</h2>\n  <form method=\"dialog\">\n    <button value=\"cancel\" autofocus>Anuluj</button>\n    <button value=\"confirm\">Usuń</button>\n  </form>\n</dialog>\n<script>\n  open.onclick = () => dlg.showModal();\n  dlg.onclose = () => open.focus();\n</script>\n```",
+      "followUps": [
+        "Czym różni się show() od showModal()?",
+        "Dlaczego w dialogu destrukcyjnym fokus na Anuluj?"
+      ],
+      "links": [
+        {
+          "title": "MDN: <dialog> element",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog"
+        },
+        {
+          "title": "MDN: inert global attribute",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inert"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "dialog",
+        "focus"
+      ]
+    },
+    {
+      "id": "fe-a11y-live-regions",
+      "level": "senior",
+      "question": "Jak działają ARIA live regions „od środka” i jakie są pułapki ich używania?",
+      "questionEn": "How do ARIA live regions work internally and what are the pitfalls?",
+      "answer": "Live region to element, którego **zmiany treści** czytnik ekranu ogłasza **bez przenoszenia fokusu**. Mechanizm: przeglądarka obserwuje mutacje DOM w regionie, aktualizuje accessibility tree i wysyła do API platformy zdarzenia (np. UIA `LiveRegionChanged`, AX `AXLiveRegionChanged`, zdarzenia text-changed w IA2/AT-SPI) z atrybutami regionu; **czytnik decyduje**, czy i jak ogłosić – stąd różnice między NVDA, JAWS, VoiceOver i TalkBack.\n\nAtrybuty: **`aria-live`**: `polite` (czeka, aż użytkownik/czytnik skończy – domyślny wybór), `assertive` (przerywa – tylko krytyczne komunikaty), `off`. **`aria-atomic`**: `true` – ogłoś cały region, nie tylko zmieniony fragment. **`aria-relevant`**: `additions`/`removals`/`text`/`all` (domyślnie `additions text`; słabo wspierany). **`aria-busy=\"true\"`** – wstrzymaj ogłoszenia podczas aktualizacji. Role z niejawnym live: `status` (polite, atomic), `alert` (assertive, atomic – nie dodawaj obok `aria-live`, bo grozi podwójnym ogłoszeniem np. w VoiceOver na iOS), `log` (polite, dopisywanie – czat), `timer`, `marquee` (off).\n\nPułapki: (1) **region musi istnieć w DOM przed zmianą treści** – wstawienie elementu z `aria-live` razem z treścią często nie zostanie ogłoszone (wyjątek bywa dla `role=\"alert\"`); renderuj pusty kontener na starcie i podmieniaj tekst; (2) ten sam tekst ustawiony ponownie nie jest zmianą – wyczyść i ustaw z opóźnieniem lub dodaj niewidoczny znak; (3) zbyt częste aktualizacje (licznik, postęp co 1%) zasypują użytkownika – throttle/debounce; (4) `display:none` wyklucza region z drzewa; (5) nadużywanie `assertive`; (6) komunikat zbyt szybko usunięty z DOM. Wzorzec: globalny **announcer** (dwa regiony polite/assertive w layoucie) i funkcja `announce(msg)`.",
+      "example": "```tsx\n// Kontener renderowany od startu aplikacji\n<div id=\"announcer\" role=\"status\" aria-live=\"polite\" className=\"visually-hidden\" />\nfunction announce(msg: string) {\n  const el = document.getElementById(\"announcer\")!;\n  el.textContent = \"\";\n  setTimeout(() => { el.textContent = msg; }, 50);\n}\nannounce(\"Dodano produkt do koszyka\");\n```",
+      "followUps": [
+        "Dlaczego region wstawiony razem z treścią bywa nieogłoszony?",
+        "role=status vs role=alert – kiedy który?"
+      ],
+      "links": [
+        {
+          "title": "MDN: ARIA live regions",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions"
+        },
+        {
+          "title": "MDN: aria-live attribute",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-live"
+        },
+        {
+          "title": "web.dev: Hiding and updating content",
+          "url": "https://web.dev/articles/hiding-and-updating-content"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "aria",
+        "live-regions",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-a11y-composite-widgets-roving",
+      "level": "senior",
+      "question": "Jak implementuje się nawigację klawiaturą w złożonych widgetach (roving tabindex vs aria-activedescendant)?",
+      "questionEn": "How do you implement keyboard navigation in composite widgets (roving tabindex vs aria-activedescendant)?",
+      "answer": "Złożone widgety (tabs, toolbar, menu, listbox, grid, tree, radio group) to **jeden przystanek Tab** – wewnątrz porusza się strzałkami (Home/End, typeahead). Dwie techniki:\n\n**Roving tabindex**: dokładnie jeden element grupy ma `tabindex=\"0\"` (aktywny), reszta `tabindex=\"-1\"`. Strzałka: ustaw `-1` na bieżącym, `0` na następnym i wywołaj `.focus()`. Fokus DOM rzeczywiście się przesuwa – przeglądarka przewija element do widoku, czytniki dobrze to wspierają, `:focus-visible` działa naturalnie. Tab wraca do ostatnio aktywnego elementu grupy.\n\n**`aria-activedescendant`**: fokus DOM zostaje na kontenerze (np. input w comboboxie), a atrybut `aria-activedescendant=\"option-3\"` wskazuje „wirtualnie” aktywnego potomka; czytnik ogłasza wskazany element. Niezbędne, gdy fokus **musi zostać w inpucie** (combobox/autocomplete – użytkownik dalej pisze), przydatne przy wirtualizowanych listach. Wymaga ręcznego przewijania do aktywnej opcji i stylowania (np. `[aria-selected]`), elementy muszą mieć `id` i być w accessibility tree (właściwy właściciel – `aria-owns`/`aria-controls`).\n\nWybór: domyślnie roving tabindex; activedescendant dla comboboxów i gdy fokus nie może opuścić kontrolki. Zawsze wg wzorców WAI-ARIA APG (role, stany `aria-selected`/`aria-expanded`, obsługiwane klawisze). W praktyce warto użyć sprawdzonych bibliotek (React Aria, Radix, Ark UI).",
+      "example": "```ts\nfunction onKeyDown(e: KeyboardEvent, items: HTMLElement[], i: number) {\n  const next = e.key === \"ArrowRight\" ? (i + 1) % items.length\n             : e.key === \"ArrowLeft\" ? (i - 1 + items.length) % items.length : -1;\n  if (next < 0) return;\n  items[i].tabIndex = -1;\n  items[next].tabIndex = 0;\n  items[next].focus();\n}\n```",
+      "followUps": [
+        "Dlaczego combobox używa aria-activedescendant?",
+        "Jak działa typeahead w listboxie?"
+      ],
+      "links": [
+        {
+          "title": "WAI-ARIA APG: Radio Group example (roving tabindex)",
+          "url": "https://w3.org/WAI/ARIA/apg/patterns/radio/examples/radio"
+        },
+        {
+          "title": "MDN: Keyboard-navigable JavaScript widgets",
+          "url": "https://developer.mozilla.org/docs/Web/Accessibility/Keyboard-navigable_JavaScript_widgets"
+        },
+        {
+          "title": "web.dev: Using tabindex",
+          "url": "https://web.dev/articles/using-tabindex"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "keyboard",
+        "aria",
+        "widgets"
+      ]
+    },
+    {
+      "id": "fe-a11y-screen-readers",
+      "level": "senior",
+      "question": "Jak działają czytniki ekranu (browse mode vs focus mode) i co z tego wynika dla dewelopera?",
+      "questionEn": "How do screen readers work (browse vs focus mode) and what does that imply for developers?",
+      "answer": "Czytnik ekranu (NVDA, JAWS na Windows; VoiceOver na macOS/iOS; TalkBack na Androidzie) pobiera accessibility tree przez API platformy, buduje własny **wirtualny bufor** strony i przekazuje treść syntezatorem mowy lub monitorem brajlowskim.\n\n**Browse/virtual mode** (NVDA/JAWS): czytnik przechwytuje klawisze – strzałki czytają tekst, `H` skacze po nagłówkach, `D`/`R` po landmarkach, `K` po linkach, `F` po polach formularza, `T` po tabelach. Dlatego **struktura nagłówków i landmarków** jest kluczowa – tak użytkownicy „skanują” stronę (lista nagłówków to odpowiednik rzutu okiem). **Focus/forms mode**: przy wejściu w pole tekstowe lub widget aplikacyjny klawisze idą do strony (pisanie, strzałki w listboxie). Role złożonych widgetów (`grid`, `tablist`, `listbox`, `menu`) przełączają tryb automatycznie; `role=\"application\"` wyłącza browse mode całkowicie – używaj wyjątkowo, bo odbiera użytkownikowi standardowe skróty.\n\nKonsekwencje: własne skróty klawiszowe mogą kolidować z czytnikiem (pojedyncze litery!); treść ładowana tylko przy hover jest niedostępna; zmiany bez fokusu wymagają live regions; tekst ukryty wizualnie wciąż jest czytany (i odwrotnie); kolejność czytania = kolejność DOM. Testuj co najmniej NVDA+Firefox/Chrome i VoiceOver+Safari (iOS ma największy udział wśród użytkowników mobilnych czytników).",
+      "followUps": [
+        "Dlaczego role=application bywa szkodliwe?",
+        "Jak użytkownicy czytników skanują stronę?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: The Accessibility Tree",
+          "url": "https://web.dev/articles/the-accessibility-tree"
+        },
+        {
+          "title": "MDN: Keyboard-navigable JavaScript widgets",
+          "url": "https://developer.mozilla.org/docs/Web/Accessibility/Keyboard-navigable_JavaScript_widgets"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "screen-readers"
+      ]
+    },
+    {
+      "id": "fe-a11y-accessible-combobox",
+      "level": "senior",
+      "question": "Jak zaprojektować dostępny autocomplete/combobox?",
+      "questionEn": "How do you design an accessible autocomplete/combobox?",
+      "answer": "Wzorzec APG Combobox: `<input role=\"combobox\" aria-expanded aria-controls=\"listbox-id\" aria-autocomplete=\"list\" aria-activedescendant=\"opt-3\">` + `<ul role=\"listbox\" id=\"listbox-id\">` z `<li role=\"option\" id=\"opt-3\" aria-selected=\"true\">`.\n\nZachowanie klawiatury: pisanie filtruje listę (fokus **zostaje w inpucie**), `ArrowDown` otwiera listę/przesuwa aktywną opcję (`aria-activedescendant`), `ArrowUp`, `Enter` wybiera, `Esc` zamyka (drugie Esc czyści), `Tab` zamyka i przechodzi dalej, Home/End w polu tekstowym działają normalnie. Mysz i dotyk: klik w opcję wybiera, `mousedown` na liście nie może zabrać fokusu z inputa (preventDefault).\n\nKomunikaty: liczba wyników w **live region** polite z debounce („5 wyników dostępnych”), stan ładowania i braku wyników, etykieta `<label>` dla inputa. Wizualnie: wyraźne podświetlenie aktywnej opcji, przewijanie do niej, dopasowany fragment pogrubiony (`<mark>`), ale nazwa opcji pozostaje czytelna.\n\nDo tego warstwa nie-a11y (patrz system design): debounce, anulowanie requestów i race conditions, cache wyników, minimalna liczba znaków. W praktyce wybierz dojrzałą implementację (React Aria `useComboBox`, Downshift, Headless UI) – custom combobox to jeden z najtrudniejszych widgetów do zrobienia poprawnie.",
+      "followUps": [
+        "Dlaczego fokus zostaje w inpucie, a nie przechodzi na opcje?",
+        "Jak ogłaszać liczbę wyników, nie zasypując użytkownika?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Keyboard-navigable JavaScript widgets",
+          "url": "https://developer.mozilla.org/docs/Web/Accessibility/Keyboard-navigable_JavaScript_widgets"
+        },
+        {
+          "title": "MDN: ARIA live regions",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions"
+        },
+        {
+          "title": "GreatFrontEnd: Front End System Design Questions",
+          "url": "https://www.greatfrontend.com/questions/formats/system-design"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "widgets",
+        "aria",
+        "autocomplete"
+      ]
+    },
+    {
+      "id": "fe-a11y-a11y-in-react-vue",
+      "level": "mid",
+      "question": "Jakie są typowe problemy dostępności w aplikacjach React/Vue i jak im zapobiegać?",
+      "questionEn": "What are common accessibility issues in React/Vue apps and how do you prevent them?",
+      "answer": "Typowe problemy: `onClick` na `div`/`span` zamiast `<button>`; linki bez `href` jako przyciski; brak zarządzania fokusem przy zmianie trasy, w modalach i po usunięciu elementów; brak ogłaszania dynamicznych zmian (toasty, wyniki wyszukiwania, błędy) – brak live regions; ikony-przyciski bez nazwy; zduplikowane `id` w komponentach renderowanych wielokrotnie (rozwiązanie: `useId` w React, `useId()` w Vue 3.5); fragmenty (`<>`) psujące strukturę list/tabel; custom selecty/dropdowny bez obsługi klawiatury; `outline: none` w resetach CSS; leniwe ładowanie, które usuwa treść z drzewa przy scrollu (wirtualizacja bez `aria-setsize`/`aria-posinset`); spinnery bez tekstowej alternatywy.\n\nZapobieganie: komponenty design systemu oparte na sprawdzonych prymitywach (React Aria, Radix, Headless UI, Reka UI/Ark UI dla Vue), lint (`eslint-plugin-jsx-a11y`, `eslint-plugin-vuejs-accessibility`), zapytania `getByRole` w testach, axe w CI i Storybooku, checklista PR, regularne testy z klawiaturą i czytnikiem ekranu, szkolenia zespołu.",
+      "followUps": [
+        "Jak useId pomaga w dostępności?",
+        "Jak zrobić dostępną wirtualizowaną listę?"
+      ],
+      "links": [
+        {
+          "title": "W3C: Using ARIA (Notes on ARIA Use in HTML)",
+          "url": "https://w3c.github.io/using-aria/"
+        },
+        {
+          "title": "MDN: ARIA live regions",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions"
+        }
+      ],
+      "tags": [
+        "a11y",
+        "react",
+        "vue"
+      ]
+    }
+  ]
+}

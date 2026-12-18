@@ -1,0 +1,453 @@
+{
+  "domain": "backend",
+  "category": "Node.js",
+  "categorySlug": "nodejs",
+  "questions": [
+    {
+      "id": "be-node-what-is-node",
+      "level": "junior",
+      "question": "Czym jest Node.js i dlaczego mówi się, że jest jednowątkowy, skoro obsługuje tysiące połączeń?",
+      "questionEn": "What is Node.js and why is it called single-threaded if it handles thousands of connections?",
+      "answer": "Node.js to runtime JavaScript zbudowany na silniku **V8** i bibliotece **libuv**. Twój kod JS wykonuje się na **jednym wątku** (main thread) w pętli zdarzeń (event loop). Operacje I/O (sieć, pliki, DNS, crypto) są delegowane: sieć obsługują nieblokujące mechanizmy systemu operacyjnego (epoll/kqueue/IOCP), a operacje bez asynchronicznego API w OS (filesystem, `dns.lookup`, część `crypto`, `zlib`) trafiają do **thread pool** libuv (domyślnie 4 wątki, `UV_THREADPOOL_SIZE`).\n\nDzięki temu jeden proces czeka na tysiące socketów jednocześnie bez wątku per połączenie – świetne dla aplikacji I/O-bound (API, proxy, realtime). Słabość: zadania CPU-bound (parsowanie ogromnego JSON-a, hashowanie synchroniczne, regexy z backtrackingiem) blokują event loop i wszystkie żądania naraz. Rozwiązania: worker threads, osobny serwis, dzielenie pracy na kawałki.",
+      "followUps": [
+        "Co dzieje się z innymi żądaniami, gdy jedno liczy coś przez 2 sekundy?",
+        "Które operacje trafiają do thread poola libuv?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: Don't Block the Event Loop (or the Worker Pool)",
+          "url": "https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop"
+        },
+        {
+          "title": "libuv: Design overview",
+          "url": "https://docs.libuv.org/en/v1.x/design.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "event-loop",
+        "libuv"
+      ]
+    },
+    {
+      "id": "be-node-event-loop-phases",
+      "level": "mid",
+      "question": "Opisz fazy event loopa w Node.js oraz kolejność wykonania process.nextTick, Promise, setTimeout i setImmediate.",
+      "questionEn": "Describe the Node.js event loop phases and the order of process.nextTick, Promise, setTimeout and setImmediate.",
+      "answer": "Fazy libuv (każda ma własną kolejkę callbacków): **timers** (`setTimeout`/`setInterval`, których czas minął) → **pending callbacks** (niektóre błędy systemowe) → idle/prepare → **poll** (pobieranie nowych zdarzeń I/O i wykonywanie ich callbacków; tu loop może czekać) → **check** (`setImmediate`) → **close callbacks** (`socket.on('close')`).\n\nPoza fazami są **microtaski**: kolejka `process.nextTick` i kolejka Promise (`then`, `await`). Są opróżniane po każdym callbacku z makrokolejki – najpierw *cała* kolejka nextTick, potem Promise. Dlatego rekurencyjny `process.nextTick` może zagłodzić I/O.\n\n`setTimeout(fn, 0)` vs `setImmediate` w głównym module – kolejność niedeterministyczna (zależy od czasu startu loopa). Wewnątrz callbacku I/O `setImmediate` zawsze wykona się przed timerem, bo po poll następuje check.",
+      "example": "```js\nsetTimeout(() => console.log('timeout'), 0);\nsetImmediate(() => console.log('immediate'));\nPromise.resolve().then(() => console.log('promise'));\nprocess.nextTick(() => console.log('nextTick'));\nconsole.log('sync');\n// sync, nextTick, promise, potem timeout/immediate (kolejność zależna od czasu)\n\nrequire('fs').readFile(__filename, () => {\n  setTimeout(() => console.log('t'), 0);\n  setImmediate(() => console.log('i'));   // zawsze: i, t\n});\n```",
+      "followUps": [
+        "Dlaczego nadużywanie process.nextTick jest niebezpieczne?",
+        "Czym różni się event loop w Node od przeglądarkowego?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: The Event Loop, Timers, and process.nextTick()",
+          "url": "https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick"
+        },
+        {
+          "title": "libuv: Design overview",
+          "url": "https://docs.libuv.org/en/v1.x/design.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "event-loop",
+        "microtasks"
+      ]
+    },
+    {
+      "id": "be-node-blocking-event-loop",
+      "level": "mid",
+      "question": "Jak rozpoznać i naprawić blokowanie event loopa w produkcyjnej aplikacji Node?",
+      "questionEn": "How do you detect and fix event loop blocking in a production Node app?",
+      "answer": "Objawy: rosnące p99 latency wszystkich endpointów naraz, timeouty health checków, niskie zużycie CPU per request, ale 100% jednego rdzenia. Pomiar: **event loop lag/delay** (`perf_hooks.monitorEventLoopDelay`), metryki ELU (event loop utilization), profilowanie `--cpu-prof` / `node --prof`, flame graphs (0x, clinic.js), Chrome DevTools przez `--inspect`.\n\nTypowi winowajcy: synchroniczne API (`fs.readFileSync`, `crypto.pbkdf2Sync`, `zlib.*Sync`) w ścieżce requestu, `JSON.parse/stringify` ogromnych obiektów, **ReDoS** (regex z katastrofalnym backtrackingiem na danych użytkownika), pętle po dużych tablicach, sortowanie w pamięci zamiast w bazie.\n\nNaprawa: async wersje API, streaming zamiast ładowania całości, przeniesienie CPU-bound do **worker_threads** (pool, np. piscina) lub osobnego serwisu/kolejki, partycjonowanie pracy (`setImmediate` między kawałkami), limity rozmiaru wejścia, bezpieczne regexy.",
+      "example": "```ts\nimport { monitorEventLoopDelay } from 'node:perf_hooks';\nconst h = monitorEventLoopDelay({ resolution: 20 });\nh.enable();\nsetInterval(() => {\n  metrics.gauge('event_loop_delay_p99_ms', h.percentile(99) / 1e6);\n  h.reset();\n}, 10_000);\n```",
+      "followUps": [
+        "Czym jest ReDoS i jak się przed nim bronić?",
+        "Kiedy worker threads, a kiedy osobny serwis?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: Don't Block the Event Loop (or the Worker Pool)",
+          "url": "https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop"
+        },
+        {
+          "title": "Node.js: Performance measurement APIs",
+          "url": "https://nodejs.org/api/perf_hooks.html"
+        },
+        {
+          "title": "Node.js: Profiling Node.js Applications",
+          "url": "https://nodejs.org/en/learn/getting-started/profiling"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "performance",
+        "event-loop"
+      ]
+    },
+    {
+      "id": "be-node-streams",
+      "level": "mid",
+      "question": "Czym są streamy w Node.js, jakie są ich typy i czym jest backpressure?",
+      "questionEn": "What are Node.js streams, what types exist and what is backpressure?",
+      "answer": "Stream przetwarza dane kawałkami (chunks) zamiast ładować całość do pamięci. Typy: **Readable** (źródło, np. `fs.createReadStream`, request HTTP), **Writable** (cel, np. response, plik), **Duplex** (oba kierunki, socket TCP), **Transform** (duplex modyfikujący dane, np. `zlib.createGzip`).\n\n**Backpressure**: gdy konsument jest wolniejszy od producenta, bufor rośnie bez ograniczeń → OOM. Writable sygnalizuje to: `write()` zwraca `false` po przekroczeniu `highWaterMark`; producent powinien przestać pisać i czekać na zdarzenie `'drain'`. `pipe()` i lepiej **`stream.pipeline()`** (lub `stream/promises`) robią to automatycznie i dodatkowo poprawnie propagują błędy oraz niszczą streamy (zwykłe `.pipe()` nie zamyka źródła przy błędzie → wycieki FD).\n\nZastosowania: eksport dużych CSV z bazy (cursor → transform → response), upload plików do S3, proxy, przetwarzanie logów. Readable streamy są też async iterable (`for await`).",
+      "example": "```ts\nimport { pipeline } from 'node:stream/promises';\nimport { createReadStream, createWriteStream } from 'node:fs';\nimport { createGzip } from 'node:zlib';\n\nawait pipeline(\n  createReadStream('big.log'),\n  createGzip(),\n  createWriteStream('big.log.gz'),\n); // backpressure + propagacja błędów + cleanup\n```",
+      "followUps": [
+        "Co się stanie, jeśli zignorujesz wartość zwracaną przez write()?",
+        "Jak streamować wynik zapytania SQL do HTTP response?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: Backpressuring in Streams",
+          "url": "https://nodejs.org/en/learn/modules/backpressuring-in-streams"
+        },
+        {
+          "title": "Node.js API: Stream",
+          "url": "https://nodejs.org/api/stream.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "streams",
+        "backpressure"
+      ]
+    },
+    {
+      "id": "be-node-worker-threads-cluster",
+      "level": "mid",
+      "question": "Czym różnią się worker_threads, cluster i child_process?",
+      "questionEn": "How do worker_threads, cluster and child_process differ?",
+      "answer": "- **cluster** – fork wielu *procesów* Node, które współdzielą port serwera (primary rozdziela połączenia). Cel: wykorzystanie wielu rdzeni do obsługi żądań HTTP. Każdy proces ma własną pamięć i event loop, brak współdzielonego stanu (sesje/cache muszą być zewnętrzne). W kontenerach zwykle zamiast cluster uruchamia się po prostu więcej replik (1 proces = 1 kontener), a orkiestrator robi resztę.\n- **worker_threads** – wątki w *tym samym procesie*, każdy z własnym izolatem V8 i event loopem. Komunikacja przez `postMessage` (structured clone), można współdzielić pamięć przez `SharedArrayBuffer` + `Atomics` i przekazywać (transfer) `ArrayBuffer`. Cel: zadania CPU-bound (obrazy, kompresja, parsowanie) bez blokowania main threada. Tworzenie wątku jest kosztowne – używa się poola (piscina).\n- **child_process** – uruchomienie dowolnego programu (`spawn`, `exec`, `execFile`) lub innego skryptu Node (`fork` z kanałem IPC). Do wywołań zewnętrznych narzędzi (ffmpeg, git). Uwaga na command injection przy `exec` z danymi użytkownika.",
+      "example": "```ts\n// main.ts\nimport { Worker } from 'node:worker_threads';\nfunction runHash(input: string): Promise<string> {\n  return new Promise((resolve, reject) => {\n    const w = new Worker(new URL('./hash-worker.js', import.meta.url), { workerData: input });\n    w.once('message', resolve);\n    w.once('error', reject);\n  });\n}\n// hash-worker.js\nimport { parentPort, workerData } from 'node:worker_threads';\nparentPort.postMessage(expensiveHash(workerData));\n```",
+      "followUps": [
+        "Dlaczego w Kubernetesie rzadko używa się modułu cluster?",
+        "Jak przekazać duży bufor do workera bez kopiowania?"
+      ],
+      "links": [
+        {
+          "title": "Node.js API: Worker threads",
+          "url": "https://nodejs.org/api/worker_threads.html"
+        },
+        {
+          "title": "Node.js API: Cluster",
+          "url": "https://nodejs.org/api/cluster.html"
+        },
+        {
+          "title": "Node.js API: Child process",
+          "url": "https://nodejs.org/api/child_process.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "worker-threads",
+        "cluster",
+        "concurrency"
+      ]
+    },
+    {
+      "id": "be-node-error-handling",
+      "level": "junior",
+      "question": "Jak poprawnie obsługiwać błędy w Node.js (callbacki, Promise, async/await, EventEmitter)?",
+      "questionEn": "How do you handle errors properly in Node.js (callbacks, promises, async/await, EventEmitter)?",
+      "answer": "- **Callbacki**: konwencja error-first `(err, result)` – zawsze sprawdź `err` jako pierwszy.\n- **Promise/async-await**: `try/catch` wokół `await`, albo `.catch()`. Nieobsłużone odrzucenie wywołuje `unhandledRejection` – od Node 15 domyślnie **kończy proces**.\n- **EventEmitter**: zdarzenie `'error'` bez listenera rzuca wyjątek i crashuje proces – streamy, sockety, klienci DB muszą mieć `on('error')`.\n- **Synchroniczny throw** w callbacku asynchronicznym nie zostanie złapany przez otaczający `try/catch`.\n\nRozróżniaj **błędy operacyjne** (timeout, brak zasobu, walidacja – obsłuż, zwróć 4xx/5xx, ponów) od **błędów programisty** (bug, `undefined is not a function` – nie da się bezpiecznie kontynuować). Na `uncaughtException` loguj i zrestartuj proces (orkiestrator podniesie nowy), zamiast udawać, że nic się nie stało. Rzucaj obiekty `Error` (stack trace), używaj `cause` do łańcuchowania.",
+      "example": "```ts\nasync function getUser(id: string) {\n  try {\n    return await repo.findById(id);\n  } catch (err) {\n    throw new Error(`Failed to load user ${id}`, { cause: err });\n  }\n}\n\nprocess.on('unhandledRejection', (reason) => {\n  logger.fatal({ reason }, 'unhandledRejection');\n  process.exit(1);\n});\n```",
+      "followUps": [
+        "Czym różni się błąd operacyjny od błędu programisty?",
+        "Dlaczego w Express 4 błąd w async handlerze nie trafia do error middleware?"
+      ],
+      "links": [
+        {
+          "title": "Node.js API: Errors",
+          "url": "https://nodejs.org/api/errors.html"
+        },
+        {
+          "title": "Express: Error handling",
+          "url": "https://expressjs.com/en/guide/error-handling.html"
+        },
+        {
+          "title": "Node.js Best Practices (goldbergyoni)",
+          "url": "https://github.com/goldbergyoni/nodebestpractices"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "error-handling",
+        "async"
+      ]
+    },
+    {
+      "id": "be-node-memory-leaks",
+      "level": "senior",
+      "question": "Jak zdiagnozować wyciek pamięci w serwisie Node.js na produkcji?",
+      "questionEn": "How do you diagnose a memory leak in a production Node.js service?",
+      "answer": "Objaw: RSS/heap used rośnie liniowo między deployami aż do OOMKilled lub coraz dłuższych pauz GC. Najpierw odróżnij wyciek od zwykłego wzrostu (cache bez limitu też jest „wyciekiem”) i heap od pamięci poza heapem (Buffery, natywne addony – `process.memoryUsage()` pokazuje `heapUsed`, `external`, `arrayBuffers`, `rss`).\n\nTypowe przyczyny: globalne Mapy/cache bez TTL/limitu, listenery dodawane per request i nigdy nie usuwane (`MaxListenersExceededWarning`), domknięcia trzymające duże obiekty, timery/intervale nieczyszczone, niezamknięte streamy/połączenia, niekończące się Promisy w `Promise.all` trzymające kontekst, AsyncLocalStorage z dużymi obiektami.\n\nProces: odtwórz pod obciążeniem, zrób **heap snapshoty** (`--heapsnapshot-signal=SIGUSR2`, `v8.writeHeapSnapshot()`, DevTools) w odstępach i porównaj (*comparison view*, sortuj po `#Delta`/retained size), prześledź *retainers* do korzenia GC. Pomocne: `--max-old-space-size` dopasowany do limitu kontenera, `--heapsnapshot-near-heap-limit`, clinic.js heapprofiler. Pamiętaj, że snapshot zatrzymuje proces i podwaja pamięć – rób go na instancji wyjętej z ruchu.",
+      "example": "```ts\n// klasyczny wyciek: cache bez limitu\nconst cache = new Map<string, Result>();\napp.get('/report/:id', async (req, res) => {\n  if (!cache.has(req.params.id)) cache.set(req.params.id, await build(req.params.id));\n  res.json(cache.get(req.params.id));\n});\n// fix: LRU z limitem rozmiaru + TTL (np. lru-cache), albo Redis\n```",
+      "followUps": [
+        "Jak V8 dzieli heap (young/old generation) i co to scavenge vs mark-sweep?",
+        "Jak ustawić --max-old-space-size w kontenerze z limitem 512MB?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: Memory diagnostics",
+          "url": "https://nodejs.org/en/learn/diagnostics/memory"
+        },
+        {
+          "title": "Node.js: Using Heap Snapshot",
+          "url": "https://nodejs.org/en/learn/diagnostics/memory/using-heap-snapshot"
+        },
+        {
+          "title": "V8 blog: Trash talk – the Orinoco garbage collector",
+          "url": "https://v8.dev/blog/trash-talk"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "memory",
+        "debugging",
+        "gc"
+      ]
+    },
+    {
+      "id": "be-node-esm-cjs",
+      "level": "mid",
+      "question": "Jakie są różnice między CommonJS a ES Modules w Node.js i jakie problemy pojawiają się przy migracji?",
+      "questionEn": "What are the differences between CommonJS and ES Modules in Node.js and what issues arise during migration?",
+      "answer": "**CommonJS** (`require`/`module.exports`): ładowanie synchroniczne, dynamiczne (można `require` w `if`), dostępne `__dirname`, `__filename`, eksport to obiekt kopiowany przy imporcie.\n\n**ESM** (`import`/`export`): statyczna struktura (analiza, tree-shaking), ładowanie asynchroniczne, **live bindings**, top-level `await`, tryb strict domyślnie, brak `__dirname` (zamiast tego `import.meta.url`/`import.meta.dirname`), wymagane rozszerzenia plików w ścieżkach względnych.\n\nNode wybiera system po: rozszerzeniu (`.mjs`/`.cjs`) albo polu `\"type\": \"module\"` w `package.json`. Interop: ESM może importować CJS (default export = `module.exports`); CJS historycznie mógł ładować ESM tylko przez dynamiczny `import()` (nowsze wersje Node wspierają `require(esm)` dla grafów bez top-level await). Biblioteki często publikują oba formaty przez pole **`exports`** z warunkami `import`/`require` – uwaga na *dual package hazard* (dwie instancje modułu ze stanem). W TS ustawienia `module`/`moduleResolution: NodeNext`.",
+      "followUps": [
+        "Czym jest dual package hazard?",
+        "Do czego służy pole exports w package.json?"
+      ],
+      "links": [
+        {
+          "title": "Node.js API: ECMAScript modules",
+          "url": "https://nodejs.org/api/esm.html"
+        },
+        {
+          "title": "Node.js API: Packages (exports, type)",
+          "url": "https://nodejs.org/api/packages.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "esm",
+        "modules"
+      ]
+    },
+    {
+      "id": "be-node-npm-lockfile",
+      "level": "junior",
+      "question": "Do czego służy package-lock.json, czym jest semver i dlaczego w CI używa się npm ci?",
+      "questionEn": "What is package-lock.json for, what is semver and why use npm ci in CI?",
+      "answer": "**Semver**: `MAJOR.MINOR.PATCH` – major łamie kompatybilność, minor dodaje funkcje kompatybilnie, patch to poprawki. Zakresy w `package.json`: `^1.2.3` (≥1.2.3 <2.0.0), `~1.2.3` (≥1.2.3 <1.3.0), dokładna wersja `1.2.3`.\n\n**package-lock.json** zapisuje *dokładne* rozwiązane wersje całego drzewa zależności (także tranzytywnych) wraz z integrity hashami. Dzięki temu każdy developer i CI instaluje to samo – powtarzalne buildy. Lockfile commitujemy (w aplikacjach zawsze).\n\n**`npm ci`**: instaluje dokładnie wg lockfile, usuwa `node_modules` przed instalacją, failuje gdy lockfile nie zgadza się z `package.json` – szybsze i deterministyczne, idealne dla CI/Dockera. `npm install` może zaktualizować lockfile. Dodatkowo: `dependencies` vs `devDependencies` (`npm ci --omit=dev` w obrazie produkcyjnym), `npm audit`, ryzyka supply chain (typosquatting, złośliwe `postinstall`).",
+      "followUps": [
+        "Czym różni się dependency od peerDependency?",
+        "Jak bronić się przed atakami supply chain w npm?"
+      ],
+      "links": [
+        {
+          "title": "npm Docs: package-lock.json",
+          "url": "https://docs.npmjs.com/cli/v10/configuring-npm/package-lock-json"
+        },
+        {
+          "title": "npm Docs: npm ci",
+          "url": "https://docs.npmjs.com/cli/v10/commands/npm-ci"
+        },
+        {
+          "title": "Semantic Versioning",
+          "url": "https://semver.org/"
+        }
+      ],
+      "tags": [
+        "npm",
+        "dependencies",
+        "ci"
+      ]
+    },
+    {
+      "id": "be-node-graceful-shutdown",
+      "level": "mid",
+      "question": "Jak zaimplementować graceful shutdown serwera Node.js w Kubernetesie?",
+      "questionEn": "How do you implement graceful shutdown of a Node.js server in Kubernetes?",
+      "answer": "Kubernetes przy zatrzymaniu poda wysyła **SIGTERM**, czeka `terminationGracePeriodSeconds` (domyślnie 30 s), potem **SIGKILL**. Równolegle pod jest usuwany z endpointów Service – ale propagacja trwa, więc przez chwilę ruch może jeszcze przychodzić.\n\nKroki: 1) na SIGTERM oznacz readiness jako niegotowy (readiness probe zwraca 503), ewentualnie odczekaj kilka sekund; 2) `server.close()` – przestań przyjmować nowe połączenia, dokończ trwające żądania; zamknij keep-alive (`server.closeIdleConnections()`); 3) przestań konsumować z kolejek, dokończ przetwarzane wiadomości; 4) zamknij pule DB, Redis, flush logów/trace'ów; 5) `process.exit(0)`, z twardym timeoutem bezpieczeństwa.\n\nPułapka: gdy w kontenerze PID 1 to `npm start` lub shell, sygnał nie dociera do Node – uruchamiaj `node` bezpośrednio (`CMD [\"node\",\"dist/main.js\"]`) albo używaj inita (tini, `--init`).",
+      "example": "```ts\nlet shuttingDown = false;\napp.get('/readyz', (_req, res) => res.status(shuttingDown ? 503 : 200).end());\n\nprocess.on('SIGTERM', async () => {\n  shuttingDown = true;\n  setTimeout(() => process.exit(1), 25_000).unref(); // bezpiecznik\n  await new Promise((r) => setTimeout(r, 5_000));     // czas na propagację endpointów\n  server.close(async () => {\n    await consumer.stop();\n    await db.end();\n    process.exit(0);\n  });\n  server.closeIdleConnections();\n});\n```",
+      "followUps": [
+        "Dlaczego `npm start` jako PID 1 psuje shutdown?",
+        "Co z długimi połączeniami WebSocket przy shutdownie?"
+      ],
+      "links": [
+        {
+          "title": "Kubernetes: Pod Lifecycle (termination)",
+          "url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/"
+        },
+        {
+          "title": "12factor: Disposability",
+          "url": "https://12factor.net/disposability"
+        },
+        {
+          "title": "Node.js API: process signals",
+          "url": "https://nodejs.org/api/process.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "kubernetes",
+        "shutdown"
+      ]
+    },
+    {
+      "id": "be-node-async-local-storage",
+      "level": "senior",
+      "question": "Czym jest AsyncLocalStorage i do czego używa się go w backendzie?",
+      "questionEn": "What is AsyncLocalStorage and what is it used for in backends?",
+      "answer": "`AsyncLocalStorage` (moduł `node:async_hooks`) daje „kontekst żądania” propagowany przez cały łańcuch asynchronicznych wywołań – odpowiednik thread-local storage w świecie jednego wątku i wielu przeplatających się żądań. `als.run(store, fn)` ustawia store, a każda kontynuacja (await, callback, timer) utworzona wewnątrz widzi ten sam store przez `als.getStore()`.\n\nZastosowania: **request ID / trace ID w logach** bez przekazywania loggera przez wszystkie funkcje, kontekst tenant/user dla multi-tenancy, transakcja DB współdzielona przez repozytoria (np. CLS w ORM-ach), OpenTelemetry używa podobnego mechanizmu do propagacji aktywnego spana.\n\nPułapki: kontekst gubi się przy bibliotekach, które same zarządzają kolejką callbacków (stare pule połączeń, niektóre event emittery) – rozwiązanie `AsyncResource.bind`; nie trzymaj w store ogromnych obiektów (wydłuża ich życie); ukryte zależności utrudniają testowanie – używaj z umiarem, głównie do przekrojowych concerns (logging, tracing).",
+      "example": "```ts\nimport { AsyncLocalStorage } from 'node:async_hooks';\nimport { randomUUID } from 'node:crypto';\n\nconst ctx = new AsyncLocalStorage<{ requestId: string }>();\n\napp.use((req, _res, next) => {\n  ctx.run({ requestId: req.header('x-request-id') ?? randomUUID() }, next);\n});\n\nexport const log = (msg: string) =>\n  logger.info({ requestId: ctx.getStore()?.requestId }, msg);\n```",
+      "followUps": [
+        "Jak OpenTelemetry propaguje kontekst w Node?",
+        "Jaki jest narzut wydajnościowy async_hooks?"
+      ],
+      "links": [
+        {
+          "title": "Node.js API: Asynchronous context tracking",
+          "url": "https://nodejs.org/api/async_context.html"
+        },
+        {
+          "title": "OpenTelemetry: Context propagation",
+          "url": "https://opentelemetry.io/docs/concepts/context-propagation/"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "async-context",
+        "observability"
+      ]
+    },
+    {
+      "id": "be-node-buffer-encoding",
+      "level": "junior",
+      "question": "Czym jest Buffer w Node.js i kiedy go używasz?",
+      "questionEn": "What is a Buffer in Node.js and when do you use it?",
+      "answer": "`Buffer` to reprezentacja surowych danych binarnych o stałym rozmiarze (podklasa `Uint8Array`), alokowana poza heapem V8. Używa się go wszędzie tam, gdzie dane nie są tekstem albo zanim zostaną zdekodowane: odczyt plików, dane z socketów TCP, obrazy, kryptografia (hashe, klucze), kodowania (`base64`, `hex`, `utf8`).\n\nWażne szczegóły: `Buffer.from(string, 'utf8')` vs `Buffer.alloc(n)` (wypełniony zerami) vs `Buffer.allocUnsafe(n)` (szybszy, ale może zawierać stare dane z pamięci – nie wysyłaj go bez nadpisania). Długość w bajtach ≠ długość stringa (`'zażółć'.length` to 6, a `Buffer.byteLength` to 10). Przy sklejaniu chunków UTF-8 z streamu nie rób `chunk.toString()` per chunk – znak wielobajtowy może zostać przecięty; użyj `setEncoding` lub `StringDecoder`. Do porównywania sekretów: `crypto.timingSafeEqual`.",
+      "followUps": [
+        "Dlaczego Buffer.allocUnsafe może być problemem bezpieczeństwa?",
+        "Jak bezpiecznie porównać dwa tokeny?"
+      ],
+      "links": [
+        {
+          "title": "Node.js API: Buffer",
+          "url": "https://nodejs.org/api/buffer.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "buffer",
+        "binary"
+      ]
+    },
+    {
+      "id": "be-node-eventemitter",
+      "level": "junior",
+      "question": "Jak działa EventEmitter i jakie ma pułapki?",
+      "questionEn": "How does EventEmitter work and what are its pitfalls?",
+      "answer": "`EventEmitter` to implementacja wzorca obserwator: `on(event, listener)` rejestruje listener, `emit(event, ...args)` wywołuje wszystkie listenery **synchronicznie**, w kolejności rejestracji. Na nim opierają się streamy, serwer HTTP, sockety, `process`.\n\nPułapki: 1) `emit` jest synchroniczny – wolny listener blokuje emitującego, a wyjątek w listenerze leci do miejsca `emit`; 2) zdarzenie `'error'` bez listenera crashuje proces; 3) dodawanie listenerów w pętli/per request bez `off()` → wyciek pamięci i ostrzeżenie `MaxListenersExceededWarning` (domyślny limit 10); 4) async listener (`async () => {}`) – odrzucone Promise nie jest obsłużone (opcja `captureRejections`). Pomocne: `once()`, `events.once(emitter, 'event')` zwracające Promise, `events.on()` jako async iterator.",
+      "followUps": [
+        "Czy emit jest synchroniczny czy asynchroniczny?",
+        "Co oznacza MaxListenersExceededWarning?"
+      ],
+      "links": [
+        {
+          "title": "Node.js API: Events",
+          "url": "https://nodejs.org/api/events.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "events"
+      ]
+    },
+    {
+      "id": "be-node-security-basics",
+      "level": "mid",
+      "question": "Jakie są najważniejsze praktyki bezpieczeństwa specyficzne dla aplikacji Node.js?",
+      "questionEn": "What are the most important security practices specific to Node.js applications?",
+      "answer": "- **Zależności**: lockfile, `npm audit`/Dependabot/Snyk, minimalna liczba paczek, ostrożność z `postinstall`, pinning obrazów bazowych.\n- **Walidacja wejścia** schematem (Zod, Ajv/TypeBox) na granicy systemu; limity rozmiaru body (`express.json({ limit })`), ochrona przed **prototype pollution** (merge niezaufanych obiektów, klucze `__proto__`/`constructor`).\n- **Injection**: parametryzowane zapytania SQL, unikanie `exec` z danymi użytkownika (użyj `execFile`/`spawn` z tablicą argumentów), brak `eval`/`new Function`/`vm` jako sandboxa.\n- **DoS**: ReDoS, ogromne JSON-y, brak timeoutów (`server.requestTimeout`, `headersTimeout`), rate limiting.\n- **Nagłówki** (helmet), ukrycie `X-Powered-By`, HTTPS, bezpieczne cookies.\n- **Sekrety** z env/secret managera, nie w repo; nie loguj tokenów i haseł (redaction w pino).\n- Uruchamianie jako non-root w kontenerze, `NODE_ENV=production`.",
+      "followUps": [
+        "Na czym polega prototype pollution?",
+        "Jak skonfigurować timeouty serwera HTTP w Node?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: Security Best Practices",
+          "url": "https://nodejs.org/en/learn/getting-started/security-best-practices"
+        },
+        {
+          "title": "OWASP: Node.js Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "security"
+      ]
+    },
+    {
+      "id": "be-node-perf-scaling",
+      "level": "senior",
+      "question": "Serwis Node.js przy 2000 RPS ma p99 latency 3s, a CPU 40%. Jak podchodzisz do analizy?",
+      "questionEn": "A Node.js service at 2000 RPS has p99 latency of 3s while CPU is at 40%. How do you approach the analysis?",
+      "answer": "Niskie CPU przy wysokim p99 sugeruje **czekanie**, nie liczenie (chyba że 40% to średnia z wielu rdzeni, a jeden – ten z event loopem – jest na 100%; sprawdź per-proces). Hipotezy i jak je weryfikować:\n\n1. **Wyczerpana pula połączeń DB/HTTP** – żądania czekają na wolne połączenie; metryki poola (waiting count), `pg` pool `waitingCount`, agent HTTP `maxSockets`.\n2. **Thread pool libuv (4 wątki)** zapchany przez `fs`, `dns.lookup`, `crypto.pbkdf2`, `zlib` – kolejka rośnie; `UV_THREADPOOL_SIZE`, async DNS/cache DNS.\n3. **Event loop lag** – pojedyncze długie zadania synchroniczne; metryka event loop delay.\n4. **Wolny downstream** – tracing (OpenTelemetry) pokaże, który span rośnie; brak timeoutów i circuit breakerów powoduje kaskadę.\n5. **GC pauses** – duże obiekty, za mały heap; `--trace-gc`, metryki GC.\n6. **Locki w bazie / wolne zapytania** – `pg_stat_activity`, slow query log.\n\nMetodyka: najpierw dane (RED metrics per endpoint, tracing, USE dla zasobów), potem hipoteza, zmiana jednej rzeczy, pomiar. Rozwiązania zależne od przyczyny: dopasowanie poola do limitów bazy, timeouty + retry z jitterem, cache, offload CPU, skalowanie horyzontalne.",
+      "followUps": [
+        "Jak dobrać wielkość puli połączeń do bazy?",
+        "Jak odróżnić problem aplikacji od problemu bazy w tracingu?"
+      ],
+      "links": [
+        {
+          "title": "Node.js: Don't Block the Event Loop (or the Worker Pool)",
+          "url": "https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop"
+        },
+        {
+          "title": "The USE Method (Brendan Gregg)",
+          "url": "https://www.brendangregg.com/usemethod.html"
+        },
+        {
+          "title": "HikariCP: About Pool Sizing",
+          "url": "https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "performance",
+        "debugging",
+        "senior"
+      ]
+    },
+    {
+      "id": "be-node-express-vs-fastify-nest",
+      "level": "junior",
+      "question": "Czym różnią się Express, Fastify i NestJS? Co wybrałbyś do nowego projektu?",
+      "questionEn": "How do Express, Fastify and NestJS differ? What would you choose for a new project?",
+      "answer": "**Express** – minimalistyczny, ogromny ekosystem middleware, de facto standard, ale stara architektura (w v4 brak natywnej obsługi błędów w async handlerach – poprawione w v5), wolniejszy.\n\n**Fastify** – nastawiony na wydajność (szybki routing, serializacja na podstawie JSON Schema), wbudowana walidacja schematami, system pluginów z enkapsulacją, logger pino w standardzie, dobre wsparcie TypeScript (type providers z TypeBox/Zod).\n\n**NestJS** – framework „opiniotwórczy” inspirowany Angularem: moduły, kontrolery, providery, **dependency injection**, dekoratory, guardy, interceptory, pipes; działa na Express lub Fastify pod spodem. Dobry dla dużych zespołów i spójnej struktury; koszt to krzywa uczenia, magia dekoratorów i boilerplate.\n\nUzasadnienie wyboru jest ważniejsze niż sam wybór: wielkość zespołu, potrzeba struktury, wydajność, znajomość w firmie.",
+      "followUps": [
+        "Jak działa middleware w Express (next)?",
+        "Jak Fastify przyspiesza serializację JSON?"
+      ],
+      "links": [
+        {
+          "title": "Fastify documentation",
+          "url": "https://fastify.dev/docs/latest/"
+        },
+        {
+          "title": "Express: Error handling",
+          "url": "https://expressjs.com/en/guide/error-handling.html"
+        }
+      ],
+      "tags": [
+        "nodejs",
+        "express",
+        "fastify",
+        "nestjs"
+      ]
+    }
+  ]
+}

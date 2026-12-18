@@ -1,0 +1,405 @@
+{
+  "domain": "ai",
+  "category": "AI we frontendzie",
+  "categorySlug": "ai-in-frontend",
+  "questions": [
+    {
+      "id": "ai-fe-consume-stream",
+      "level": "junior",
+      "question": "Jak w React odebrać i wyświetlić streamowaną odpowiedź z własnego endpointu?",
+      "questionEn": "How do you receive and display a streamed response from your own endpoint in React?",
+      "answer": "Najprościej: `fetch` do endpointu, który zwraca strumień, i czytanie `response.body` (to `ReadableStream`) przez reader z `TextDecoder`. Każdy fragment dopisujemy do stanu. Ważne elementy:\n\n- **`AbortController`** — przycisk „Stop” i anulowanie przy odmontowaniu komponentu.\n- **Funkcyjna aktualizacja stanu** (`setText(t => t + chunk)`), bo aktualizacje przychodzą szybko.\n- **`TextDecoder` z `{ stream: true }`** — znak wielobajtowy (np. „ż”, emoji) może zostać przecięty między chunkami.\n- Jeśli serwer wysyła SSE (`data: ...\\n\\n`), trzeba parsować zdarzenia — fragment może zawierać pół zdarzenia, więc buforuj do separatora. `EventSource` obsługuje SSE natywnie, ale tylko dla GET bez body, dlatego przy czacie zwykle używa się `fetch` + parsera.\n- Obsługa błędów w trakcie i stanu „generuje się”.\n\nW praktyce wiele zespołów używa gotowych hooków (np. `useChat` z AI SDK), które obsługują protokół strumienia, stan wiadomości, anulowanie i błędy — ale na rozmowie warto umieć to napisać ręcznie.",
+      "example": "```tsx\nfunction useStreamedText() {\n  const [text, setText] = useState(\"\");\n  const [loading, setLoading] = useState(false);\n  const ctrlRef = useRef<AbortController | null>(null);\n\n  async function run(prompt: string) {\n    ctrlRef.current?.abort();\n    const ctrl = (ctrlRef.current = new AbortController());\n    setText(\"\"); setLoading(true);\n    try {\n      const res = await fetch(\"/api/generate\", { method: \"POST\", body: JSON.stringify({ prompt }), signal: ctrl.signal });\n      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);\n      const reader = res.body.getReader();\n      const decoder = new TextDecoder();\n      while (true) {\n        const { done, value } = await reader.read();\n        if (done) break;\n        setText((t) => t + decoder.decode(value, { stream: true }));\n      }\n    } catch (e) {\n      if ((e as Error).name !== \"AbortError\") console.error(e);\n    } finally {\n      setLoading(false);\n    }\n  }\n  return { text, loading, run, stop: () => ctrlRef.current?.abort() };\n}\n```",
+      "followUps": [
+        "Dlaczego decoder.decode potrzebuje opcji stream: true?",
+        "Dlaczego EventSource rzadko wystarcza do czatu?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using readable streams",
+          "url": "https://developer.mozilla.org/docs/Web/API/Streams_API/Using_readable_streams"
+        },
+        {
+          "title": "MDN: Using server-sent events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+        },
+        {
+          "title": "AI SDK UI docs",
+          "url": "https://ai-sdk.dev/docs/ai-sdk-ui"
+        }
+      ],
+      "tags": [
+        "streaming",
+        "react",
+        "fetch",
+        "typescript"
+      ]
+    },
+    {
+      "id": "ai-fe-chat-ux-basics",
+      "level": "junior",
+      "question": "Jakie elementy UX są niezbędne w interfejsie czatu z AI?",
+      "questionEn": "Which UX elements are essential in an AI chat interface?",
+      "answer": "- **Natychmiastowy feedback** — wiadomość użytkownika pojawia się od razu (optimistic UI), wskaźnik „pisze…”/szkielet do pierwszego tokenu, potem streaming.\n- **Stop / anuluj** generowanie oraz **regeneruj** odpowiedź.\n- **Obsługa błędów** — czytelny komunikat, „spróbuj ponownie”, zachowanie treści wpisanej przez użytkownika; obsługa limitów („osiągnięto limit, spróbuj za chwilę”).\n- **Czytelne formatowanie** — bezpieczny Markdown, bloki kodu z przyciskiem „kopiuj”, tabele.\n- **Auto-scroll** z poszanowaniem użytkownika — nie „szarp” widokiem, jeśli przewinął w górę; przycisk „przewiń na dół”.\n- **Edycja** ostatniej wiadomości i ponowne wysłanie.\n- **Feedback** (kciuk w górę/dół) przy odpowiedziach.\n- **Przejrzystość** — informacja, że to AI i może się mylić; źródła/cytaty, gdy odpowiedź opiera się na dokumentach.\n- **Dostępność** — obsługa klawiaturą (Enter/Shift+Enter), focus management, rozsądne ogłaszanie nowych treści czytnikom ekranu (nie każdego tokenu!).\n- Ustalone zachowanie na mobile: klawiatura ekranowa, wysokość pola tekstowego.",
+      "followUps": [
+        "Jak zaimplementowałbyś inteligentny auto-scroll?",
+        "Jak ogłaszać czytnikom ekranu streamowaną odpowiedź?"
+      ],
+      "links": [
+        {
+          "title": "AI SDK UI docs",
+          "url": "https://ai-sdk.dev/docs/ai-sdk-ui"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "ux",
+        "chat",
+        "frontend"
+      ]
+    },
+    {
+      "id": "ai-fe-markdown-rendering",
+      "level": "junior",
+      "question": "Jak bezpiecznie wyświetlić odpowiedź modelu sformatowaną w Markdown?",
+      "questionEn": "How do you safely display a model response formatted as Markdown?",
+      "answer": "Odpowiedź modelu to **niezaufana treść** — może zawierać HTML, linki `javascript:`, obrazki z zewnętrznych domen (zwłaszcza po prompt injection). Zasady:\n\n- **Nie używaj `dangerouslySetInnerHTML`** z surowym wynikiem ani z wynikiem parsera Markdown bez sanitizacji.\n- Użyj renderera Markdown do komponentów React (np. `react-markdown`), który domyślnie nie renderuje surowego HTML, i dodaj **sanitizację** (np. `rehype-sanitize`) z allowlistą tagów.\n- **Linki**: tylko `http(s)`, `rel=\"noopener noreferrer\"`, ewentualnie ostrzeżenie przy zewnętrznych domenach.\n- **Obrazki**: blokuj lub proxy'uj zdalne obrazki — URL obrazka może zawierać wykradzione dane w query stringu (exfiltracja przez automatyczne pobranie).\n- **Bloki kodu**: highlighting bez wykonywania; przycisk kopiowania.\n- **Streaming**: niedomknięte struktury (np. otwarty blok kodu ```` ``` ````) w trakcie streamu — renderer powinien to tolerować bez „mrugania” layoutu (niektórzy domykają tymczasowo bloki lub renderują z opóźnieniem).\n- **CSP** jako dodatkowa warstwa obrony.",
+      "example": "```tsx\nimport ReactMarkdown from \"react-markdown\";\nimport rehypeSanitize from \"rehype-sanitize\";\n\nexport const SafeMarkdown = ({ md }: { md: string }) => (\n  <ReactMarkdown\n    rehypePlugins={[rehypeSanitize]}\n    components={{\n      img: () => null, // brak zdalnych obrazków z odpowiedzi modelu\n      a: ({ href = \"\", children }) =>\n        /^https?:\\/\\//.test(href) ? <a href={href} target=\"_blank\" rel=\"noopener noreferrer\">{children}</a> : <>{children}</>,\n    }}\n  >\n    {md}\n  </ReactMarkdown>\n);\n```",
+      "followUps": [
+        "Jak obrazek w Markdown może wykraść dane?",
+        "Jak renderować niedomknięty blok kodu w trakcie streamu?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        }
+      ],
+      "tags": [
+        "security",
+        "markdown",
+        "xss",
+        "react"
+      ]
+    },
+    {
+      "id": "ai-fe-uncertainty-ux",
+      "level": "junior",
+      "question": "Jak w UX komunikować niepewność i ograniczenia odpowiedzi AI?",
+      "questionEn": "How do you communicate uncertainty and limitations of AI answers in UX?",
+      "answer": "Użytkownicy mają skłonność do nadmiernego zaufania płynnie brzmiącym odpowiedziom. Dobre praktyki:\n\n- **Źródła i cytaty** — linki do dokumentów/fragmentów, z których pochodzi odpowiedź; podświetlenie cytatu w źródle. Pozwala zweryfikować i buduje zaufanie.\n- **Jawne „nie wiem”** — system powinien umieć powiedzieć, że nie znalazł informacji, i zaproponować alternatywę (kontakt z człowiekiem, wyszukiwanie).\n- **Oznaczenie treści AI** i krótki, kontekstowy disclaimer (np. przy poradach finansowych/zdrowotnych), zamiast ogólnej formułki ignorowanej przez wszystkich.\n- **Podgląd przed akcją** — gdy AI coś zmienia (wysyła, zapisuje, edytuje), pokaż diff/szkic do akceptacji.\n- **Łatwa korekta** — edycja wyniku, regeneracja, feedback.\n- **Wskaźniki pewności** stosuj ostrożnie — liczby „87% pewności” z modelu często nie są skalibrowane; lepiej jakościowe sygnały (np. „nie znaleziono w dokumentacji — odpowiedź ogólna”).\n- **Defensive UX** (Eugene Yan): projektuj zakładając, że model się pomyli — ogranicz skutki, ułatw wycofanie, ustaw oczekiwania.",
+      "followUps": [
+        "Dlaczego procentowa „pewność” modelu bywa myląca?",
+        "Jak zaprojektowałbyś UI cytatów w odpowiedzi RAG?"
+      ],
+      "links": [
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        },
+        {
+          "title": "Claude Docs: Reduce hallucinations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+        }
+      ],
+      "tags": [
+        "ux",
+        "trust",
+        "uncertainty"
+      ]
+    },
+    {
+      "id": "ai-fe-accessibility-streaming",
+      "level": "junior",
+      "question": "Jak zadbać o dostępność (a11y) interfejsu ze streamowanymi odpowiedziami AI?",
+      "questionEn": "How do you ensure accessibility (a11y) for an interface with streamed AI responses?",
+      "answer": "- **Ogłaszanie treści**: region `aria-live=\"polite\"` dla nowych odpowiedzi — ale **nie ogłaszaj każdego tokenu**, bo czytnik ekranu zaleje użytkownika fragmentami. Typowe podejścia: ogłoś „Asystent odpowiada…”, a pełną treść po zakończeniu streamu (lub po zdaniach/akapitach); `aria-busy=\"true\"` w trakcie generowania.\n- **Focus management**: po wysłaniu focus zostaje w polu tekstowym; przyciski „Stop”, „Kopiuj”, „Regeneruj” dostępne z klawiatury, z czytelnymi etykietami (`aria-label`).\n- **Semantyka**: lista wiadomości jako `role=\"log\"` lub lista, z jasnym oznaczeniem autora (Ty / Asystent).\n- **Ruch i animacje**: efekt „pisania”, migające kursory — respektuj `prefers-reduced-motion`.\n- **Kontrast, rozmiar tekstu, zoom**; bloki kodu z możliwością przewijania poziomego bez zgubienia focusu.\n- **Treści generowane**: tabele i listy z poprawną strukturą HTML (dobry renderer Markdown to zapewnia); obrazy generowane z tekstem alternatywnym.\n- Testy z prawdziwymi czytnikami ekranu (NVDA, VoiceOver) — zachowanie live regions bywa różne.",
+      "example": "```tsx\n<div role=\"log\" aria-live=\"polite\" aria-busy={isStreaming}>\n  {messages.map((m) => (\n    <article key={m.id} aria-label={m.role === \"user\" ? \"Twoja wiadomość\" : \"Odpowiedź asystenta\"}>\n      <SafeMarkdown md={m.text} />\n    </article>\n  ))}\n</div>\n<span className=\"sr-only\" aria-live=\"polite\">{isStreaming ? \"Asystent odpowiada…\" : lastAnswerDoneNotice}</span>\n```",
+      "followUps": [
+        "Dlaczego aria-live na każdy token to zły pomysł?",
+        "Do czego służy aria-busy?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using readable streams",
+          "url": "https://developer.mozilla.org/docs/Web/API/Streams_API/Using_readable_streams"
+        }
+      ],
+      "tags": [
+        "accessibility",
+        "a11y",
+        "streaming",
+        "ux"
+      ]
+    },
+    {
+      "id": "ai-fe-sse-vs-websocket",
+      "level": "mid",
+      "question": "SSE, fetch streaming czy WebSocket — co wybrać do streamowania odpowiedzi LLM?",
+      "questionEn": "SSE, fetch streaming or WebSocket — which to choose for streaming LLM responses?",
+      "answer": "- **Server-Sent Events (SSE)** — jednokierunkowy strumień serwer → klient po zwykłym HTTP (`text/event-stream`), z formatem zdarzeń, natywnym `EventSource` (auto-reconnect, `Last-Event-ID`). Idealne dla odpowiedzi LLM: klient wysyła żądanie, serwer streamuje. Ograniczenie `EventSource`: tylko GET, brak własnych nagłówków/body — dlatego często używa się `fetch` + ręcznego parsowania formatu SSE.\n- **fetch + ReadableStream** — dowolny format strumienia (tekst, NDJSON, SSE) w odpowiedzi na POST z body i nagłówkami auth. Najczęstszy wybór w czatach (tak działają popularne SDK).\n- **WebSocket** — dwukierunkowy, trwały kanał. Uzasadniony przy interakcjach w czasie rzeczywistym w obie strony: voice (audio streaming), współdzielone sesje, agent wysyłający wiele zdarzeń i przyjmujący przerwania w trakcie, powiadomienia push. Koszt: inna infrastruktura (sticky sessions, skalowanie połączeń, własny protokół, reconnect, auth na poziomie połączenia).\n\nRekomendacja: dla typowego czatu i generowania — HTTP streaming (fetch/SSE), bo działa z istniejącym stackiem HTTP, cache'ami, auth, serverless. WebSocket (lub WebRTC dla audio) — dla realtime voice i silnie interaktywnych sesji.",
+      "followUps": [
+        "Jak wznowić przerwany strumień SSE?",
+        "Dlaczego realtime voice częściej używa WebSocket/WebRTC?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using server-sent events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+        },
+        {
+          "title": "MDN: Using readable streams",
+          "url": "https://developer.mozilla.org/docs/Web/API/Streams_API/Using_readable_streams"
+        },
+        {
+          "title": "web.dev: Streams — the definitive guide",
+          "url": "https://web.dev/articles/streams"
+        }
+      ],
+      "tags": [
+        "streaming",
+        "sse",
+        "websocket",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-fe-partial-json",
+      "level": "mid",
+      "question": "Jak obsłużyć streaming structured output (częściowy JSON) w UI?",
+      "questionEn": "How do you handle streaming structured output (partial JSON) in the UI?",
+      "answer": "Gdy model generuje JSON (np. listę produktów, formularz, plan), chcemy pokazywać wyniki stopniowo, a nie czekać na całość. Problem: w trakcie streamu mamy **niekompletny JSON** (`{\"items\":[{\"name\":\"Lap`), którego `JSON.parse` nie sparsuje.\n\nPodejścia:\n- **Partial JSON parser** — parser tolerujący niedomknięte struktury, zwracający „najlepszy dotychczasowy” obiekt (`{ items: [{ name: \"Lap\" }] }`). Tak działają hooki typu `useObject`/`streamObject` w AI SDK — dostajesz obiekt typu `DeepPartial<T>`.\n- **NDJSON / JSON Lines** — model (lub serwer) emituje kompletne obiekty linia po linii; każdą linię parsujesz osobno. Proste i odporne.\n- **Zdarzenia na serwerze** — backend parsuje strumień i wysyła do klienta semantyczne eventy („item_added”).\n\nZasady UI: wszystkie pola traktuj jako **opcjonalne** w trakcie streamu (renderuj placeholdery/szkielety), nie uruchamiaj akcji na częściowych danych, **waliduj pełnym schematem dopiero po zakończeniu**, stabilne klucze w listach (indeks może się „przesuwać”), unikaj skakania layoutu.",
+      "example": "```tsx\nimport { experimental_useObject as useObject } from \"@ai-sdk/react\";\nimport { z } from \"zod\";\n\nconst Plan = z.object({ steps: z.array(z.object({ title: z.string(), minutes: z.number() })) });\n\nexport function PlanGenerator() {\n  const { object, submit, isLoading } = useObject({ api: \"/api/plan\", schema: Plan });\n  return (\n    <>\n      <button onClick={() => submit({ goal: \"Nauczyć się RAG w tydzień\" })} disabled={isLoading}>Generuj</button>\n      <ol>\n        {object?.steps?.map((s, i) => (\n          <li key={i}>{s?.title ?? \"…\"} {s?.minutes != null && `(${s.minutes} min)`}</li>\n        ))}\n      </ol>\n    </>\n  );\n}\n// Uwaga: nazwy API zależą od wersji AI SDK — sprawdź dokumentację swojej wersji.\n```",
+      "followUps": [
+        "Dlaczego nie wolno wykonywać akcji na częściowym obiekcie?",
+        "Czym jest NDJSON i kiedy jest prostszy od partial JSON?"
+      ],
+      "links": [
+        {
+          "title": "AI SDK UI docs",
+          "url": "https://ai-sdk.dev/docs/ai-sdk-ui"
+        },
+        {
+          "title": "AI SDK reference",
+          "url": "https://ai-sdk.dev/docs/reference"
+        },
+        {
+          "title": "OpenAI docs: Structured outputs",
+          "url": "https://developers.openai.com/api/docs/guides/structured-outputs"
+        }
+      ],
+      "tags": [
+        "structured-output",
+        "streaming",
+        "json",
+        "react"
+      ]
+    },
+    {
+      "id": "ai-fe-generative-ui",
+      "level": "mid",
+      "question": "Czym jest generative UI i jak go zaimplementować bez ryzyka?",
+      "questionEn": "What is generative UI and how do you implement it safely?",
+      "answer": "**Generative UI** to interfejs, w którym model nie zwraca tylko tekstu, ale decyduje, **jaki komponent pokazać** — np. kartę pogody, wykres, formularz rezerwacji, listę produktów z przyciskami.\n\nBezpieczny wzorzec: model **nie generuje kodu UI**, tylko wywołuje **narzędzia** (tool calls) z ustrukturyzowanymi argumentami, a frontend mapuje nazwę narzędzia/typ wyniku na **predefiniowany, przetestowany komponent** z Twojego design systemu:\n1. Serwer definiuje narzędzia (`showWeather`, `showProducts`) ze schematami.\n2. Model wywołuje narzędzie; serwer wykonuje je (pobiera dane) i streamuje wynik jako część wiadomości.\n3. Klient renderuje `message.parts` — tekst jako Markdown, części narzędzi jako komponenty (ze stanami: ładowanie, wynik, błąd).\n4. Interakcje w komponencie (klik „Zarezerwuj”) wracają jako akcje użytkownika/ wyniki narzędzi — z potwierdzeniem dla akcji wrażliwych.\n\nAlternatywą są React Server Components streamujące komponenty z serwera (AI SDK RSC), choć wiele zespołów preferuje podejście z narzędziami po stronie klienta jako prostsze.\n\nRyzyka: renderowanie dowolnego HTML/JSX wygenerowanego przez model (XSS, chaos UX), akcje wykonywane bez zgody, niespójność z design systemem. Waliduj argumenty narzędzi, obsłuż nieznany typ części (fallback tekstowy).",
+      "example": "```tsx\nfunction MessageView({ message }: { message: UIMessage }) {\n  return message.parts.map((part, i) => {\n    switch (part.type) {\n      case \"text\": return <SafeMarkdown key={i} md={part.text} />;\n      case \"tool-showWeather\":\n        return part.state === \"output-available\"\n          ? <WeatherCard key={i} {...WeatherSchema.parse(part.output)} />\n          : <WeatherSkeleton key={i} />;\n      case \"tool-showProducts\":\n        return part.state === \"output-available\" ? <ProductList key={i} items={part.output.items} /> : <Spinner key={i} />;\n      default: return null; // nieznane części ignorujemy\n    }\n  });\n}\n// Kształt `parts` zależy od wersji biblioteki — powyżej wzorzec, nie dokładne API.\n```",
+      "followUps": [
+        "Dlaczego nie pozwolić modelowi generować JSX bezpośrednio?",
+        "Jak obsłużyć akcję użytkownika w komponencie wygenerowanym przez AI?"
+      ],
+      "links": [
+        {
+          "title": "AI SDK UI docs",
+          "url": "https://ai-sdk.dev/docs/ai-sdk-ui"
+        },
+        {
+          "title": "AI SDK RSC (generative UI)",
+          "url": "https://ai-sdk.dev/v5/docs/ai-sdk-rsc"
+        },
+        {
+          "title": "Claude Docs: Tool use overview",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"
+        }
+      ],
+      "tags": [
+        "generative-ui",
+        "react",
+        "tool-calling"
+      ]
+    },
+    {
+      "id": "ai-fe-chat-state",
+      "level": "mid",
+      "question": "Jak zaprojektować stan czatu po stronie frontendu (wiadomości, regeneracja, edycja, anulowanie)?",
+      "questionEn": "How do you design chat state on the frontend (messages, regeneration, editing, cancellation)?",
+      "answer": "Model danych:\n- Wiadomość z **stabilnym `id`** (generowanym na kliencie dla optimistic UI i potwierdzanym przez serwer), `role`, `parts` (tekst, wywołania narzędzi, załączniki), `status` (`pending | streaming | done | error | aborted`), metadane (model, czas, usage).\n- Rozmowa z `id`, przechowywana **po stronie serwera** (źródło prawdy), a klient trzyma cache/odbicie.\n\nOperacje:\n- **Wysłanie** — optimistic dodanie wiadomości użytkownika i pustej wiadomości asystenta w stanie `streaming`; delty dopisywane po `id`.\n- **Anulowanie** — `AbortController`, oznaczenie wiadomości jako `aborted`, zachowanie częściowej treści.\n- **Regeneracja** — usunięcie/zastąpienie ostatniej odpowiedzi lub zachowanie wariantów (**branching** — drzewo wiadomości zamiast listy, jak w popularnych czatach).\n- **Edycja** wiadomości użytkownika — tworzy nową gałąź od tego punktu.\n- **Błędy** — retry konkretnej wiadomości bez duplikowania.\n\nPułapki: wyścigi przy szybkim wysyłaniu (blokuj lub kolejkuj), aktualizacje stanu przy każdym tokenie (batchowanie, `useTransition`/throttling renderu, memoizacja starszych wiadomości, by nie re-renderować całej listy), synchronizacja między kartami, utrata strumienia przy odświeżeniu (wznawialne strumienie po stronie serwera). Biblioteki jak `useChat` rozwiązują część tych problemów — warto wiedzieć, które.",
+      "followUps": [
+        "Jak uniknąć re-renderu całej listy wiadomości przy każdym tokenie?",
+        "Jak zamodelować rozgałęzienia rozmowy?"
+      ],
+      "links": [
+        {
+          "title": "AI SDK UI docs",
+          "url": "https://ai-sdk.dev/docs/ai-sdk-ui"
+        }
+      ],
+      "tags": [
+        "state-management",
+        "react",
+        "chat",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-fe-citations-ui",
+      "level": "mid",
+      "question": "Jak zaimplementować wyświetlanie źródeł i cytatów w odpowiedzi opartej o RAG?",
+      "questionEn": "How do you implement displaying sources and citations in a RAG-based answer?",
+      "answer": "Backend:\n- Każdy chunk w kontekście ma **identyfikator** i metadane (tytuł, URL, sekcja/strona).\n- Prompt wymaga cytowania w ustalonym formacie (np. `[1]`) albo użycia natywnych funkcji cytowań dostawcy, jeśli są dostępne (zwracają dokładne fragmenty źródła).\n- Odpowiedź streamowana razem z listą źródeł (np. osobne zdarzenie `sources` przed tekstem lub na końcu).\n- **Walidacja** — cytaty wskazujące nieistniejące ID są usuwane; opcjonalnie sprawdzenie, czy cytowany fragment faktycznie wspiera zdanie.\n\nFrontend:\n- Parsowanie znaczników `[n]` na interaktywne elementy (tooltip/popover z fragmentem źródła, link do dokumentu z przewinięciem do sekcji).\n- Lista źródeł pod odpowiedzią; wyróżnienie, które były faktycznie użyte.\n- W trakcie streamu znacznik może być niekompletny (`[1` ) — renderuj dopiero po domknięciu.\n- Dostępność: cytaty jako linki/przyciski z opisem („Źródło 1: Regulamin, sekcja 4”).\n\nWartość: użytkownik może zweryfikować odpowiedź, co zmniejsza ryzyko ślepego zaufania halucynacjom, a zespół dostaje sygnał (kliknięcia w źródła) o użyteczności retrievalu.",
+      "example": "```tsx\nfunction withCitations(text: string, sources: Record<string, Source>) {\n  return text.split(/(\\[\\d+\\])/g).map((part, i) => {\n    const m = part.match(/^\\[(\\d+)\\]$/);\n    const src = m && sources[m[1]];\n    return src ? <CitationChip key={i} n={m![1]} source={src} /> : <Fragment key={i}>{part}</Fragment>;\n  });\n}\n```",
+      "followUps": [
+        "Jak sprawdzić, czy cytat rzeczywiście wspiera zdanie?",
+        "Jak obsłużyć niekompletny znacznik cytatu w trakcie streamu?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Reduce hallucinations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+        },
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        }
+      ],
+      "tags": [
+        "rag",
+        "citations",
+        "ux",
+        "react"
+      ]
+    },
+    {
+      "id": "ai-fe-on-device",
+      "level": "senior",
+      "question": "Kiedy warto uruchamiać modele AI bezpośrednio w przeglądarce (WebGPU/WASM) i jakie są trade-offy?",
+      "questionEn": "When is it worth running AI models directly in the browser (WebGPU/WASM) and what are the trade-offs?",
+      "answer": "Technologie: **WebGPU** daje dostęp do GPU z przeglądarki; biblioteki takie jak **WebLLM** (inferencja LLM-ów z API w stylu OpenAI) czy **Transformers.js** (modele Hugging Face przez ONNX Runtime, backendy WebGPU/WASM) pozwalają uruchomić model lokalnie. Pojawiają się też wbudowane w przeglądarki API do modeli on-device (status i dostępność zależą od przeglądarki — sprawdzaj aktualny stan).\n\nZalety: **prywatność** (dane nie opuszczają urządzenia), **zero kosztu inferencji** po stronie serwera, działanie **offline**, niska latencja dla małych zadań (brak round-tripu).\n\nWady i ograniczenia:\n- **Rozmiar modelu** — pobranie setek MB–kilku GB przy pierwszym użyciu (cache w Cache Storage/IndexedDB), zużycie pamięci; realnie małe modele (kwantyzowane) → **niższa jakość** niż modele frontierowe.\n- **Fragmentacja sprzętu** — wydajność zależy od GPU użytkownika; słabe laptopy i telefony; WebGPU nie wszędzie dostępne → potrzebny fallback (WASM lub serwer).\n- Bateria, nagrzewanie, blokowanie głównego wątku (uruchamiaj w **Web Workerze**).\n- Model jest **publiczny** (wagi pobierane przez klienta) i nie ukryjesz logiki promptów.\n\nDobre zastosowania: embeddingi i semantic search po lokalnych danych, klasyfikacja, autouzupełnianie, transkrypcja mowy, wykrywanie PII *przed* wysłaniem do chmury, tryb offline. Architektura **hybrydowa**: małe zadania lokalnie, trudne w chmurze.",
+      "example": "```ts\n// worker.ts — embeddingi lokalnie, poza głównym wątkiem\nimport { pipeline } from \"@huggingface/transformers\";\n\nlet extractorPromise: Promise<any> | null = null;\nself.onmessage = async (e: MessageEvent<{ texts: string[] }>) => {\n  extractorPromise ??= pipeline(\"feature-extraction\", \"Xenova/all-MiniLM-L6-v2\", { device: \"webgpu\" });\n  const extractor = await extractorPromise;\n  const output = await extractor(e.data.texts, { pooling: \"mean\", normalize: true });\n  self.postMessage(output.tolist());\n};\n// Nazwy modeli i opcje zależą od wersji biblioteki — sprawdź dokumentację.\n```",
+      "followUps": [
+        "Jak zapewnisz fallback, gdy WebGPU jest niedostępne?",
+        "Jakie zadania przeniósłbyś na urządzenie, a jakie zostawił w chmurze?"
+      ],
+      "links": [
+        {
+          "title": "WebLLM paper (arXiv)",
+          "url": "https://arxiv.org/abs/2412.15803v1"
+        },
+        {
+          "title": "Intel: The Web Developer's Guide to In-Browser LLMs",
+          "url": "https://www.intel.com/content/www/us/en/developer/articles/technical/web-developers-guide-to-in-browser-llms.html"
+        }
+      ],
+      "tags": [
+        "on-device",
+        "webgpu",
+        "performance",
+        "privacy"
+      ]
+    },
+    {
+      "id": "ai-fe-chat-architecture",
+      "level": "senior",
+      "question": "Zaprojektuj architekturę frontend + BFF dla produkcyjnego asystenta AI w aplikacji webowej.",
+      "questionEn": "Design the frontend + BFF architecture for a production AI assistant in a web app.",
+      "answer": "**Frontend**:\n- Komponenty czatu oparte o model wiadomości z `parts` (tekst, narzędzia, źródła, załączniki), renderowanie generative UI z predefiniowanych komponentów, bezpieczny Markdown.\n- Warstwa transportu: fetch streaming z protokołem zdarzeń (delty tekstu, tool calls, źródła, usage, błędy, finish); anulowanie; wznawianie po reconnect.\n- Stan: rozmowy z serwera (React Query/SWR jako cache), lokalny stan streamu; optymalizacja renderowania.\n- Telemetria UX: TTFT po stronie klienta, przerwania, regeneracje, feedback powiązany z trace ID.\n\n**BFF (backend for frontend)** — np. route handlers / osobny serwis:\n- Auth, rate limiting i budżety per użytkownik/plan.\n- Budowa kontekstu: system prompt, historia (przycinanie/compaction), RAG z filtrowaniem uprawnień, definicje narzędzi zależne od roli użytkownika.\n- Pętla narzędzi po stronie serwera; akcje wrażliwe jako „propozycje” wymagające potwierdzenia w UI.\n- Wywołania modeli przez wspólną warstwę/gateway (retry, fallback, logging, koszty).\n- **Generacja odłączona od połączenia** (job + store strumienia), by odświeżenie strony nie przerywało odpowiedzi i można było wznowić.\n- Persistencja rozmów, moderacja/guardy, tracing.\n\nDecyzje do omówienia: gdzie wykonywać narzędzia (serwer vs klient — np. dostęp do geolokalizacji), jak wersjonować protokół zdarzeń między FE a BFF, feature flags dla wariantów promptów/modeli, strategia testów (unit dla parsera strumienia, E2E z mockowanym LLM, evale dla jakości).",
+      "followUps": [
+        "Które narzędzia wykonasz po stronie klienta, a które serwera?",
+        "Jak testować UI czatu E2E bez kosztownych wywołań modelu?"
+      ],
+      "links": [
+        {
+          "title": "AI SDK UI docs",
+          "url": "https://ai-sdk.dev/docs/ai-sdk-ui"
+        },
+        {
+          "title": "Claude Docs: Tool use overview",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"
+        },
+        {
+          "title": "MDN: Using server-sent events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "bff",
+        "frontend",
+        "chat"
+      ]
+    },
+    {
+      "id": "ai-fe-security-frontend",
+      "level": "senior",
+      "question": "Jakie zagrożenia bezpieczeństwa specyficzne dla AI dotyczą warstwy frontendu?",
+      "questionEn": "Which AI-specific security threats affect the frontend layer?",
+      "answer": "- **XSS przez odpowiedź modelu** — renderowanie HTML/Markdown bez sanitizacji; atakujący może wstrzyknąć payload przez dokument w RAG lub przez prompt injection.\n- **Exfiltracja przez zasoby zewnętrzne** — obrazek Markdown/`<img>` z URL zawierającym dane (przeglądarka pobierze go automatycznie), linki z danymi w query stringu, auto-podgląd linków. Obrona: blokada zdalnych obrazków, proxy z allowlistą, **CSP** (`img-src`, `connect-src`), brak automatycznego otwierania linków.\n- **Zaufanie do stanu z klienta** — historia czatu, system prompt, lista narzędzi czy „rola” wysyłane z przeglądarki mogą zostać zmodyfikowane; serwer musi budować kontekst sam i traktować wejście klienta jako dane użytkownika.\n- **Wyciek kluczy/konfiguracji** — klucze API w bundlu, prompty i logika w kodzie klienta (nie są tajne — zakładaj, że użytkownik je zobaczy).\n- **Akcje wykonywane przez generative UI** — przycisk wygenerowany przez model powinien wywoływać tylko dozwolone, zwalidowane akcje, z potwierdzeniem dla operacji wrażliwych.\n- **Rozszerzenia przeglądarki i agenty przeglądarkowe** — strona może zawierać ukryte instrukcje (np. biały tekst) skierowane do agentów AI przeglądających ją w imieniu użytkownika; jako twórca strony unikaj tworzenia takich wektorów w treściach generowanych przez użytkowników (UGC).\n- **Dane wrażliwe w localStorage** (historia rozmów) — dostępne dla każdego skryptu na domenie; rozważ przechowywanie po stronie serwera.\n- **Nadużycia kosztowe** — brak limitów na endpoint czatu = ktoś użyje Twojej aplikacji jako darmowego proxy do LLM.",
+      "followUps": [
+        "Jakie dyrektywy CSP ustawiłbyś dla aplikacji z czatem AI?",
+        "Dlaczego system prompt nie powinien pochodzić z klienta?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        },
+        {
+          "title": "Greshake et al. — Indirect Prompt Injection (arXiv)",
+          "url": "https://arxiv.org/abs/2302.12173"
+        }
+      ],
+      "tags": [
+        "security",
+        "frontend",
+        "xss",
+        "csp"
+      ]
+    },
+    {
+      "id": "ai-fe-ux-design-failures",
+      "level": "senior",
+      "question": "Jak zaprojektowałbyś UX funkcji AI tak, by była użyteczna mimo błędów modelu?",
+      "questionEn": "How would you design the UX of an AI feature so it stays useful despite model errors?",
+      "answer": "Punkt wyjścia: model **będzie się mylił** — UX ma minimalizować koszt błędu i maksymalizować wartość trafień.\n\n- **Dobór poziomu automatyzacji do stawki** — sugestie (autouzupełnianie, szkic do edycji) tam, gdzie błąd jest tani; automatyczne akcje tylko przy wysokiej, zmierzonej trafności i łatwym cofnięciu; człowiek zatwierdza przy wysokiej stawce.\n- **Szkic zamiast decyzji** — AI przygotowuje (odpowiedź do klienta, opis PR, formularz), człowiek akceptuje/edytuje; edycje to cenny feedback.\n- **Odwracalność** — undo, historia wersji, podgląd zmian (diff) przed zastosowaniem.\n- **Przejrzystość** — źródła, informacja, na jakich danych oparto wynik, jasne komunikaty przy braku danych.\n- **Progresywne ujawnianie** — szybka, krótka odpowiedź z możliwością rozwinięcia; nie zalewaj ścianą tekstu.\n- **Budżety latencji** — streaming, szybki model do pierwszego wyniku, pokazywanie postępu dla agentów (kroki, które wykonuje), możliwość przerwania.\n- **Łatwa korekta kursu** — doprecyzowanie, regeneracja, wybór spośród wariantów.\n- **Kalibracja oczekiwań** — onboarding pokazujący, co funkcja potrafi, a czego nie; przykładowe prompty.\n- **Pomiar** — metryki akceptacji, edycji, porzuceń; jakościowe badania z użytkownikami. Defensive UX i zbieranie feedbacku to wzorce opisywane m.in. przez Eugene'a Yana.",
+      "followUps": [
+        "Podaj przykład funkcji, gdzie automatyczna akcja jest dopuszczalna.",
+        "Jak mierzyłbyś użyteczność funkcji „AI drafts”?"
+      ],
+      "links": [
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        },
+        {
+          "title": "O'Reilly: What We Learned from a Year of Building with LLMs",
+          "url": "https://oreilly.com/radar/what-we-learned-from-a-year-of-building-with-llms-part-i/"
+        }
+      ],
+      "tags": [
+        "ux",
+        "product",
+        "trust",
+        "design"
+      ]
+    }
+  ]
+}

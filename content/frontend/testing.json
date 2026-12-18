@@ -1,0 +1,385 @@
+{
+  "domain": "frontend",
+  "category": "Testowanie frontendu",
+  "categorySlug": "testing",
+  "questions": [
+    {
+      "id": "fe-testing-pyramid-trophy",
+      "level": "junior",
+      "question": "Czym jest piramida testów i testing trophy? Czym się różnią?",
+      "questionEn": "What are the testing pyramid and the testing trophy and how do they differ?",
+      "answer": "**Piramida testów** (Mike Cohn, spopularyzowana przez Martina Fowlera): dużo szybkich, tanich testów jednostkowych na dole, mniej integracyjnych w środku, najmniej wolnych i kruchych testów E2E/UI na górze.\n\n**Testing trophy** (Kent C. Dodds) to frontendowa odpowiedź: na dole **static analysis** (TypeScript, ESLint – łapią literówki i błędy typów za darmo), potem unit, **największa część – testy integracyjne**, na szczycie E2E. Hasło: *„Write tests. Not too many. Mostly integration.”* (za Guillermo Rauchem). Uzasadnienie: integracyjne testy komponentów (render kilku komponentów razem, prawdziwy DOM w jsdom, zamockowana tylko sieć) dają najlepszy stosunek **pewności do kosztu**, bo bardziej przypominają rzeczywiste użycie.\n\nWspólna myśl: im test bardziej przypomina sposób użycia oprogramowania, tym więcej daje pewności; im wyżej, tym drożej i wolniej. Rekruter chce usłyszeć, że proporcje zależą od kontekstu (biblioteka utility → głównie unit; aplikacja UI → integracja + kilka E2E krytycznych ścieżek).",
+      "followUps": [
+        "Jaki test napisałbyś dla formularza logowania?",
+        "Co daje TypeScript w kontekście testowania?"
+      ],
+      "links": [
+        {
+          "title": "Kent C. Dodds: The Testing Trophy and Testing Classifications",
+          "url": "https://kentcdodds.com/blog/the-testing-trophy-and-testing-classifications"
+        },
+        {
+          "title": "Kent C. Dodds: Write tests. Not too many. Mostly integration.",
+          "url": "https://kentcdodds.com/blog/write-tests"
+        }
+      ],
+      "tags": [
+        "testing",
+        "strategy"
+      ]
+    },
+    {
+      "id": "fe-testing-unit-integration-e2e",
+      "level": "junior",
+      "question": "Czym różnią się testy jednostkowe, integracyjne i E2E na froncie? Podaj przykłady.",
+      "questionEn": "Unit vs integration vs E2E tests on the frontend – what's the difference? Give examples.",
+      "answer": "- **Unit** – testuje jedną jednostkę w izolacji: czystą funkcję (formatowanie ceny, reducer, walidator zod), custom hook. Szybkie (ms), precyzyjnie wskazują błąd, ale nie mówią, czy całość działa. Narzędzia: Vitest/Jest.\n- **Integration** – kilka jednostek razem: komponent formularza z walidacją, stanem i zamockowanym API (MSW), renderowany w jsdom/happy-dom przez Testing Library; lub strona z routerem i providerami. Najlepszy kompromis pewność/koszt.\n- **E2E** – cała aplikacja w prawdziwej przeglądarce, z prawdziwym (lub stagingowym) backendem: „użytkownik loguje się, dodaje produkt do koszyka i płaci”. Narzędzia: Playwright, Cypress. Największa pewność, ale wolne, droższe w utrzymaniu, bardziej podatne na flakiness.\n\nDodatkowo: **component tests w prawdziwej przeglądarce** (Playwright CT, Vitest Browser Mode, Storybook interaction tests), **visual regression**, **testy kontraktowe** API, testy dostępności (axe). Dobra odpowiedź podaje, co testować na którym poziomie i dlaczego.",
+      "followUps": [
+        "Dlaczego nie pisać wszystkiego jako E2E?",
+        "Co to jest Vitest Browser Mode?"
+      ],
+      "links": [
+        {
+          "title": "Kent C. Dodds: Unit vs Integration vs E2E Tests",
+          "url": "https://kentcdodds.com/blog/unit-vs-integration-vs-e2e-tests"
+        },
+        {
+          "title": "Kent C. Dodds: The Testing Trophy and Testing Classifications",
+          "url": "https://kentcdodds.com/blog/the-testing-trophy-and-testing-classifications"
+        },
+        {
+          "title": "web.dev: What to test",
+          "url": "https://web.dev/articles/ta-what-to-test"
+        }
+      ],
+      "tags": [
+        "testing",
+        "strategy"
+      ]
+    },
+    {
+      "id": "fe-testing-testing-library-philosophy",
+      "level": "junior",
+      "question": "Jaka jest filozofia Testing Library i jaka jest zalecana kolejność zapytań (queries)?",
+      "questionEn": "What is the Testing Library philosophy and the recommended query priority?",
+      "answer": "Zasada przewodnia: *„The more your tests resemble the way your software is used, the more confidence they can give you.”* Testujemy **zachowanie widoczne dla użytkownika**, nie szczegóły implementacji (state, nazwy metod, struktura komponentów, klasy CSS). Dzięki temu refaktor bez zmiany zachowania nie psuje testów.\n\nPriorytet zapytań: (1) dostępne dla wszystkich – **`getByRole`** (z `name`), `getByLabelText`, `getByPlaceholderText`, `getByText`, `getByDisplayValue`; (2) semantyczne – `getByAltText`, `getByTitle`; (3) **`getByTestId`** – ostateczność, gdy nie ma innego sposobu. `getByRole` jako domyślny ma bonus: test przy okazji sprawdza dostępność (jeśli przycisk nie ma roli i nazwy dostępnej, test nie znajdzie go – tak jak czytnik ekranu).\n\nInterakcje przez `@testing-library/user-event` (symuluje pełną sekwencję zdarzeń jak użytkownik), a nie `fireEvent`. Asercje z `jest-dom` (`toBeVisible`, `toHaveAccessibleName`).",
+      "example": "```tsx\nrender(<LoginForm onSubmit={onSubmit} />);\nconst user = userEvent.setup();\nawait user.type(screen.getByLabelText(/e-mail/i), \"a@b.pl\");\nawait user.click(screen.getByRole(\"button\", { name: /zaloguj/i }));\nexpect(onSubmit).toHaveBeenCalledWith({ email: \"a@b.pl\" });\n```",
+      "followUps": [
+        "Dlaczego getByRole, a nie getByTestId?",
+        "userEvent vs fireEvent?"
+      ],
+      "links": [
+        {
+          "title": "Testing Library: About Queries",
+          "url": "https://testing-library.com/docs/api-queries"
+        },
+        {
+          "title": "Kent C. Dodds: Write tests. Not too many. Mostly integration.",
+          "url": "https://kentcdodds.com/blog/write-tests"
+        }
+      ],
+      "tags": [
+        "testing",
+        "testing-library",
+        "a11y"
+      ]
+    },
+    {
+      "id": "fe-testing-get-query-find",
+      "level": "junior",
+      "question": "Czym różnią się `getBy`, `queryBy` i `findBy` w Testing Library?",
+      "questionEn": "What is the difference between `getBy`, `queryBy` and `findBy` in Testing Library?",
+      "answer": "- **`getBy*`** – zwraca element lub **rzuca błąd**, gdy go nie ma (lub jest więcej niż jeden). Używasz, gdy element *musi* być w DOM.\n- **`queryBy*`** – zwraca element lub **`null`** bez błędu. Używasz do asercji **nieobecności**: `expect(screen.queryByText(/błąd/)).not.toBeInTheDocument()`.\n- **`findBy*`** – zwraca **Promise**, który czeka (domyślnie do 1000 ms, retry) aż element się pojawi. Używasz dla treści pojawiającej się asynchronicznie (po fetchu, po timeoucie). To `waitFor` + `getBy`.\n\nKażdy ma wariant `*AllBy*` zwracający tablicę. Typowe błędy: `getBy` do sprawdzania nieobecności (test się wywali przed asercją), `waitFor` z efektami ubocznymi w środku, puste `waitFor`, zapominanie o `await` przy `findBy`, owijanie wszystkiego w `act` ręcznie (Testing Library robi to sama).",
+      "followUps": [
+        "Kiedy użyć waitForElementToBeRemoved?",
+        "Dlaczego nie umieszczać efektów ubocznych w waitFor?"
+      ],
+      "links": [
+        {
+          "title": "Testing Library: About Queries",
+          "url": "https://testing-library.com/docs/api-queries"
+        }
+      ],
+      "tags": [
+        "testing",
+        "testing-library",
+        "async"
+      ]
+    },
+    {
+      "id": "fe-testing-coverage-snapshots",
+      "level": "junior",
+      "question": "Co mówi (a czego nie mówi) code coverage? Jakie są wady snapshot testów?",
+      "questionEn": "What does code coverage tell you (and not tell you)? What are the downsides of snapshot tests?",
+      "answer": "**Coverage** mierzy, które linie/gałęzie/funkcje zostały **wykonane** w trakcie testów – nie to, czy zostały **sprawdzone**. Test bez asercji może dać 100% pokrycia. Przydatny do znajdowania **nieprzetestowanych obszarów** (np. obsługa błędów), szkodliwy jako sztywny cel (zachęca do testów implementacji i „nabijania” procentów). Lepsze sygnały jakości: mutation testing (Stryker), testy krytycznych ścieżek, liczba regresji.\n\n**Snapshot tests** (`toMatchSnapshot`) zapisują serializowany output (np. drzewo DOM) i porównują z nim przyszłe wyniki. Wady: duże snapshoty są bezmyślnie aktualizowane (`-u`), testują strukturę zamiast zachowania, pękają przy nieistotnych zmianach (klasy CSS), nie mówią, *co* jest poprawne. Sensowne użycie: małe, celowane snapshoty (inline), serializacja wyniku funkcji (np. wygenerowany config, komunikaty błędów), a dla wyglądu – **visual regression** zamiast snapshotów DOM.",
+      "followUps": [
+        "Czym jest mutation testing?",
+        "Kiedy snapshot test ma sens?"
+      ],
+      "links": [
+        {
+          "title": "Kent C. Dodds: Write tests. Not too many. Mostly integration.",
+          "url": "https://kentcdodds.com/blog/write-tests"
+        },
+        {
+          "title": "web.dev: What to test",
+          "url": "https://web.dev/articles/ta-what-to-test"
+        }
+      ],
+      "tags": [
+        "testing",
+        "coverage"
+      ]
+    },
+    {
+      "id": "fe-testing-mocking-strategies",
+      "level": "mid",
+      "question": "Jak i co mockować w testach frontendu? Dlaczego MSW?",
+      "questionEn": "How and what should you mock in frontend tests? Why MSW?",
+      "answer": "Zasada: mockuj **granice systemu**, których nie kontrolujesz lub które są wolne/niedeterministyczne: sieć, czas, losowość, API przeglądarki niedostępne w jsdom (`IntersectionObserver`, `matchMedia`), zewnętrzne SDK (płatności, analityka). **Nie mockuj** własnych komponentów, hooków czy modułów tylko po to, by test był „jednostkowy” – to wiąże test z implementacją i daje fałszywe poczucie bezpieczeństwa.\n\n**MSW (Mock Service Worker)** przechwytuje żądania na poziomie sieci (Service Worker w przeglądarce, interceptory w Node). Zalety: kod aplikacji wykonuje prawdziwy `fetch`/klienta API (testujesz też serializację, nagłówki, obsługę błędów), te same handlery działają w testach, Storybooku i w dev, łatwo nadpisać handler w pojedynczym teście (błąd 500, opóźnienie). Mockowanie `fetch` czy modułu `api.ts` przez `vi.mock` jest bardziej kruche.\n\nPułapki: mocki niezgodne z prawdziwym API (rozwiązanie: generowanie typów/handlerów z OpenAPI, testy kontraktowe), wyciek mocków między testami (reset w `afterEach`), nadmierne mockowanie czasu bez przywrócenia.",
+      "example": "```ts\nimport { http, HttpResponse } from \"msw\";\nserver.use(\n  http.get(\"/api/user\", () => HttpResponse.json({ message: \"boom\" }, { status: 500 }))\n);\nrender(<Profile />);\nexpect(await screen.findByRole(\"alert\")).toHaveTextContent(/nie udało się/i);\n```",
+      "followUps": [
+        "Jak upewnić się, że mocki MSW są zgodne z API?",
+        "Kiedy vi.mock modułu jest uzasadnione?"
+      ],
+      "links": [
+        {
+          "title": "Kent C. Dodds: Write tests. Not too many. Mostly integration.",
+          "url": "https://kentcdodds.com/blog/write-tests"
+        },
+        {
+          "title": "Testing Library: About Queries",
+          "url": "https://testing-library.com/docs/api-queries"
+        }
+      ],
+      "tags": [
+        "testing",
+        "mocking",
+        "msw"
+      ]
+    },
+    {
+      "id": "fe-testing-testing-async-timers",
+      "level": "mid",
+      "question": "Jak testować kod asynchroniczny, timery i debounce?",
+      "questionEn": "How do you test async code, timers and debounce?",
+      "answer": "Asynchroniczny UI testujemy przez **czekanie na obserwowalny efekt**: `findBy*`, `waitFor(() => expect(...))`, `waitForElementToBeRemoved` (np. spinner). Unikaj sztywnych `sleep`.\n\nTimery (debounce, polling, toasty z timeoutem): **fake timers** (`vi.useFakeTimers()` / `jest.useFakeTimers()`), potem `vi.advanceTimersByTime(300)` lub `vi.runAllTimers()`. W połączeniu z `user-event` trzeba przekazać `advanceTimers: vi.advanceTimersByTime` do `userEvent.setup`, inaczej wewnętrzne opóźnienia user-event zawieszą test. Po teście przywróć prawdziwe timery. Do zamrożenia daty: `vi.setSystemTime(new Date('2025-01-01'))`.\n\nPułapki: ostrzeżenia `act(...)` oznaczają aktualizację stanu poza oczekiwaniem testu – zwykle brakuje `await findBy`; nieobsłużone promise'y; testy zależne od kolejności; wycieki subskrypcji między testami. Dla hooków: `renderHook` + `act`.",
+      "example": "```ts\nvi.useFakeTimers();\nconst user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });\nrender(<Search />);\nawait user.type(screen.getByRole(\"searchbox\"), \"rea\");\nvi.advanceTimersByTime(300); // debounce\nexpect(await screen.findByRole(\"option\", { name: /react/i })).toBeInTheDocument();\n```",
+      "followUps": [
+        "Co oznacza ostrzeżenie act()?",
+        "Jak przetestować polling?"
+      ],
+      "links": [
+        {
+          "title": "Testing Library: About Queries",
+          "url": "https://testing-library.com/docs/api-queries"
+        },
+        {
+          "title": "Martin Fowler: Eradicating Non-Determinism in Tests",
+          "url": "https://www.martinfowler.com/articles/nonDeterminism.html"
+        }
+      ],
+      "tags": [
+        "testing",
+        "async",
+        "timers"
+      ]
+    },
+    {
+      "id": "fe-testing-playwright-best-practices",
+      "level": "mid",
+      "question": "Jakie są dobre praktyki pisania testów E2E w Playwright?",
+      "questionEn": "What are good practices for writing E2E tests with Playwright?",
+      "answer": "1. **Locatory user-facing**: `getByRole`, `getByLabel`, `getByText`, `getByTestId` jako fallback – zamiast kruchych selektorów CSS/XPath zależnych od struktury DOM.\n2. **Auto-waiting i web-first assertions**: akcje czekają na *actionability* (element widoczny, stabilny, włączony, odbiera zdarzenia), a `await expect(locator).toBeVisible()` / `toHaveText()` ponawiają asercję do skutku. **Nigdy `waitForTimeout`** – to główne źródło flakiness i wolnych testów.\n3. **Izolacja**: każdy test ma świeży `BrowserContext` (osobne cookies/storage); testy nie zależą od kolejności; dane testowe tworzone per test (API/fixture) i sprzątane.\n4. **Logowanie raz**: `storageState` zapisany w setup project, reużywany przez testy.\n5. **Testuj to, co kontrolujesz**: zewnętrzne usługi mockuj przez `page.route` lub sandboxy.\n6. **Fixtures i Page Object Model** dla czytelności, ale bez nadmiernej abstrakcji.\n7. **Debugowanie**: trace viewer (`trace: 'on-first-retry'`), UI mode, codegen do podpowiedzi locatorów.\n8. **CI**: równoległość i sharding, retry tylko jako sygnał (raportuj flaky), wiele przeglądarek dla krytycznych ścieżek.\n9. Testuj **krytyczne ścieżki biznesowe**, nie każdy przypadek brzegowy (te w testach integracyjnych).",
+      "example": "```ts\ntest(\"user adds product to cart\", async ({ page }) => {\n  await page.goto(\"/products/42\");\n  await page.getByRole(\"button\", { name: \"Dodaj do koszyka\" }).click();\n  await expect(page.getByRole(\"status\")).toHaveText(/dodano/i);\n  await expect(page.getByRole(\"link\", { name: /koszyk \\(1\\)/i })).toBeVisible();\n});\n```",
+      "followUps": [
+        "Jak Playwright decyduje, że element jest gotowy do kliknięcia?",
+        "Jak przyspieszyć suite E2E w CI?"
+      ],
+      "links": [
+        {
+          "title": "Playwright: Best Practices",
+          "url": "https://playwright.dev/docs/best-practices"
+        },
+        {
+          "title": "Playwright: Auto-waiting / Actionability",
+          "url": "https://playwright.dev/docs/actionability"
+        },
+        {
+          "title": "Playwright: Locators",
+          "url": "https://playwright.dev/docs/locators"
+        }
+      ],
+      "tags": [
+        "testing",
+        "e2e",
+        "playwright"
+      ]
+    },
+    {
+      "id": "fe-testing-visual-regression",
+      "level": "mid",
+      "question": "Czym jest visual regression testing i jak go wdrożyć bez fałszywych alarmów?",
+      "questionEn": "What is visual regression testing and how do you implement it without false positives?",
+      "answer": "Visual regression testing porównuje **zrzuty ekranu** komponentów/stron z zatwierdzonymi wzorcami (baseline) i zgłasza różnice pikselowe. Łapie błędy, których nie wykryją testy DOM: rozjechany layout, zły kolor, nachodzące elementy, regresje CSS po zmianie design tokenów.\n\nNarzędzia: Playwright `expect(page).toHaveScreenshot()` (lokalne baseline'y, próg `maxDiffPixels`/`threshold`, maskowanie elementów), Chromatic/Storybook Visual Tests (snapshoty per story w chmurze, review UI), Percy, Applitools (porównanie „AI”), Lost Pixel.\n\nUnikanie fałszywych alarmów (**determinizm**): stałe środowisko renderowania (ten sam OS/przeglądarka/fonty – najlepiej w Dockerze lub chmurze; Playwright nazywa baseline'y per przeglądarka i platforma), wyłączone animacje i karetka, zamrożony czas i dane, maskowanie dynamicznych obszarów (daty, avatary, reklamy), czekanie na załadowanie fontów i obrazów, stały viewport, rozsądny próg tolerancji. Proces: review zmian jako część PR, akceptacja nowych baseline'ów świadomie, nie automatycznie.\n\nNajlepiej sprawdza się na poziomie **komponentów design systemu** (Storybook) + kilku kluczowych stron.",
+      "followUps": [
+        "Dlaczego baseline'y różnią się między macOS a Linuxem?",
+        "Jak włączyć visual testy do procesu review PR?"
+      ],
+      "links": [
+        {
+          "title": "Playwright: Visual comparisons",
+          "url": "https://playwright.dev/docs/test-snapshots"
+        },
+        {
+          "title": "Storybook: Visual tests",
+          "url": "https://storybook.js.org/docs/writing-tests/visual-testing"
+        }
+      ],
+      "tags": [
+        "testing",
+        "visual-regression",
+        "design-system"
+      ]
+    },
+    {
+      "id": "fe-testing-a11y-testing",
+      "level": "mid",
+      "question": "Jak automatyzować testy dostępności i jakie są ich ograniczenia?",
+      "questionEn": "How do you automate accessibility testing and what are its limits?",
+      "answer": "Warstwy: (1) **lint** – `eslint-plugin-jsx-a11y` / `vuejs-accessibility` łapią brak `alt`, złe role, `onClick` na `div`; (2) **testy komponentów** – zapytania `getByRole`/`getByLabelText` w Testing Library wymuszają poprawne role i nazwy dostępne; `jest-axe`/`vitest-axe` uruchamiają reguły axe-core na wyrenderowanym DOM; (3) **E2E** – `@axe-core/playwright` skanuje strony w różnych stanach (otwarty modal, błędy formularza); (4) **Storybook a11y addon** per komponent; (5) **Lighthouse CI** jako ogólny sygnał.\n\nOgraniczenia: narzędzia automatyczne wykrywają tylko część problemów WCAG (często szacuje się ok. 30–40%). Nie ocenią, czy `alt` jest sensowny, czy kolejność fokusu jest logiczna, czy komunikaty live region są zrozumiałe, czy da się obsłużyć widget samą klawiaturą, czy treść jest zrozumiała. Dlatego potrzebne są **testy manualne**: nawigacja klawiaturą, czytnik ekranu (NVDA, VoiceOver), powiększenie 200–400%, tryb wysokiego kontrastu – oraz testy z użytkownikami z niepełnosprawnościami.\n\nDobre praktyki: a11y w Definition of Done, testy klawiatury w Playwright (`page.keyboard.press('Tab')` + asercja fokusu).",
+      "example": "```ts\nimport AxeBuilder from \"@axe-core/playwright\";\nconst results = await new AxeBuilder({ page }).withTags([\"wcag2a\", \"wcag2aa\"]).analyze();\nexpect(results.violations).toEqual([]);\n```",
+      "followUps": [
+        "Jak przetestować focus trap w modalu?",
+        "Jakich problemów axe nie wykryje?"
+      ],
+      "links": [
+        {
+          "title": "Testing Library: About Queries",
+          "url": "https://testing-library.com/docs/api-queries"
+        },
+        {
+          "title": "W3C WAI: WCAG 2 Overview",
+          "url": "https://www.w3.org/WAI/standards-guidelines/wcag/"
+        }
+      ],
+      "tags": [
+        "testing",
+        "a11y"
+      ]
+    },
+    {
+      "id": "fe-testing-what-to-test-component",
+      "level": "mid",
+      "question": "Co testować w komponencie React/Vue, a czego nie?",
+      "questionEn": "What should and shouldn't you test in a React/Vue component?",
+      "answer": "**Testuj**: to, co widzi i robi użytkownik – renderowanie treści dla różnych props/stanów (loading, empty, error, success), interakcje i ich efekty (klik → zmiana UI, wywołanie callbacka z poprawnymi argumentami, request do API), walidację i komunikaty błędów, dostępność (role, nazwy, fokus), przypadki brzegowe (długi tekst, puste listy, brak uprawnień), integrację z routerem/store'em tam, gdzie ma znaczenie.\n\n**Nie testuj**: wewnętrznego state i metod komponentu, tego, który hook został wywołany, struktury DOM/klas CSS (chyba że to kontrakt), szczegółów bibliotek zewnętrznych (React, router – są przetestowane), trywialnych komponentów prezentacyjnych bez logiki (lepiej visual test w Storybooku), implementacji stylów.\n\nHeurystyka: „czy ten test zepsuje się przy refaktorze, który nie zmienia zachowania?” – jeśli tak, testuje implementację. I odwrotnie: „czy ten test zepsuje się, gdy zepsuję funkcjonalność?” – jeśli nie, daje fałszywe poczucie bezpieczeństwa.",
+      "followUps": [
+        "Jak przetestować komponent z kontekstem i routerem?",
+        "Kiedy testować custom hook osobno?"
+      ],
+      "links": [
+        {
+          "title": "Kent C. Dodds: Write tests. Not too many. Mostly integration.",
+          "url": "https://kentcdodds.com/blog/write-tests"
+        },
+        {
+          "title": "Testing Library: About Queries",
+          "url": "https://testing-library.com/docs/api-queries"
+        },
+        {
+          "title": "web.dev: What to test",
+          "url": "https://web.dev/articles/ta-what-to-test"
+        }
+      ],
+      "tags": [
+        "testing",
+        "react",
+        "vue"
+      ]
+    },
+    {
+      "id": "fe-testing-flaky-tests",
+      "level": "senior",
+      "question": "Skąd biorą się flaky testy i jak systemowo z nimi walczyć?",
+      "questionEn": "Where do flaky tests come from and how do you fight them systematically?",
+      "answer": "Flaky (niedeterministyczny) test przechodzi lub nie bez zmiany kodu. Fowler: niedeterministyczne testy są gorsze niż ich brak – uczą zespół ignorować czerwone buildy.\n\nPrzyczyny: (1) **asynchroniczność i timing** – sztywne `sleep`, brak czekania na stan, animacje, debounce, wyścig między requestem a asercją; (2) **brak izolacji** – współdzielony stan/dane między testami, kolejność wykonania, wspólna baza na stagingu, globalne mocki nieresetowane; (3) **zewnętrzne zależności** – niestabilne API, sieć, rate limiting; (4) **czas** – daty, strefy, „koniec miesiąca”; (5) **losowość** – generowane dane, kolejność kluczy; (6) **zasoby** – wycieki pamięci, przeciążony runner CI, równoległość, porty; (7) **środowisko** – różnice fontów/przeglądarek w testach wizualnych; (8) kruche selektory.\n\nStrategia: **wykrywaj** (retry + raportowanie flaky w CI, dashboard historii testów, uruchamianie testu N razy – `--repeat-each`), **kwarantannuj** szybko (osobny job, ticket z właścicielem i terminem), **naprawiaj przyczynę**, a nie dokładaj retry. Techniki: web-first assertions/auto-waiting, dane tworzone per test (unikalne id), izolowane konteksty, mockowanie zewnętrznych usług (MSW, `page.route`), fake timers i zamrożony czas, deterministyczne seedy, trace/wideo przy porażce. Kulturowo: flaky test to bug o wysokim priorytecie.",
+      "followUps": [
+        "Kiedy retry w CI jest akceptowalny?",
+        "Jak zaprojektować dane testowe dla równoległych testów E2E?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Eradicating Non-Determinism in Tests",
+          "url": "https://www.martinfowler.com/articles/nonDeterminism.html"
+        },
+        {
+          "title": "Playwright: Best Practices",
+          "url": "https://playwright.dev/docs/best-practices"
+        }
+      ],
+      "tags": [
+        "testing",
+        "flaky-tests",
+        "ci"
+      ]
+    },
+    {
+      "id": "fe-testing-test-strategy-large-app",
+      "level": "senior",
+      "question": "Jak zaprojektowałbyś strategię testów dla dużej aplikacji frontendowej rozwijanej przez kilka zespołów?",
+      "questionEn": "How would you design a testing strategy for a large frontend app developed by multiple teams?",
+      "answer": "1. **Statyka jako fundament**: TypeScript strict, ESLint (w tym a11y, react-hooks), typy generowane z kontraktu API (OpenAPI/GraphQL codegen) – całe klasy błędów eliminowane przed testami.\n2. **Unit** dla czystej logiki domenowej (formatowanie, kalkulacje, reducery, maszyny stanów) – szybkie, liczne.\n3. **Integracja komponentów/feature'ów** (Testing Library + MSW) jako główna warstwa – każdy feature testuje swoje scenariusze z mockowaną siecią.\n4. **Design system**: Storybook jako katalog + interaction tests + visual regression + a11y per komponent.\n5. **Kontrakty**: testy kontraktowe (np. Pact) lub walidacja odpowiedzi schematem, by mocki nie rozjechały się z backendem.\n6. **E2E**: kilkanaście–kilkadziesiąt testów krytycznych ścieżek biznesowych (smoke), na środowisku zbliżonym do produkcji; plus smoke po deployu i synthetic monitoring.\n7. **CI**: uruchamianie tylko testów dotkniętych zmianą (monorepo affected, Turborepo/Nx cache), równoległość/sharding, budżet czasu pipeline'u, raport flaky, blokowanie merge przy czerwonych testach.\n8. **Własność**: każdy zespół odpowiada za testy swoich modułów; wspólne fixtures, handlery MSW i konwencje w shared package.\n9. **Obserwowalność produkcji** (Sentry, RUM, feature flags z canary) jako uzupełnienie – część błędów wyłapiesz tylko na produkcji.\n\nMetryki: czas feedbacku, odsetek flaky, liczba regresji na produkcji – nie samo coverage.",
+      "followUps": [
+        "Jak zapobiec rozjechaniu mocków z rzeczywistym API?",
+        "Jak ograniczyć czas CI w monorepo?"
+      ],
+      "links": [
+        {
+          "title": "Kent C. Dodds: The Testing Trophy and Testing Classifications",
+          "url": "https://kentcdodds.com/blog/the-testing-trophy-and-testing-classifications"
+        },
+        {
+          "title": "Playwright: Best Practices",
+          "url": "https://playwright.dev/docs/best-practices"
+        },
+        {
+          "title": "Turborepo: Monorepo Handbook",
+          "url": "https://turborepo.dev/docs/handbook"
+        }
+      ],
+      "tags": [
+        "testing",
+        "strategy",
+        "architecture",
+        "ci"
+      ]
+    },
+    {
+      "id": "fe-testing-component-testing-real-browser",
+      "level": "senior",
+      "question": "jsdom vs testy komponentów w prawdziwej przeglądarce – jakie są trade-offy?",
+      "questionEn": "jsdom vs component testing in a real browser – what are the trade-offs?",
+      "answer": "**jsdom/happy-dom** (Vitest/Jest): implementacja DOM w Node. Zalety: bardzo szybkie, łatwe w CI, dojrzały ekosystem (Testing Library, MSW). Wady: **brak layoutu i renderowania** (`getBoundingClientRect` zwraca zera, brak CSS – `toBeVisible` nie wie o `display:none` z arkusza), brak lub niepełne API (`IntersectionObserver`, `ResizeObserver`, `matchMedia`, canvas, drag & drop, Web Components, focus w niektórych przypadkach), zdarzenia syntetyzowane, nie natywne. Testy mogą przechodzić, gdy w przeglądarce coś nie działa, i wymagają mocków polyfilli.\n\n**Prawdziwa przeglądarka** (Vitest Browser Mode z Playwright, Playwright Component Testing, Cypress CT, Storybook test runner): prawdziwy layout, CSS, zdarzenia, fokus, scroll, wiele silników. Wolniejsze (ale wciąż szybsze niż E2E), cięższa infrastruktura CI, czasem trudniejsza integracja z bundlerem i mockowaniem modułów.\n\nRekomendacja: logika i większość komponentów w jsdom; komponenty silnie zależne od layoutu, fokusu, wirtualizacji, drag & drop, canvas, animacji czy Web Components – w przeglądarce. Trend: Vitest Browser Mode jako domyślne środowisko dla testów komponentów w nowych projektach.",
+      "followUps": [
+        "Jak przetestować wirtualizowaną listę?",
+        "Dlaczego toBeVisible w jsdom bywa mylące?"
+      ],
+      "links": [
+        {
+          "title": "Playwright: Best Practices",
+          "url": "https://playwright.dev/docs/best-practices"
+        },
+        {
+          "title": "Kent C. Dodds: Unit vs Integration vs E2E Tests",
+          "url": "https://kentcdodds.com/blog/unit-vs-integration-vs-e2e-tests"
+        }
+      ],
+      "tags": [
+        "testing",
+        "tooling",
+        "browser"
+      ]
+    }
+  ]
+}

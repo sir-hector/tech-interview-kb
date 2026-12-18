@@ -1,0 +1,583 @@
+{
+  "domain": "frontend",
+  "category": "Architektury renderowania (SSR, hydracja, RSC)",
+  "categorySlug": "rendering-architecture",
+  "questions": [
+    {
+      "id": "fe-rendering-csr-ssr-ssg-isr",
+      "level": "junior",
+      "question": "Czym różnią się CSR, SSR, SSG i ISR?",
+      "questionEn": "What are the differences between CSR, SSR, SSG and ISR?",
+      "answer": "- **CSR (Client-Side Rendering)** – serwer wysyła pusty HTML + bundle JS; UI powstaje w przeglądarce. Proste hostowanie (CDN), bogata interaktywność, ale wolny pierwszy render na słabych urządzeniach, gorsze SEO i LCP.\n- **SSR (Server-Side Rendering)** – HTML generowany **na każde żądanie**; szybki FCP i dobre SEO, dane zawsze świeże, personalizacja. Koszt: obciążenie serwera, wyższy TTFB, potrzeba hydracji.\n- **SSG (Static Site Generation)** – HTML generowany **w czasie builda**, serwowany z CDN. Najszybszy TTFB, tani, bezpieczny; nie nadaje się do personalizacji i danych zmieniających się często (wymaga rebuildu).\n- **ISR (Incremental Static Regeneration)** – SSG z odświeżaniem: strona jest cache'owana i regenerowana w tle po czasie `revalidate` lub na żądanie (on-demand revalidation), model *stale-while-revalidate*.\n\nNowoczesne frameworki (Next.js, Nuxt, Astro) pozwalają mieszać strategie **per route** (hybrid rendering). Rekruter chce usłyszeć dobór strategii do typu strony: landing/blog → SSG/ISR, dashboard za loginem → CSR/SSR, sklep → ISR + streaming dla części dynamicznych.",
+      "followUps": [
+        "Którą strategię wybrałbyś dla strony produktu w e-commerce?",
+        "Co to jest stale-while-revalidate?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        },
+        {
+          "title": "Nuxt docs: Rendering Modes",
+          "url": "https://nuxt.com/docs/guide/concepts/rendering"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "ssr",
+        "ssg"
+      ]
+    },
+    {
+      "id": "fe-rendering-hydration",
+      "level": "junior",
+      "question": "Czym jest hydracja (hydration) i dlaczego bywa kosztowna?",
+      "questionEn": "What is hydration and why can it be expensive?",
+      "answer": "Hydracja to proces, w którym framework po stronie klienta „ożywia” HTML wygenerowany na serwerze: ładuje JS komponentów, **ponownie wykonuje renderowanie** całego drzewa, dopasowuje wynik do istniejącego DOM i podpina event handlery oraz state. W React: `hydrateRoot(container, <App />)`.\n\nKoszty: (1) trzeba pobrać i sparsować JS **dla całej strony**, także dla statycznych fragmentów; (2) render wykonuje się dwa razy (serwer + klient); (3) dopóki hydracja się nie skończy, strona *wygląda* na interaktywną, ale kliknięcia nie działają (*uncanny valley*), co pogarsza INP/TTI; (4) dane muszą być zserializowane do HTML, by klient wyrenderował to samo.\n\nOdpowiedzią są: progressive/partial hydration, islands, selective hydration (React 18), React Server Components (komponenty bez JS po stronie klienta) i resumability (Qwik – brak hydracji). Dobra odpowiedź wymienia „uncanny valley” i fakt, że koszt hydracji skaluje się z rozmiarem całej strony.",
+      "example": "```tsx\nimport { hydrateRoot } from \"react-dom/client\";\nhydrateRoot(document.getElementById(\"root\")!, <App initialData={window.__DATA__} />);\n```",
+      "followUps": [
+        "Co to jest hydration mismatch?",
+        "Jak zmniejszyć koszt hydracji?"
+      ],
+      "links": [
+        {
+          "title": "React docs: hydrateRoot",
+          "url": "https://react.dev/reference/react-dom/client/hydrateRoot"
+        },
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "hydration",
+        "ssr",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-rendering-hydration-mismatch",
+      "level": "mid",
+      "question": "Co powoduje hydration mismatch i jak go naprawić?",
+      "questionEn": "What causes hydration mismatches and how do you fix them?",
+      "answer": "Mismatch to sytuacja, gdy HTML z serwera różni się od tego, co klient wyrenderował przy hydracji. React traktuje to jako **błąd** – w dev ostrzega, a przy poważnej niezgodności porzuca serwerowy HTML i renderuje poddrzewo (lub cały root) od nowa po stronie klienta, tracąc korzyści SSR.\n\nTypowe przyczyny: `Date.now()`, `new Date().toLocaleString()` (różne strefy/locale), `Math.random()`/generowane id, sprawdzanie `typeof window` w renderze, dane z `localStorage`, różne dane (serwer pobrał inną wersję), niepoprawne zagnieżdżenie HTML (`<div>` w `<p>`, który parser przeglądarki „naprawia”), rozszerzenia przeglądarki modyfikujące DOM.\n\nNaprawa: renderowanie **deterministyczne** (patrz deterministic rendering), `useId` dla identyfikatorów, przekazanie tych samych danych/locale/strefy do klienta, wartości zależne od klienta ustawiane w `useEffect` po hydracji (lub `useSyncExternalStore` z `getServerSnapshot`), komponenty client-only (`dynamic(..., { ssr: false })`, `<ClientOnly>` w Nuxt), a dla nieuniknionych różnic tekstu – `suppressHydrationWarning` na pojedynczym elemencie.",
+      "example": "```tsx\nfunction LocalTime({ iso }: { iso: string }) {\n  const [text, setText] = useState<string | null>(null);\n  useEffect(() => setText(new Date(iso).toLocaleTimeString()), [iso]);\n  return <time dateTime={iso}>{text ?? iso.slice(11, 16)}</time>;\n}\n```",
+      "followUps": [
+        "Dlaczego `<div>` w `<p>` daje mismatch?",
+        "Czym jest useId i dlaczego rozwiązuje problem z id?"
+      ],
+      "links": [
+        {
+          "title": "React docs: hydrateRoot",
+          "url": "https://react.dev/reference/react-dom/client/hydrateRoot"
+        },
+        {
+          "title": "Next.js docs: React hydration error",
+          "url": "https://nextjs.org/docs/messages/react-hydration-error"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "hydration",
+        "ssr",
+        "debugging"
+      ]
+    },
+    {
+      "id": "fe-rendering-progressive-partial-hydration",
+      "level": "mid",
+      "question": "Czym różnią się progressive hydration, partial hydration i selective hydration?",
+      "questionEn": "What is the difference between progressive, partial and selective hydration?",
+      "answer": "- **Progressive hydration** – cała strona jest drzewem jednej aplikacji, ale hydratujemy ją **stopniowo**, w kolejności priorytetów lub warunków (komponent widoczny w viewport, idle, interakcja). JS nadal dotyczy całego drzewa, tylko rozłożony w czasie.\n- **Partial hydration** – hydratujemy **tylko interaktywne części**; statyczne fragmenty nigdy nie dostają JS. Najczęściej realizowane jako islands architecture (Astro, Fresh, Marko) albo przez React Server Components (komponenty serwerowe nie są hydratowane).\n- **Selective hydration** (React 18) – konkretna implementacja w React: dzięki granicom `<Suspense>` różne części drzewa hydratują się **niezależnie**, gdy ich kod i HTML są gotowe, a React **priorytetyzuje** tę część, w którą użytkownik kliknął.\n\nWspólny cel: skrócić czas do interaktywności i zmniejszyć ilość JS. Terminologia bywa myląca – „partial hydration” w Astro to w praktyce islands. Na rozmowie warto rozróżnić „ile JS wysyłamy” (partial) od „kiedy go wykonujemy” (progressive/selective).",
+      "followUps": [
+        "Czy React Server Components to forma partial hydration?",
+        "Jak Astro realizuje progressive hydration przez client:visible?"
+      ],
+      "links": [
+        {
+          "title": "patterns.dev: Progressive Hydration",
+          "url": "https://patterns.dev/react/progressive-hydration"
+        },
+        {
+          "title": "patterns.dev: Islands Architecture",
+          "url": "https://patterns.dev/vanilla/islands-architecture"
+        },
+        {
+          "title": "patterns.dev: Selective Hydration",
+          "url": "https://www.patterns.dev/react/react-selective-hydration"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "hydration",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-rendering-islands-architecture",
+      "level": "mid",
+      "question": "Czym jest islands architecture i kiedy ją wybrać?",
+      "questionEn": "What is islands architecture and when should you choose it?",
+      "answer": "Islands architecture (spopularyzowana przez Jasona Millera i Astro) traktuje stronę jako **statyczny HTML wyrenderowany na serwerze**, w którym osadzone są niezależne **„wyspy” interaktywności** – każda ma własny skrypt i hydratuje się oddzielnie. W przeciwieństwie do progressive hydration nie ma jednego drzewa aplikacji po stronie klienta.\n\nW Astro: komponenty domyślnie renderują się do HTML bez JS; wyspę tworzy dyrektywa `client:*` – `client:load` (od razu), `client:idle` (gdy przeglądarka bezczynna), `client:visible` (w viewport), `client:media` (media query), `client:only` (tylko klient). Wyspy mogą być w różnych frameworkach (React, Vue, Svelte) i komunikować się przez współdzielony store (np. nanostores) lub eventy.\n\nKiedy: strony **content-heavy** z niewielką interaktywnością – blogi, dokumentacja, marketing, e-commerce listingi. Mniej pasuje do aplikacji typu dashboard/edytor z globalnym, gęsto współdzielonym stanem i nawigacją SPA (choć View Transitions i server islands łagodzą ograniczenia).\n\nPlusy: minimalny JS, świetne Core Web Vitals, izolacja błędów. Minusy: współdzielenie stanu między wyspami, brak „app-like” przejść domyślnie.",
+      "example": "```astro\n---\nimport Header from \"../components/Header.astro\";      // 0 KB JS\nimport Cart from \"../components/Cart.tsx\";\n---\n<Header />\n<Cart client:visible />   <!-- wyspa, hydratuje się po pojawieniu w viewport -->\n```",
+      "followUps": [
+        "Jak wyspy mogą dzielić stan?",
+        "Czym islands różnią się od micro-frontendów?"
+      ],
+      "links": [
+        {
+          "title": "patterns.dev: Islands Architecture",
+          "url": "https://patterns.dev/vanilla/islands-architecture"
+        },
+        {
+          "title": "Astro docs: Islands architecture",
+          "url": "https://docs.astro.build/en/concepts/islands"
+        },
+        {
+          "title": "Astro docs: Template directives reference",
+          "url": "https://docs.astro.build/en/reference/directives-reference"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "islands",
+        "astro"
+      ]
+    },
+    {
+      "id": "fe-rendering-streaming-ssr",
+      "level": "mid",
+      "question": "Jak działa streaming SSR i co daje w porównaniu z klasycznym SSR?",
+      "questionEn": "How does streaming SSR work and what does it improve over classic SSR?",
+      "answer": "Klasyczny SSR (`renderToString`) to „wszystko albo nic”: serwer musi **pobrać wszystkie dane**, wyrenderować całą stronę i dopiero wtedy wysłać HTML; klient musi pobrać cały JS i zhydratować całość. Najwolniejszy fragment blokuje wszystko.\n\n**Streaming SSR** (`renderToPipeableStream` / `renderToReadableStream` w React 18+) wysyła HTML **w kawałkach** przez chunked transfer: najpierw „shell” (layout, nawigacja, fallbacki Suspense), a potem, gdy dane dla kolejnych granic `<Suspense>` są gotowe, dosyła ich HTML razem z małym inline `<script>`, który wstawia treść w miejsce fallbacku (bez czekania na JS frameworka).\n\nZyski: lepszy TTFB i FCP, wolne zapytania nie blokują reszty, przeglądarka może wcześniej pobierać zasoby. W połączeniu z selective hydration części strony stają się interaktywne niezależnie. W Next.js App Router streaming działa domyślnie (`loading.js` = granica Suspense wokół strony).\n\nPułapki: status HTTP i nagłówki muszą być ustalone przed wysłaniem shell'a (błąd po rozpoczęciu streamu → obsługa w HTML), niektóre proxy/CDN buforują odpowiedzi, SEO-krytyczna treść powinna być w shellu lub szybko dostępna.",
+      "followUps": [
+        "Co się dzieje, jeśli błąd wystąpi po wysłaniu shell'a?",
+        "Jak streaming wpływa na status 404/redirect?"
+      ],
+      "links": [
+        {
+          "title": "patterns.dev: Streaming SSR",
+          "url": "https://patterns.dev/react/streaming-ssr"
+        },
+        {
+          "title": "React 18 WG: New Suspense SSR Architecture",
+          "url": "https://github.com/reactwg/react-18/discussions/37"
+        },
+        {
+          "title": "Next.js docs: Streaming",
+          "url": "https://nextjs.org/docs/app/guides/streaming"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "ssr",
+        "streaming",
+        "react"
+      ]
+    },
+    {
+      "id": "fe-rendering-selective-hydration",
+      "level": "senior",
+      "question": "Jak działa selective hydration w React 18 i jak React priorytetyzuje interakcje użytkownika?",
+      "questionEn": "How does selective hydration work in React 18 and how does React prioritize user interactions?",
+      "answer": "Selective hydration opiera się na granicach `<Suspense>`: każda granica jest **niezależną jednostką hydracji**. Dzięki temu React nie musi czekać na kod i HTML całej strony – może zhydratować shell i te boundaries, które są gotowe, a resztę później (wraz z `React.lazy` dla code splittingu).\n\nPriorytetyzacja: jeśli użytkownik kliknie (lub wykona inny *discrete event*) w części, która jeszcze nie jest zhydratowana, React **rejestruje zdarzenie** (event replay na rootcie), **podnosi priorytet** hydracji tej granicy (i jej przodków), synchronicznie ją hydratuje, a następnie **odtwarza zdarzenie**, by handler się wykonał. Inne, niewidoczne lub nieużywane części hydratują się w tle z niższym priorytetem (time slicing, więc główny wątek nie jest blokowany).\n\nWymagania i pułapki: treść poza jakąkolwiek granicą Suspense hydratuje się razem z rootem (jedna duża jednostka); mismatch wewnątrz granicy powoduje client render tylko tej granicy; ciągłe zdarzenia (hover, scroll) nie są odtwarzane jak kliknięcia. Architektonicznie: rozmieszczaj granice tak, by krytyczne interaktywne elementy (nawigacja, CTA) mogły się zhydratować szybko.",
+      "followUps": [
+        "Czym jest event replay przy hydracji?",
+        "Jak połączyć selective hydration z React.lazy?"
+      ],
+      "links": [
+        {
+          "title": "React 18 WG: New Suspense SSR Architecture",
+          "url": "https://github.com/reactwg/react-18/discussions/37"
+        },
+        {
+          "title": "patterns.dev: Selective Hydration",
+          "url": "https://www.patterns.dev/react/react-selective-hydration"
+        },
+        {
+          "title": "React docs: hydrateRoot",
+          "url": "https://react.dev/reference/react-dom/client/hydrateRoot"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "hydration",
+        "react",
+        "concurrency"
+      ]
+    },
+    {
+      "id": "fe-rendering-suspense-boundaries",
+      "level": "mid",
+      "question": "Jak projektować granice Suspense (Suspense boundaries) na stronie?",
+      "questionEn": "How do you design Suspense boundaries on a page?",
+      "answer": "Granica `<Suspense fallback>` definiuje **jednostkę ładowania**: wszystko wewnątrz pokazuje się razem, gdy wszystkie zawieszone dzieci są gotowe. Zasady projektowania:\n\n1. **Myśl o designie, nie o komponentach** – granice powinny odpowiadać sekcjom, które użytkownik postrzega jako całość (sidebar, feed, komentarze), a nie każdemu komponentowi pobierającemu dane („popcorn UI” z dziesiątkami spinnerów).\n2. **Najważniejsza treść poza wolnymi danymi** – shell i treść krytyczna dla LCP/SEO renderują się natychmiast; wolne, mniej ważne sekcje (rekomendacje, komentarze) w osobnych granicach.\n3. **Zagnieżdżanie** dla sekwencyjnego odsłaniania: zewnętrzna granica dla szkieletu strony, wewnętrzne dla szczegółów.\n4. **Fallbacki jako skeletony** o stabilnych wymiarach – unikamy CLS.\n5. **Transitions dla nawigacji** – przy przejściu `startTransition` React nie chowa już widocznej treści za fallback.\n6. Na serwerze granice wyznaczają też **punkty streamingu i selective hydration**.\n7. Łącz z **Error Boundaries** w tych samych miejscach (loading + error dla sekcji).\n\nW Next.js `loading.js` to automatyczna granica dla całej strony, ale docs zalecają umieszczać Suspense bliżej niecache'owanych danych.",
+      "example": "```tsx\n<Layout>\n  <ProductDetails id={id} />               {/* krytyczne, bez granicy */}\n  <Suspense fallback={<ReviewsSkeleton />}>\n    <Reviews id={id} />                     {/* wolne */}\n  </Suspense>\n  <Suspense fallback={<RecsSkeleton />}>\n    <Recommendations id={id} />\n  </Suspense>\n</Layout>\n```",
+      "followUps": [
+        "Co to jest popcorn UI?",
+        "Jak Suspense zachowuje się przy nawigacji w transition?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Suspense",
+          "url": "https://react.dev/reference/react/Suspense"
+        },
+        {
+          "title": "Next.js docs: Data Fetching and Streaming",
+          "url": "https://nextjs.org/docs/app/getting-started/data-fetching-and-streaming"
+        },
+        {
+          "title": "Next.js docs: loading.js",
+          "url": "https://nextjs.org/docs/app/api-reference/file-conventions/loading"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "suspense",
+        "ux"
+      ]
+    },
+    {
+      "id": "fe-rendering-render-waterfalls",
+      "level": "mid",
+      "question": "Czym są render waterfalls (network waterfalls) i jak je eliminować?",
+      "questionEn": "What are render (network) waterfalls and how do you eliminate them?",
+      "answer": "Waterfall to sytuacja, w której requesty wykonują się **sekwencyjnie zamiast równolegle**, bo każdy kolejny startuje dopiero po wyrenderowaniu komponentu, który go inicjuje. Klasyczny przykład: `<Page>` pobiera usera w `useEffect` → po odpowiedzi renderuje `<Posts>`, który pobiera posty → potem `<Comments>`. Trzy round-tripy zamiast jednego. Do tego dochodzi waterfall kodu: lazy chunk komponentu → dopiero potem jego dane.\n\nSposoby eliminacji:\n1. **Fetch-on-render → render-as-you-fetch**: startuj requesty jak najwcześniej (w loaderze routera, w handlerze nawigacji, przy hover/prefetch), a komponenty tylko czytają wynik (Suspense, `use`).\n2. **Równoległość**: `Promise.all`, kilka zapytań w jednym komponencie/loaderze; w RSC – uruchom promise'y przed `await`.\n3. **Przeniesienie fetchowania na serwer** (loader, RSC) – round-tripy w sieci serwerowej są krótsze; jeden request klienta zamiast kilku.\n4. **Agregacja API** (BFF, GraphQL) – jeden request z pełnymi danymi widoku.\n5. **Preload kodu i danych razem** – route-based splitting z prefetchem danych.\n6. Narzędzia: zakładka Network/Performance, waterfall w DevTools, React DevTools „suspended by”.\n\nReact 19 przy zawieszeniu pre-renderuje rodzeństwo, co redukuje część waterfalli między siblingami, ale nie rodzic → dziecko.",
+      "example": "```ts\n// RSC / loader: równolegle zamiast sekwencyjnie\nconst [user, posts] = await Promise.all([getUser(id), getPosts(id)]);\n```",
+      "followUps": [
+        "Co to jest render-as-you-fetch?",
+        "Jak router (TanStack Router, React Router) pomaga unikać waterfalli?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Suspense",
+          "url": "https://react.dev/reference/react/Suspense"
+        },
+        {
+          "title": "Next.js docs: Data Fetching and Streaming",
+          "url": "https://nextjs.org/docs/app/getting-started/data-fetching-and-streaming"
+        },
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "performance",
+        "data-fetching"
+      ]
+    },
+    {
+      "id": "fe-rendering-rsc",
+      "level": "mid",
+      "question": "Czym są React Server Components i czym różnią się od SSR?",
+      "questionEn": "What are React Server Components and how do they differ from SSR?",
+      "answer": "**React Server Components (RSC)** to komponenty, które wykonują się **wyłącznie na serwerze** (lub w czasie builda) i **nigdy nie trafiają do bundla klienta**. Mogą być `async`, bezpośrednio czytać z bazy/plików, używać sekretów i ciężkich bibliotek (markdown, highlighting) bez kosztu JS w przeglądarce. Ich wynikiem jest serializowany format (*RSC payload*), opisujący drzewo UI z „dziurami” na **Client Components** (oznaczone `'use client'`), które są normalnie hydratowane.\n\nRóżnica względem SSR: SSR to technika renderowania **dowolnych** komponentów do HTML dla pierwszego żądania – kod nadal jest wysyłany i hydratowany na kliencie. RSC to nowy **typ komponentu** – nie mają state, effectów ani handlerów, a przy nawigacji serwer przesyła nowy payload RSC (nie HTML), który React scala z istniejącym drzewem, zachowując state Client Components. Oba mechanizmy się uzupełniają: w Next.js App Router RSC + SSR + streaming działają razem.\n\nOgraniczenia: props przekazywane z Server do Client Component muszą być **serializowalne** (bez funkcji, z wyjątkiem Server Functions); Client Component nie może importować Server Component (ale może go dostać jako `children`). Mutacje realizuje się przez **Server Functions** (`'use server'`).",
+      "example": "```tsx\n// app/products/page.tsx – Server Component\nimport { db } from \"@/lib/db\";\nimport AddToCart from \"./AddToCart\"; // 'use client'\nexport default async function Page() {\n  const products = await db.product.findMany();\n  return products.map(p => <div key={p.id}>{p.name}<AddToCart id={p.id} /></div>);\n}\n```",
+      "followUps": [
+        "Jak przekazać Server Component do Client Component?",
+        "Co to jest RSC payload?"
+      ],
+      "links": [
+        {
+          "title": "React docs: 'use client'",
+          "url": "https://react.dev/reference/rsc/use-client"
+        },
+        {
+          "title": "React docs: Directives (RSC)",
+          "url": "https://react.dev/reference/rsc/directives"
+        },
+        {
+          "title": "Next.js docs: use client",
+          "url": "https://nextjs.org/docs/app/api-reference/directives/use-client"
+        }
+      ],
+      "tags": [
+        "react",
+        "rsc",
+        "rendering",
+        "nextjs"
+      ]
+    },
+    {
+      "id": "fe-rendering-rsc-boundaries",
+      "level": "senior",
+      "question": "Jak projektujesz granicę server/client w aplikacji z React Server Components? Jakie są pułapki?",
+      "questionEn": "How do you design the server/client boundary in an RSC app? What are the pitfalls?",
+      "answer": "Zasady: (1) **`'use client'` to granica modułu**, nie pojedynczego komponentu – wszystko importowane z pliku klienta (transitive dependencies) trafia do bundla klienta. Dlatego granice stawiaj **jak najniżej**, na liściach interaktywnych (przycisk, formularz, wykres), a nie na layoutach. (2) **Wzorzec „donut”**: Client Component przyjmuje `children`/sloty, w które serwer wstawia Server Components – interaktywna ramka, serwerowa treść. (3) **Serializacja**: props przez granicę muszą być serializowalne (prymitywy, obiekty, Date, Map/Set, promise, JSX; nie klasy, nie funkcje poza Server Functions). Przekazuj minimum danych – wszystko trafia do payloadu i HTML. (4) **Bezpieczeństwo**: dane przekazane do klienta są publiczne; używaj `server-only` w modułach z sekretami; Server Functions to **publiczne endpointy** – waliduj input i autoryzuj w każdym wywołaniu. (5) **Context i biblioteki**: providery kontekstu muszą być Client Components; wiele bibliotek wymaga wrappera `'use client'`.\n\nPułapki: przypadkowe wciągnięcie ciężkiej biblioteki do bundla klienta przez import w pliku `'use client'`; waterfalle w zagnieżdżonych async Server Components; mylenie cache'owania danych z cache'owaniem renderu; zbyt duże payloady RSC; oczekiwanie, że Server Component odświeży się sam (wymaga `router.refresh()`/revalidacji).",
+      "followUps": [
+        "Jak zabezpieczyć Server Function?",
+        "Jak sprawdzić, co trafiło do bundla klienta?"
+      ],
+      "links": [
+        {
+          "title": "React docs: 'use client'",
+          "url": "https://react.dev/reference/rsc/use-client"
+        },
+        {
+          "title": "React docs: Directives (RSC)",
+          "url": "https://react.dev/reference/rsc/directives"
+        },
+        {
+          "title": "Next.js docs: use client",
+          "url": "https://nextjs.org/docs/app/api-reference/directives/use-client"
+        }
+      ],
+      "tags": [
+        "react",
+        "rsc",
+        "architecture",
+        "security"
+      ]
+    },
+    {
+      "id": "fe-rendering-edge-rendering",
+      "level": "senior",
+      "question": "Czym jest edge rendering i kiedy ma sens? Jakie ma ograniczenia?",
+      "questionEn": "What is edge rendering, when does it make sense and what are its limitations?",
+      "answer": "Edge rendering to wykonywanie SSR/middleware w **lokalizacjach CDN blisko użytkownika** (Cloudflare Workers, Vercel/Netlify Edge, Deno Deploy) zamiast w jednym regionie. Środowisko to zwykle lekki runtime oparty na V8 isolates z Web APIs (`fetch`, `Request`, `Response`, Web Streams) – szybki cold start, niski koszt.\n\nKiedy ma sens: personalizacja i logika na krawędzi, która **nie potrzebuje dalekiej bazy** – A/B testy, geolokalizacja, i18n redirect, autoryzacja tokenu, rewrite'y, feature flags, renderowanie stron z danych cache'owanych na edge (KV, replikowane bazy). Zysk: niższy TTFB.\n\nOgraniczenia i pułapki: (1) **odległość od danych** – jeśli render robi kilka zapytań do bazy w `us-east-1`, renderowanie w Warszawie jest *wolniejsze* (każdy round-trip przez ocean); stąd regionalne funkcje „blisko danych” często wygrywają; (2) ograniczone API (brak pełnego Node, natywnych modułów, często brak TCP do baz), limity CPU/pamięci/rozmiaru bundla; (3) trudniejsze debugowanie i obserwowalność. W Next.js edge runtime był opcją `runtime = 'edge'`, ale nie wspierał ISR, a nowe wersje (16.3+) wycofują to ustawienie na rzecz modelu Node/fluid compute i middleware – warto znać ten trend.\n\nDobra odpowiedź: edge dla lekkiej logiki i statycznych/cache'owanych danych, render dynamiczny blisko bazy, a całość połączona streamingiem i cache'em.",
+      "followUps": [
+        "Dlaczego render na edge może być wolniejszy niż w jednym regionie?",
+        "Co nadaje się do middleware na edge?"
+      ],
+      "links": [
+        {
+          "title": "Next.js docs: Edge Runtime",
+          "url": "https://nextjs.org/docs/app/api-reference/edge"
+        },
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "edge",
+        "performance",
+        "architecture"
+      ]
+    },
+    {
+      "id": "fe-rendering-resumability",
+      "level": "senior",
+      "question": "Czym jest resumability (Qwik) i czym różni się od hydracji?",
+      "questionEn": "What is resumability (Qwik) and how does it differ from hydration?",
+      "answer": "Hydracja **powtarza (replay)** pracę serwera po stronie klienta: pobiera kod komponentów, wykonuje je ponownie, odbudowuje drzewo i state, podpina listenery. Koszt jest proporcjonalny do rozmiaru strony – zanim cokolwiek zadziała, trzeba wykonać dużo JS.\n\n**Resumability** (Qwik) pozwala **wznowić** wykonanie od miejsca, gdzie serwer skończył, bez ponownego uruchamiania komponentów. Serwer **serializuje do HTML** stan aplikacji, graf reaktywności i powiązania listenerów (np. atrybuty `on:click=\"chunk.js#symbol\"`). Na kliencie ładuje się tylko maleńki globalny loader (~1 KB), który deleguje zdarzenia; dopiero przy interakcji pobiera **dokładnie ten fragment kodu**, który obsługuje dane zdarzenie (kompilator Qwik automatycznie dzieli kod na symbole `$`). Startowy JS jest O(1), niezależny od wielkości strony.\n\nTrade-offy: wymóg **serializowalności** wszystkiego, co przekracza granicę serwer/klient (closures przechwytujące tylko serializowalne wartości); możliwe opóźnienie przy *pierwszej* interakcji (pobranie chunka – łagodzone prefetchem przez service worker / modulepreload); mniejszy ekosystem; inny model mentalny.\n\nNa rozmowie: resumability eliminuje „uncanny valley” hydracji, RSC i islands ograniczają **co** hydratujemy, a resumability eliminuje sam krok hydracji.",
+      "followUps": [
+        "Jak Qwik obsługuje pierwsze kliknięcie, zanim pobierze kod?",
+        "Porównaj resumability z RSC."
+      ],
+      "links": [
+        {
+          "title": "Qwik docs: Resumable vs. Hydration",
+          "url": "https://qwik.dev/docs/concepts/resumable/"
+        },
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "hydration",
+        "qwik",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-rendering-deterministic-rendering",
+      "level": "senior",
+      "question": "Czym jest deterministic rendering i dlaczego jest kluczowy dla SSR, hydracji i testów?",
+      "questionEn": "What is deterministic rendering and why is it crucial for SSR, hydration and tests?",
+      "answer": "Deterministyczny render oznacza, że **te same wejścia (props, state, dane, kontekst) zawsze dają ten sam output**, niezależnie od środowiska, czasu i liczby wywołań. To czysta funkcja `UI = f(state)`.\n\nDlaczego ważne: (1) **SSR + hydracja** – klient musi wyrenderować identyczny HTML jak serwer, inaczej hydration mismatch; (2) **concurrent rendering** – React może wywołać render wielokrotnie lub go porzucić, efekty uboczne w renderze dają błędy; (3) **testy i visual regression** – niedeterministyczne UI (daty, animacje, losowość) daje flaky snapshoty; (4) **cache'owanie** (SSG/ISR, RSC) – wynik musi być powtarzalny; (5) **React Compiler** zakłada czystość.\n\nŹródła niedeterminizmu i środki zaradcze:\n- czas (`Date.now()`, strefy) → przekaż „now” jako dane z serwera, formatuj z jawnym `timeZone`/locale;\n- losowość/id → `useId`, seedowany RNG, id z danych;\n- środowisko (`window`, `navigator`, `localStorage`, viewport) → odczyt po hydracji, `useSyncExternalStore` z `getServerSnapshot`, media queries w CSS zamiast JS;\n- kolejność iteracji / niestabilne sortowanie → jawne sortowanie ze stabilnym kluczem;\n- mutacje współdzielonych obiektów w renderze → immutability;\n- różne wersje danych serwer/klient → serializacja danych użytych w SSR do HTML.\n\nW testach: fake timers, zamrożony czas, wyłączone animacje, stałe fonty i viewport.",
+      "followUps": [
+        "Jak sformatować datę bez mismatchu?",
+        "Jak zapewnić determinizm w testach wizualnych?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Rules of React",
+          "url": "https://react.dev/reference/rules"
+        },
+        {
+          "title": "React docs: hydrateRoot",
+          "url": "https://react.dev/reference/react-dom/client/hydrateRoot"
+        },
+        {
+          "title": "Martin Fowler: Eradicating Non-Determinism in Tests",
+          "url": "https://www.martinfowler.com/articles/nonDeterminism.html"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "ssr",
+        "hydration",
+        "testing"
+      ]
+    },
+    {
+      "id": "fe-rendering-framework-comparison",
+      "level": "mid",
+      "question": "Porównaj Next.js, Nuxt i Astro – kiedy wybrałbyś który?",
+      "questionEn": "Compare Next.js, Nuxt and Astro – when would you choose each?",
+      "answer": "**Next.js** (React): App Router oparty na React Server Components, streaming, Server Actions, wbudowane cache'owanie i ISR, middleware. Najlepszy dla złożonych aplikacji React z mieszanką statycznych i dynamicznych stron (e-commerce, SaaS). Minusy: złożoność modelu cache/RSC, silne powiązanie z ekosystemem Vercel (choć da się hostować gdzie indziej).\n\n**Nuxt** (Vue): universal rendering (SSR + hydracja) domyślnie, **hybrid rendering per route** przez `routeRules` (`prerender`, `swr`, `isr`, `ssr: false`), serwer Nitro (deploy na wiele platform, w tym edge), auto-importy, moduły, `useFetch`/`useAsyncData` z deduplikacją danych SSR → klient, server components/islands (`<NuxtIsland>`). Wybór, gdy zespół jest w Vue lub ceni konwencje i DX.\n\n**Astro**: content-first, **islands architecture**, domyślnie zero JS, obsługa komponentów wielu frameworków, content collections, SSG z opcjonalnym SSR, server islands. Najlepszy dla blogów, dokumentacji, marketingu, stron, gdzie liczą się Core Web Vitals; słabszy do mocno interaktywnych SPA.\n\nKryteria wyboru: typ treści (content vs app), stack zespołu, wymagania SEO/perf, model hostingu, dojrzałość ekosystemu. Dobra odpowiedź nie ogłasza „zwycięzcy”, tylko dopasowuje do kontekstu.",
+      "example": "```ts\n// nuxt.config.ts – hybrid rendering\nexport default defineNuxtConfig({\n  routeRules: {\n    \"/\": { prerender: true },\n    \"/blog/**\": { isr: 3600 },\n    \"/admin/**\": { ssr: false },\n  },\n});\n```",
+      "followUps": [
+        "Jak Nuxt przenosi dane z SSR do klienta bez podwójnego fetchu?",
+        "Jakie są koszty App Routera w Next.js?"
+      ],
+      "links": [
+        {
+          "title": "Nuxt docs: Rendering Modes",
+          "url": "https://nuxt.com/docs/guide/concepts/rendering"
+        },
+        {
+          "title": "Astro docs: Islands architecture",
+          "url": "https://docs.astro.build/en/concepts/islands"
+        },
+        {
+          "title": "Next.js docs: Streaming",
+          "url": "https://nextjs.org/docs/app/guides/streaming"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "nextjs",
+        "nuxt",
+        "astro"
+      ]
+    },
+    {
+      "id": "fe-rendering-csr-seo-perf",
+      "level": "junior",
+      "question": "Jakie są wady czystego SPA (CSR) pod kątem SEO i wydajności?",
+      "questionEn": "What are the SEO and performance downsides of a pure CSR SPA?",
+      "answer": "W czystym CSR serwer zwraca prawie pusty `<div id=\"root\">` i bundle JS. Konsekwencje: (1) **wolny pierwszy render** – przeglądarka musi pobrać, sparsować i wykonać JS, a dopiero potem pobrać dane (waterfall), co pogarsza **FCP i LCP**, zwłaszcza na słabych telefonach; (2) **SEO** – Googlebot renderuje JS, ale z opóźnieniem i nie zawsze; inne crawlery i podglądy linków (Open Graph w Slacku/Facebooku) często w ogóle nie wykonują JS; (3) duże bundle obciążają **INP**; (4) brak treści przy błędzie JS.\n\nZalety CSR: proste hostowanie statyczne, szybkie przejścia po pierwszym załadowaniu, dobre dla aplikacji za logowaniem (dashboardy), gdzie SEO nie ma znaczenia.\n\nMitigacje: prerendering/SSG dla stron publicznych, code splitting, SSR dla krytycznych tras, meta tagi generowane na serwerze.",
+      "followUps": [
+        "Kiedy CSR jest w pełni wystarczający?",
+        "Czym jest prerendering?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "seo",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-rendering-isr-revalidation",
+      "level": "mid",
+      "question": "Jak działa ISR i on-demand revalidation? Jakie są pułapki cache'owania?",
+      "questionEn": "How do ISR and on-demand revalidation work? What are the caching pitfalls?",
+      "answer": "ISR serwuje stronę z cache (jak SSG), a po upływie `revalidate` sekund **pierwsze żądanie dostaje starą wersję**, jednocześnie wyzwalając regenerację w tle; kolejne żądania dostają nową (*stale-while-revalidate*). **On-demand revalidation** pozwala unieważnić konkretną ścieżkę lub tag (`revalidatePath`, `revalidateTag` w Next.js) np. z webhooka CMS-a po publikacji treści – świeżość bez rebuildu i bez krótkiego TTL.\n\nPułapki: (1) użytkownik może zobaczyć nieaktualne dane (np. cena, stan magazynu) – dane krytyczne pobieraj dynamicznie lub streamuj osobno; (2) wielowarstwowy cache (CDN, cache frameworka, cache danych, cache przeglądarki, router cache klienta) – trudno ustalić, gdzie wisi stara wersja; (3) personalizacja – nie cache'uj odpowiedzi zależnych od cookies bez `Vary`/segmentacji; (4) *thundering herd* przy jednoczesnym wygaśnięciu wielu stron; (5) regeneracja nie działa w każdym runtime/hostingu (np. edge runtime w Next.js nie wspierał ISR).\n\nW Nuxt odpowiednikiem są `routeRules` z `swr`/`isr`.",
+      "followUps": [
+        "Jak pokazać aktualną cenę na stronie produktu generowanej przez ISR?",
+        "Jakie warstwy cache występują w Next.js?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        },
+        {
+          "title": "Nuxt docs: defineRouteRules",
+          "url": "https://nuxt.com/docs/4.x/api/utils/define-route-rules"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "caching",
+        "isr"
+      ]
+    },
+    {
+      "id": "fe-rendering-ppr-hybrid-static-dynamic",
+      "level": "senior",
+      "question": "Jak połączyć statyczny shell z dynamiczną treścią na jednej stronie (np. Partial Prerendering, server islands)?",
+      "questionEn": "How do you combine a static shell with dynamic content on one page (e.g. Partial Prerendering, server islands)?",
+      "answer": "Problem: strona produktu jest w 90% statyczna (opis, zdjęcia), ale zawiera fragmenty dynamiczne (koszyk, cena dla zalogowanego, rekomendacje). Tradycyjnie jeden dynamiczny fragment zmuszał całą stronę do SSR na każde żądanie.\n\nPodejścia:\n- **Partial Prerendering / Cache Components (Next.js)** – w czasie builda prerenderowany jest statyczny shell, a dynamiczne fragmenty są „dziurami” owiniętymi w `<Suspense>`; przy żądaniu shell z CDN wychodzi natychmiast, a dziury są streamowane w tej samej odpowiedzi. Granice Suspense wyznaczają, co jest statyczne.\n- **Server islands (Astro `server:defer`)**, **`<NuxtIsland>`** – statyczna strona z fragmentami renderowanymi na serwerze osobnym requestem.\n- **Edge Side Includes / edge composition** – CDN składa stronę z fragmentów o różnym TTL.\n- **Klasyka**: statyczny HTML + client-side fetch dla fragmentów (CLS i opóźnienie, ale prosto).\n\nKryteria: TTFB (statyczny shell z CDN), świeżość danych per fragment, personalizacja (nigdy nie cache'uj spersonalizowanego HTML współdzielonym kluczem), SEO (treść krytyczna w shellu), CLS (skeletony o stałych wymiarach).",
+      "followUps": [
+        "Jak zapewnić, że spersonalizowane dane nie trafią do współdzielonego cache?",
+        "Gdzie postawić granicę Suspense w PPR?"
+      ],
+      "links": [
+        {
+          "title": "Next.js docs: Streaming",
+          "url": "https://nextjs.org/docs/app/guides/streaming"
+        },
+        {
+          "title": "Next.js docs: Data Fetching and Streaming",
+          "url": "https://nextjs.org/docs/app/getting-started/data-fetching-and-streaming"
+        },
+        {
+          "title": "Astro docs: Islands architecture",
+          "url": "https://docs.astro.build/en/concepts/islands"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "caching",
+        "architecture",
+        "nextjs"
+      ]
+    },
+    {
+      "id": "fe-rendering-metrics-rendering",
+      "level": "junior",
+      "question": "Jak strategie renderowania wpływają na TTFB, FCP, LCP i INP?",
+      "questionEn": "How do rendering strategies affect TTFB, FCP, LCP and INP?",
+      "answer": "- **TTFB** (Time to First Byte): najlepszy dla SSG/CDN; SSR wydłuża go o czas renderu i pobierania danych (streaming łagodzi – pierwszy bajt shell'a wychodzi szybko).\n- **FCP/LCP**: SSR/SSG pokazują treść od razu w HTML; CSR musi najpierw pobrać i wykonać JS, potem dane → najgorszy LCP. Obraz LCP powinien być w HTML i mieć wysoki priorytet (`fetchpriority=\"high\"`, bez lazy-loading).\n- **INP** (Interaction to Next Paint, zastąpił FID w Core Web Vitals): zależy od pracy na głównym wątku – duża hydracja i ciężkie bundle go pogarszają; islands, RSC, selective hydration i code splitting pomagają.\n- **CLS**: skeletony bez zarezerwowanych wymiarów i treść doładowywana klientem przesuwają layout.\n\nWniosek: SSR nie jest „darmowo szybszy” – przenosi koszt z klienta na serwer i dodaje koszt hydracji. Mierz w RUM (field data, np. CrUX, web-vitals) i w labie (Lighthouse).",
+      "followUps": [
+        "Czym INP różni się od FID?",
+        "Jak hydracja wpływa na INP?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Rendering on the Web",
+          "url": "https://web.dev/articles/rendering-on-the-web"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "performance",
+        "web-vitals"
+      ]
+    },
+    {
+      "id": "fe-rendering-server-actions-progressive-enhancement",
+      "level": "mid",
+      "question": "Czym są Server Functions / Server Actions i jak wspierają progressive enhancement?",
+      "questionEn": "What are Server Functions / Server Actions and how do they support progressive enhancement?",
+      "answer": "Server Functions (w Next.js często „Server Actions”) to funkcje oznaczone `'use server'`, które wykonują się na serwerze, a klient może je wywołać jak zwykłą funkcję async – framework generuje endpoint i serializuje argumenty/wynik. Przekazane do `<form action={fn}>` działają jako **form actions**: formularz działa **nawet przed załadowaniem JS** (zwykły POST), a po hydracji React przechwytuje submit i wykonuje akcję bez przeładowania – to *progressive enhancement*.\n\nReact 19 dodaje do tego `useActionState` (wynik i pending akcji), `useFormStatus` (stan formularza w dzieciach) i `useOptimistic` (optymistyczny UI). Po mutacji wywołujesz revalidację (`revalidatePath`/`revalidateTag`), a serwer odsyła zaktualizowany payload RSC w tym samym round-tripie.\n\nPułapki: Server Function to **publiczny endpoint** – waliduj input (zod), sprawdzaj autoryzację w środku, nie ufaj argumentom (np. `userId`); domknięte wartości są szyfrowane, ale nie przekazuj sekretów; obsługa błędów i idempotencja przy ponownym wysłaniu formularza.",
+      "example": "```tsx\n// actions.ts\n\"use server\";\nexport async function addTodo(prev: State, formData: FormData) {\n  const text = z.string().min(1).parse(formData.get(\"text\"));\n  await db.todo.create({ data: { text, userId: await requireUser() } });\n  revalidatePath(\"/todos\");\n  return { ok: true };\n}\n```",
+      "followUps": [
+        "Jak zabezpieczyć Server Action przed CSRF i nadużyciem?",
+        "Co daje progressive enhancement w praktyce?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Directives (RSC)",
+          "url": "https://react.dev/reference/rsc/directives"
+        },
+        {
+          "title": "React docs: useOptimistic",
+          "url": "https://react.dev/reference/react/useOptimistic"
+        }
+      ],
+      "tags": [
+        "react",
+        "rsc",
+        "forms",
+        "nextjs"
+      ]
+    }
+  ]
+}

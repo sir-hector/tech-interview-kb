@@ -1,0 +1,276 @@
+{
+  "domain": "frontend",
+  "category": "TypeScript",
+  "categorySlug": "typescript",
+  "questions": [
+    {
+      "id": "fe-ts-why",
+      "level": "junior",
+      "question": "Jakie korzyści daje TypeScript i jakie są jego ograniczenia?",
+      "questionEn": "What are the benefits and limitations of TypeScript?",
+      "answer": "TypeScript to nadzbiór JS ze **statycznym systemem typów**, kompilowany (lub tylko \"strippowany\") do JavaScript. Korzyści: wykrywanie błędów przed uruchomieniem, bezpieczny refactoring, autouzupełnianie i nawigacja w IDE, typy jako żywa dokumentacja kontraktów (API, propsy komponentów), łatwiejsza praca w dużych zespołach.\n\nOgraniczenia, o których warto powiedzieć:\n- **Typy znikają w runtime** (type erasure) — dane z sieci, `localStorage`, formularzy nie są sprawdzane. Potrzebna walidacja na granicach systemu (Zod, Valibot, io-ts) i wyprowadzanie typów ze schematów.\n- System typów jest celowo **unsound** w kilku miejscach (np. `any`, asercje `as`, bivariance metod, indeksowanie tablic bez `noUncheckedIndexedAccess`).\n- Koszt: konfiguracja, czas kompilacji, krzywa uczenia się zaawansowanych typów.\n\nTypowanie **strukturalne** (duck typing): kompatybilność zależy od kształtu, nie od nazwy typu. Warto mieć włączone `strict: true`.",
+      "followUps": [
+        "Co daje flaga `noUncheckedIndexedAccess`?",
+        "Czym jest structural typing i jak różni się od nominal typing?"
+      ],
+      "links": [
+        {
+          "title": "TS Handbook: Type Compatibility",
+          "url": "https://www.typescriptlang.org/docs/handbook/type-compatibility.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-ts-type-vs-interface",
+      "level": "junior",
+      "question": "Czym różni się `type` od `interface`?",
+      "questionEn": "What is the difference between `type` and `interface`?",
+      "answer": "Oba opisują kształt obiektu i w większości przypadków są wymienne. Różnice:\n\n- **`interface`** obsługuje **declaration merging** — dwie deklaracje o tej samej nazwie łączą się (używane do rozszerzania typów bibliotek, np. `Window`). Rozszerza się przez `extends`, a konflikt pól daje czytelny błąd.\n- **`type`** (type alias) może opisać dowolny typ: unie, przecięcia, prymitywy, krotki, typy warunkowe i mapowane, template literal types. Nie łączy się — redeklaracja to błąd.\n- `interface` ma lekką przewagę wydajności kompilatora przy dużych hierarchiach (cache relacji), `&` przy konfliktach daje `never` zamiast błędu.\n\nPraktyczna reguła: `interface` dla publicznych kształtów obiektów i API, które ktoś może rozszerzać; `type` dla unii, typów pomocniczych i wszystkiego, czego interface nie wyrazi. Najważniejsza jest spójność w projekcie.",
+      "example": "```ts\ninterface User { id: string }\ninterface User { name: string }   // merging → { id; name }\n\ntype Status = 'idle' | 'loading' | 'error';\ntype WithStatus<T> = T & { status: Status };\n```",
+      "links": [],
+      "tags": [
+        "typescript",
+        "types"
+      ]
+    },
+    {
+      "id": "fe-ts-any-unknown-never",
+      "level": "junior",
+      "question": "Czym różnią się `any`, `unknown` i `never`?",
+      "questionEn": "What is the difference between `any`, `unknown` and `never`?",
+      "answer": "- **`any`** wyłącza sprawdzanie typów — można z nim zrobić wszystko i przypisać go wszędzie. \"Zaraża\" kod i ukrywa błędy. Unikaj (`noImplicitAny`, lint `no-explicit-any`).\n- **`unknown`** to bezpieczny \"top type\" — można mu przypisać wszystko, ale **nie można go użyć** bez zawężenia (`typeof`, `instanceof`, type guard, walidacja). Idealny dla danych z zewnątrz (`JSON.parse`, `catch (e)` przy `useUnknownInCatchVariables`).\n- **`never`** to \"bottom type\" — typ bez wartości. Zwracają go funkcje, które nigdy się nie kończą (`throw`, nieskończona pętla), pojawia się po wyczerpaniu wszystkich wariantów unii i w typach warunkowych do filtrowania (`Exclude`).\n\nKlasyczne zastosowanie `never`: **exhaustiveness check** w `switch` — jeśli ktoś doda nowy wariant unii, kompilator zgłosi błąd w miejscu przypisania do `never`.",
+      "example": "```ts\ntype Shape = { kind: 'circle'; r: number } | { kind: 'square'; a: number };\nfunction area(s: Shape) {\n  switch (s.kind) {\n    case 'circle': return Math.PI * s.r ** 2;\n    case 'square': return s.a ** 2;\n    default: {\n      const _exhaustive: never = s; // błąd, gdy dojdzie nowy kind\n      return _exhaustive;\n    }\n  }\n}\n```",
+      "links": [
+        {
+          "title": "TS Handbook: Narrowing",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "types"
+      ]
+    },
+    {
+      "id": "fe-ts-narrowing",
+      "level": "junior",
+      "question": "Czym jest narrowing w TypeScript i jakie znasz type guardy?",
+      "questionEn": "What is narrowing in TypeScript and which type guards do you know?",
+      "answer": "**Narrowing** to zawężanie typu zmiennej na podstawie analizy przepływu sterowania (control flow analysis). Kompilator \"rozumie\" warunki i w danej gałęzi zna dokładniejszy typ.\n\nMechanizmy:\n- `typeof x === 'string'`, `instanceof Date`, `'key' in obj`, porównania z literałami i `null` (truthiness, `===`).\n- **Discriminated unions** — wspólne pole-literał (`kind`, `type`, `status`) pozwala zawęzić całą unię jednym `switch`.\n- **User-defined type guards**: funkcja zwracająca `x is T`.\n- **Assertion functions**: `asserts x is T` — po wywołaniu typ jest zawężony w dalszym kodzie.\n- `Array.isArray`, optional chaining, a od TS 5.5 inferred type predicates (np. w `.filter(x => x !== null)`).\n\nPułapki: type guard pisany ręcznie to \"obietnica\" — jeśli implementacja jest błędna, kompilator jej uwierzy. Narrowing nie przetrwa przez callbacki dla zmiennych `let` (mogły się zmienić).",
+      "example": "```ts\ntype Res = { status: 'ok'; data: User[] } | { status: 'error'; error: string };\nfunction isUser(x: unknown): x is User {\n  return typeof x === 'object' && x !== null && 'id' in x;\n}\nfunction handle(r: Res) {\n  if (r.status === 'ok') r.data;   // User[]\n  else r.error;                    // string\n}\n```",
+      "links": [
+        {
+          "title": "TS Handbook: Narrowing",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "narrowing"
+      ]
+    },
+    {
+      "id": "fe-ts-generics",
+      "level": "mid",
+      "question": "Jak działają generyki i constrainty? Podaj praktyczny przykład.",
+      "questionEn": "How do generics and constraints work? Give a practical example.",
+      "answer": "**Generyki** pozwalają pisać kod parametryzowany typem, zachowując związek między wejściem a wyjściem — zamiast `any`. Parametr typu jest zwykle **inferowany** z argumentów.\n\n**Constrainty** (`T extends X`) ograniczają, jakie typy można podstawić, i pozwalają używać właściwości `X` wewnątrz. Częsty wzorzec: `K extends keyof T` do bezpiecznego dostępu do kluczy.\n\nDobre praktyki:\n- Parametr generyczny powinien pojawiać się **co najmniej dwa razy** (wiązać coś ze sobą); jeśli występuje raz, zwykle wystarczy zwykły typ.\n- Domyślne parametry: `<T = unknown>`.\n- `const` type parameters (`<const T>`) zachowują literały zamiast poszerzać do `string`.\n- W React: generyczne komponenty (np. `Select<T>`, `Table<Row>`) z `onChange: (value: T) => void`.\n\nNa rozmowie dobrze pokazać, że generyk \"przepływa\" przez typ zwracany i że TS inferuje go z miejsca użycia.",
+      "example": "```ts\nfunction pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {\n  return items.map(i => i[key]);\n}\nconst names = pluck([{ id: 1, name: 'Ala' }], 'name'); // string[]\n// pluck(users, 'age') → błąd: 'age' nie jest keyof\n\nfunction groupBy<T, K extends PropertyKey>(xs: T[], fn: (x: T) => K) {\n  return xs.reduce((acc, x) => {\n    (acc[fn(x)] ??= []).push(x);\n    return acc;\n  }, {} as Record<K, T[]>);\n}\n```",
+      "followUps": [
+        "Co robi `<const T>` w deklaracji funkcji?",
+        "Jak napisać generyczny komponent React z `forwardRef`?"
+      ],
+      "links": [
+        {
+          "title": "TS Handbook: Generics",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/generics.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "generics"
+      ]
+    },
+    {
+      "id": "fe-ts-utility-types",
+      "level": "mid",
+      "question": "Omów najważniejsze utility types i kiedy ich używasz.",
+      "questionEn": "Discuss the most important utility types and when you use them.",
+      "answer": "Wbudowane utility types są zbudowane z typów mapowanych i warunkowych:\n- **`Partial<T>` / `Required<T>` / `Readonly<T>`** — modyfikatory wszystkich pól (np. `Partial` dla patcha/formularza edycji).\n- **`Pick<T, K>` / `Omit<T, K>`** — wybór/usunięcie pól (np. DTO bez `id`, propsy komponentu bez `children`). Uwaga: `Omit` nie jest dystrybutywny po uniach.\n- **`Record<K, V>`** — mapa kluczy na wartości.\n- **`Exclude<U, X>` / `Extract<U, X>` / `NonNullable<T>`** — filtrowanie unii.\n- **`ReturnType<F>` / `Parameters<F>` / `Awaited<T>` / `InstanceType<C>`** — wyprowadzanie typów z funkcji i klas (np. typ stanu ze store'a, typ wyniku async API).\n- **`NoInfer<T>`** (TS 5.4) — blokuje inferencję z danego miejsca.\n\nDobra praktyka: wyprowadzaj typy z jednego źródła prawdy (schemat, funkcja, stała `as const`) zamiast je duplikować — np. `type Role = (typeof ROLES)[number]`.",
+      "example": "```ts\nconst ROLES = ['admin', 'editor', 'viewer'] as const;\ntype Role = (typeof ROLES)[number];                 // 'admin' | 'editor' | 'viewer'\n\ntype User = { id: string; name: string; role: Role };\ntype CreateUserDto = Omit<User, 'id'>;\ntype UpdateUserDto = Partial<CreateUserDto>;\ntype Api = typeof api;\ntype UserResponse = Awaited<ReturnType<Api['getUser']>>;\n```",
+      "links": [
+        {
+          "title": "TS Handbook: Utility Types",
+          "url": "https://www.typescriptlang.org/docs/handbook/utility-types.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "utility-types"
+      ]
+    },
+    {
+      "id": "fe-ts-conditional-infer",
+      "level": "mid",
+      "question": "Jak działają conditional types i słowo kluczowe `infer`? Czym jest dystrybutywność?",
+      "questionEn": "How do conditional types and `infer` work? What is distributivity?",
+      "answer": "**Conditional type** `T extends U ? X : Y` to \"if\" na poziomie typów. **`infer`** w klauzuli `extends` deklaruje zmienną typu, którą TS wywnioskuje z dopasowania — tak zbudowane są `ReturnType`, `Parameters`, `Awaited`.\n\n**Dystrybutywność**: jeśli sprawdzany typ to \"goły\" parametr typu (`T extends ...`), a podstawisz unię, warunek jest stosowany **osobno do każdego członu unii**, a wyniki są łączone. Dzięki temu działa `Exclude<'a'|'b', 'a'> = 'b'`. Aby wyłączyć dystrybucję, owiń w krotkę: `[T] extends [U]`.\n\nPułapki: `never` przy dystrybucji daje `never` (unia pusta), co bywa zaskakujące (`IsNever<T>` trzeba pisać jako `[T] extends [never]`); `boolean` to `true | false`, więc też się rozkłada; głęboko rekurencyjne typy spowalniają kompilator i mają limit głębokości.",
+      "example": "```ts\ntype ElementType<T> = T extends readonly (infer E)[] ? E : T;\ntype A = ElementType<string[]>;           // string\n\ntype ToArray<T> = T extends unknown ? T[] : never;\ntype B = ToArray<string | number>;        // string[] | number[]  (dystrybucja)\ntype ToArrayND<T> = [T] extends [unknown] ? T[] : never;\ntype C = ToArrayND<string | number>;      // (string | number)[]\n\ntype PromiseValue<T> = T extends Promise<infer V> ? PromiseValue<V> : T;\n```",
+      "links": [
+        {
+          "title": "TS Handbook: Conditional Types",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/conditional-types.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "conditional-types",
+        "advanced"
+      ]
+    },
+    {
+      "id": "fe-ts-mapped-types",
+      "level": "mid",
+      "question": "Czym są mapped types i key remapping? Napisz typ, który z obiektu robi typ getterów.",
+      "questionEn": "What are mapped types and key remapping? Write a type turning an object into getters.",
+      "answer": "**Mapped type** iteruje po kluczach: `{ [K in keyof T]: ... }`. Można modyfikować modyfikatory: `readonly`, `?`, a także je usuwać (`-readonly`, `-?` — tak działa `Required`).\n\n**Key remapping** (`as`) pozwala zmienić nazwę klucza lub go odfiltrować (mapowanie na `never` usuwa klucz). W połączeniu z **template literal types** (`` `get${Capitalize<K>}` ``) da się generować całe API typowane z jednego źródła — np. typy event handlerów, akcji, ścieżek.\n\nMapped types są **homomorficzne**, gdy iterują po `keyof T` — wtedy zachowują modyfikatory oryginału i dobrze współpracują z tablicami/krotkami.",
+      "example": "```ts\ntype Getters<T> = {\n  [K in keyof T as `get${Capitalize<string & K>}`]: () => T[K];\n};\ntype User = { name: string; age: number };\ntype UG = Getters<User>; // { getName: () => string; getAge: () => number }\n\ntype OnlyStrings<T> = { [K in keyof T as T[K] extends string ? K : never]: T[K] };\ntype Mutable<T> = { -readonly [K in keyof T]: T[K] };\n```",
+      "links": [
+        {
+          "title": "TS Handbook: Mapped Types",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/mapped-types.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "mapped-types",
+        "advanced"
+      ]
+    },
+    {
+      "id": "fe-ts-satisfies-as-const",
+      "level": "mid",
+      "question": "Do czego służą `as const` i `satisfies` i czym różnią się od asercji `as`?",
+      "questionEn": "What are `as const` and `satisfies` for and how do they differ from `as` assertions?",
+      "answer": "- **`as const`** — inferuje najwęższy możliwy typ: literały zamiast `string`/`number`, `readonly` dla tablic (krotki) i obiektów. Pozwala wyprowadzać unie z danych (konfiguracja, lista ról, mapa tras).\n- **`satisfies T`** (TS 4.9) — **sprawdza**, czy wartość pasuje do `T`, ale **nie zmienia** wyinferowanego typu. Zachowujesz konkretne klucze/literały i jednocześnie masz walidację (np. literówki w kluczach, brakujące pola).\n- **`as T`** (type assertion) — mówisz kompilatorowi \"wiem lepiej\". Nie sprawdza danych w runtime, pozwala na kłamstwo (o ile typy nie są całkowicie rozłączne; podwójne `as unknown as T` przepuści wszystko). Używaj oszczędnie.\n\nAdnotacja `const x: T = ...` też sprawdza, ale **poszerza** typ do `T` — tracisz informację o konkretnych kluczach.",
+      "example": "```ts\ntype Route = { path: string; auth: boolean };\nconst routes = {\n  home: { path: '/', auth: false },\n  admin: { path: '/admin', auth: true },\n} satisfies Record<string, Route>;\n\nroutes.admin.path;          // OK, klucze znane\n// routes.adminn            // błąd\ntype RouteName = keyof typeof routes; // 'home' | 'admin'\n```",
+      "links": [],
+      "tags": [
+        "typescript",
+        "satisfies",
+        "as-const"
+      ]
+    },
+    {
+      "id": "fe-ts-runtime-validation",
+      "level": "mid",
+      "question": "Jak zapewnić bezpieczeństwo typów dla danych z API, skoro typy TS nie istnieją w runtime?",
+      "questionEn": "How do you ensure type safety for API data given that TS types don't exist at runtime?",
+      "answer": "`fetch(...).then(r => r.json() as User)` to kłamstwo — `json()` zwraca `any`/`unknown`, a backend może zwrócić cokolwiek (inna wersja, błąd, `null`). Błąd ujawni się dopiero głęboko w UI.\n\nPodejścia:\n- **Walidacja schematem na granicy** (Zod, Valibot, ArkType): `UserSchema.parse(json)` — typ wyprowadzany ze schematu (`z.infer<typeof UserSchema>`), jedno źródło prawdy, czytelne błędy. Koszt: rozmiar bundla i czas parsowania dużych odpowiedzi.\n- **Generowanie typów z kontraktu**: OpenAPI (openapi-typescript, orval), GraphQL codegen, tRPC (typy współdzielone end-to-end). Daje typy zgodne z backendem, ale bez walidacji runtime (chyba że wygenerujesz też schematy).\n- Type guards pisane ręcznie — tylko dla prostych przypadków.\n\nStrategia senior/mid: waliduj na wejściu do systemu (API client, `localStorage`, `postMessage`, query params), wewnątrz ufaj typom. Zdecyduj, co robić przy niezgodności: fail fast vs tolerancyjne parsowanie z logowaniem (np. nowe enumy z backendu nie powinny wywalać całej aplikacji).",
+      "example": "```ts\nimport { z } from 'zod';\nconst User = z.object({ id: z.string(), email: z.string().email(), role: z.enum(['admin', 'user']) });\ntype User = z.infer<typeof User>;\n\nasync function getUser(id: string): Promise<User> {\n  const res = await fetch(`/api/users/${id}`);\n  return User.parse(await res.json()); // rzuca ZodError przy niezgodności\n}\n```",
+      "links": [],
+      "tags": [
+        "typescript",
+        "validation",
+        "api"
+      ]
+    },
+    {
+      "id": "fe-ts-variance",
+      "level": "senior",
+      "question": "Czym jest wariancja (covariance, contravariance) w TypeScript i gdzie system typów jest unsound?",
+      "questionEn": "What is variance in TypeScript and where is the type system unsound?",
+      "answer": "**Wariancja** opisuje, jak relacja podtypu `Dog extends Animal` przenosi się na typy złożone:\n- **Covariance** (zgodny kierunek): `Dog[]` przypisywalne do `Animal[]`, typ zwracany funkcji `() => Dog` do `() => Animal`. Pozycje \"wyjściowe\".\n- **Contravariance** (odwrotny): parametr funkcji — `(a: Animal) => void` jest przypisywalne do `(d: Dog) => void`, ale nie odwrotnie. Pozycje \"wejściowe\".\n- **Invariance**: typ używany i jako wejście, i wyjście (np. mutowalna komórka) — powinien być niezmienniczy.\n- **Bivariance**: oba kierunki dozwolone.\n\nGdzie TS jest celowo unsound:\n- **Tablice są kowariantne mimo mutowalności**: `const dogs: Dog[] = []; const animals: Animal[] = dogs; animals.push(cat)` — kompiluje się, a w `dogs` jest kot.\n- **Metody (method shorthand) są biwariantne** w parametrach nawet przy `strictFunctionTypes` (flaga dotyczy tylko właściwości zadeklarowanych jako function type). Dlatego `onChange(e: Event): void` w interfejsie jest mniej bezpieczne niż `onChange: (e: Event) => void`.\n- Indeksowanie bez `noUncheckedIndexedAccess`, `any`, asercje, optional properties przy `exactOptionalPropertyTypes: false`.\n\nTS 4.7 dodał jawne adnotacje wariancji `in`/`out` dla parametrów typu (`interface Producer<out T>`), głównie dla wydajności i dokumentacji. Rozumienie wariancji przydaje się przy projektowaniu API typu event emitter, store'ów i generycznych komponentów.",
+      "example": "```ts\ninterface Animal { name: string } interface Dog extends Animal { bark(): void }\n\nlet handleAnimal = (a: Animal) => {};\nlet handleDog: (d: Dog) => void = handleAnimal; // OK – contravariance\n// handleAnimal = handleDog;                     // błąd przy strictFunctionTypes\n\ninterface Box<in out T> { get(): T; set(v: T): void } // invariant\n```",
+      "followUps": [
+        "Dlaczego TS zdecydował się na kowariantne tablice?",
+        "Jak `strictFunctionTypes` zmienia sprawdzanie callbacków?"
+      ],
+      "links": [
+        {
+          "title": "TS Handbook: Type Compatibility",
+          "url": "https://www.typescriptlang.org/docs/handbook/type-compatibility.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "variance",
+        "advanced"
+      ]
+    },
+    {
+      "id": "fe-ts-branded-types",
+      "level": "senior",
+      "question": "Czym są branded (nominal) types i kiedy je stosujesz?",
+      "questionEn": "What are branded (nominal) types and when do you use them?",
+      "answer": "TypeScript jest strukturalny, więc `type UserId = string` i `type OrderId = string` są wymienne — łatwo przekazać ID zamówienia tam, gdzie oczekiwano ID użytkownika. **Branding** dodaje do typu fantomową właściwość (która nie istnieje w runtime), symulując typowanie nominalne.\n\nZastosowania: identyfikatory encji, jednostki (`Cents` vs `Zloty`, `Px` vs `Rem`), wartości po walidacji (`Email`, `SanitizedHtml`, `NonEmptyString`) — typ potwierdza, że wartość przeszła przez funkcję walidującą (\"parse, don't validate\").\n\nKonstrukcja wartości brandowanej odbywa się tylko w jednym miejscu (smart constructor / schemat Zod `.brand()`), reszta kodu dostaje gwarancję w typie. Koszt: trochę ceremonii, serializacja (JSON zwraca zwykłe stringi — trzeba ponownie \"brandować\" na granicy).",
+      "example": "```ts\ndeclare const brand: unique symbol;\ntype Brand<T, B> = T & { readonly [brand]: B };\ntype UserId = Brand<string, 'UserId'>;\ntype OrderId = Brand<string, 'OrderId'>;\n\nconst toUserId = (s: string) => s as UserId; // jedyne miejsce asercji\nfunction getUser(id: UserId) {}\nconst o = 'o-1' as OrderId;\n// getUser(o); // błąd kompilacji\n```",
+      "links": [],
+      "tags": [
+        "typescript",
+        "branded-types",
+        "advanced"
+      ]
+    },
+    {
+      "id": "fe-ts-template-literal",
+      "level": "senior",
+      "question": "Jak użyć template literal types i rekurencyjnych typów do typowania ścieżek (np. route params, nested keys)?",
+      "questionEn": "How do you use template literal types and recursive types to type paths (route params, nested keys)?",
+      "answer": "**Template literal types** pozwalają operować na stringach w systemie typów: składać (`` `${A}-${B}` ``), dopasowywać i wyciągać fragmenty przez `infer` w warunkach. W połączeniu z rekurencją można parsować stringi na poziomie typów.\n\nZastosowania: typowanie parametrów routingu (`'/users/:id/posts/:postId'` → `{ id: string; postId: string }`), ścieżek do zagnieżdżonych pól (`'user.address.city'` w bibliotekach formularzy jak react-hook-form), kluczy tłumaczeń i18n, nazw eventów, klas CSS.\n\nTrade-offy (na tym senior powinien się skupić): rekurencyjne typy zwiększają **czas kompilacji i pamięć tsc**, mają limit głębokości instancjacji (~50/1000 w zależności od formy, tail-recursion dla warunkowych od TS 4.5), komunikaty błędów stają się nieczytelne. Stosuj w bibliotekach/warstwie infrastruktury, nie w kodzie biznesowym; mierz `tsc --extendedDiagnostics` / `--generateTrace`.",
+      "example": "```ts\ntype Params<P extends string> =\n  P extends `${string}:${infer Name}/${infer Rest}`\n    ? { [K in Name | keyof Params<`/${Rest}`>]: string }\n    : P extends `${string}:${infer Name}`\n      ? { [K in Name]: string }\n      : {};\n\ntype P = Params<'/users/:id/posts/:postId'>; // { id: string; postId: string }\n\ntype Paths<T> = T extends object\n  ? { [K in keyof T & string]: K | `${K}.${Paths<T[K]>}` }[keyof T & string]\n  : never;\n```",
+      "links": [
+        {
+          "title": "TS Handbook: Conditional Types",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/conditional-types.html"
+        },
+        {
+          "title": "TS Handbook: Mapped Types",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/mapped-types.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "template-literal-types",
+        "advanced"
+      ]
+    },
+    {
+      "id": "fe-ts-perf-monorepo",
+      "level": "senior",
+      "question": "Jak dbasz o wydajność kompilacji TypeScript w dużym projekcie / monorepo?",
+      "questionEn": "How do you keep TypeScript compile performance under control in a large project/monorepo?",
+      "answer": "Kluczowe techniki:\n- **Project references** (`composite: true`, `tsc -b`) — dzielą kod na projekty z własnymi `.d.ts`, kompilacja inkrementalna i równoległa w CI; IDE ładuje mniej kodu.\n- `incremental: true` + `.tsbuildinfo` cache w CI.\n- **`isolatedModules` / `verbatimModuleSyntax`** — każdy plik da się przetranspilować osobno; transpilację robi szybki tool (esbuild, SWC, Babel), a `tsc --noEmit` tylko sprawdza typy (w osobnym kroku/równolegle). `isolatedDeclarations` (TS 5.5) pozwala generować `.d.ts` bez type checkera.\n- `skipLibCheck: true` — nie sprawdzaj typów w `.d.ts` z `node_modules`.\n- Unikanie kosztownych typów: głębokiej rekurencji, ogromnych unii (> kilka tysięcy członów), przecięć wielu dużych obiektów (lepiej `interface extends`), jawne typy zwracane w publicznych API zamiast inferencji złożonych typów.\n- Diagnostyka: `tsc --extendedDiagnostics`, `--generateTrace` + `@typescript/analyze-trace`, by znaleźć \"gorące\" typy.\n- Ograniczenie zakresu `include`, osobne `tsconfig` dla testów.\n\nWarto też wspomnieć o natywnym kompilatorze TS (port do Go, \"TypeScript 7\"), który znacząco przyspiesza sprawdzanie typów.",
+      "links": [],
+      "tags": [
+        "typescript",
+        "tooling",
+        "performance",
+        "monorepo"
+      ]
+    },
+    {
+      "id": "fe-ts-overloads-generic-components",
+      "level": "mid",
+      "question": "Kiedy używać function overloads, a kiedy unii lub generyków?",
+      "questionEn": "When should you use function overloads vs unions or generics?",
+      "answer": "**Overloads** to kilka sygnatur dla jednej implementacji — przydatne, gdy **typ zwracany zależy od typu/wartości argumentu** w sposób, którego nie da się łatwo wyrazić generykiem (np. `createElement('a')` → `HTMLAnchorElement`, `get(key)` vs `get(key, default)`). Implementacja musi być kompatybilna ze wszystkimi sygnaturami, a jej sygnatura nie jest widoczna z zewnątrz.\n\n**Unia w parametrze** wystarcza, gdy wynik nie zależy od wariantu argumentu. **Generyk** jest lepszy, gdy relacja wejście→wyjście jest regularna (`T` → `T[]`), także z typem warunkowym w wyniku.\n\nPułapki overloadów: TS wybiera **pierwszą pasującą** sygnaturę (kolejność od najbardziej szczegółowej), nie można wywołać overloadu z argumentem typu unii obejmującej kilka sygnatur, gorsze komunikaty błędów. W React przy propsach zależnych od siebie (np. `multiple: true` → `value: string[]`) lepiej użyć discriminated union propsów.",
+      "example": "```ts\nfunction parse(input: string): object;\nfunction parse(input: string, reviver: (k: string, v: unknown) => unknown): unknown;\nfunction parse(input: string, reviver?: (k: string, v: unknown) => unknown) {\n  return JSON.parse(input, reviver as any);\n}\n\ntype SelectProps =\n  | { multiple: true; value: string[]; onChange(v: string[]): void }\n  | { multiple?: false; value: string; onChange(v: string): void };\n```",
+      "links": [
+        {
+          "title": "TS Handbook: Generics",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/generics.html"
+        }
+      ],
+      "tags": [
+        "typescript",
+        "overloads",
+        "generics"
+      ]
+    }
+  ]
+}

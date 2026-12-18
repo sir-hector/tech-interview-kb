@@ -1,0 +1,558 @@
+{
+  "domain": "architecture",
+  "category": "DDD w praktyce: EventStorming, mikroserwisy, CQRS/ES",
+  "categorySlug": "ddd-practice",
+  "questions": [
+    {
+      "id": "arch-ddd-event-storming",
+      "level": "junior",
+      "question": "Czym jest EventStorming i jak przebiega taki warsztat?",
+      "questionEn": "What is EventStorming and how does a workshop run?",
+      "answer": "**EventStorming** (Alberto Brandolini) to warsztatowa technika wspólnego odkrywania domeny, w której developerzy, eksperci, product i UX na długiej ścianie (lub Miro) układają **domain events** na pomarańczowych karteczkach w kolejności czasowej.\n\nTypowe poziomy:\n- **Big Picture** — cały proces biznesowy end-to-end: chaotyczna eksploracja eventów, potem porządkowanie osi czasu, oznaczanie **hot spotów** (problemy, pytania, konflikty), identyfikacja **pivotal events** i kandydatów na bounded contexty.\n- **Process Modelling** — szczegółowy przepływ: *command* (niebieski) → *aggregate/system* (żółty) → *event* (pomarańczowy) → *policy* (fioletowy, „kiedy X, to Y”) → *read model* (zielony), *actor*, *external system* (różowy).\n- **Software Design** — projektowanie agregatów i ich granic.\n\nZalety: szybkie wspólne zrozumienie, ujawnia luki i różnice w języku, angażuje biznes. Pułapki: brak prawdziwych ekspertów w sali, za szybkie przejście do szczegółów technicznych, brak facylitatora.",
+      "followUps": [
+        "Jak z EventStormingu wyprowadzasz bounded contexty?",
+        "Czym jest policy na EventStormingu?"
+      ],
+      "links": [
+        {
+          "title": "EventStorming (Alberto Brandolini)",
+          "url": "https://www.eventstorming.com/"
+        },
+        {
+          "title": "ddd-crew: EventStorming Glossary & Cheat Sheet",
+          "url": "https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet"
+        },
+        {
+          "title": "ddd-crew: DDD Starter Modelling Process",
+          "url": "https://github.com/ddd-crew/ddd-starter-modelling-process"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "event-storming",
+        "collaboration"
+      ],
+      "source": "Alberto Brandolini, EventStorming (praktyka społeczności DDD)"
+    },
+    {
+      "id": "arch-ddd-es-to-code",
+      "level": "mid",
+      "question": "Jak przełożyć wynik EventStormingu (Process/Design level) na kod?",
+      "questionEn": "How do you translate EventStorming results (process/design level) into code?",
+      "answer": "Karteczki mapują się niemal bezpośrednio na elementy taktyczne:\n- **Command** (niebieski) → komenda / metoda application service (`PlaceOrder`).\n- **Aggregate** (żółty) → aggregate root, który przyjmuje komendę, sprawdza niezmienniki (zapisane często jako reguły przy agregacie).\n- **Domain event** (pomarańczowy) → klasa/typ eventu emitowanego przez agregat (`OrderPlaced`).\n- **Policy** (fioletowy, „whenever X then Y”) → event handler / process manager, który reaguje na event i wysyła kolejną komendę.\n- **Read model** (zielony) → projekcja/query model dla UI (CQRS).\n- **External system** (różowy) → adapter/ACL, integracja.\n- **Hot spot** → otwarte pytania do wyjaśnienia przed implementacją.\n\nGrupy karteczek wokół jednego agregatu i spójnego języka to kandydaci na moduły / bounded contexty. Kolejny krok: **Aggregate Design Canvas** do doprecyzowania niezmienników, komend i eventów każdego agregatu, a potem testy akceptacyjne w formie *given events / when command / then events*.",
+      "example": "```ts\n// Given-When-Then wyprowadzony z karteczek\nit('places an order when credit is available', () => {\n  const order = givenDraftOrder([line('SKU-1', 2)]);\n  order.place();                                    // command\n  expect(order.pullEvents()).toContainEqual(expect.objectContaining({ type: 'OrderPlaced' })); // event\n});\n```",
+      "followUps": [
+        "Jak zaimplementujesz policy, która obejmuje dwa bounded contexty?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: EventStorming Glossary & Cheat Sheet",
+          "url": "https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet"
+        },
+        {
+          "title": "ddd-crew: Aggregate Design Canvas",
+          "url": "https://github.com/ddd-crew/aggregate-design-canvas"
+        },
+        {
+          "title": "EventStorming (Alberto Brandolini)",
+          "url": "https://www.eventstorming.com/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "event-storming",
+        "tactical"
+      ],
+      "source": "EventStorming; ddd-crew"
+    },
+    {
+      "id": "arch-ddd-bc-vs-microservice",
+      "level": "mid",
+      "question": "Czy bounded context to to samo co mikroserwis?",
+      "questionEn": "Is a bounded context the same as a microservice?",
+      "answer": "Nie — choć często się pokrywają. **Bounded context** to granica **semantyczna/modelu** (jeden spójny model i język), a **mikroserwis** to jednostka **wdrożeniowa** (osobny proces, deployment, zwykle osobna baza).\n\nRelacje w praktyce:\n- **1 BC = 1 serwis** — najczęstszy, dobry punkt wyjścia.\n- **1 BC = wiele serwisów** — gdy w kontekście są różne wymagania niefunkcjonalne (np. osobny serwis do skalowania wyszukiwania lub przetwarzania wsadowego). Serwisy dzielą model i język, ale wdrażają się osobno.\n- **Wiele BC w jednym deploymencie** — **modularny monolit**: konteksty to moduły z jasnymi granicami w jednym procesie. Często najlepszy start.\n\nZasada, której nie wolno łamać: **jeden serwis nie powinien obejmować kilku bounded contextów z pomieszanymi modelami**, i jeden model nie powinien być rozcięty między serwisy należące do różnych zespołów (rozproszony monolit). Microsoft w przewodnikach zaleca: serwis nie większy niż BC, a agregat to dolna granica rozsądnego serwisu.",
+      "followUps": [
+        "Kiedy wydzieliłbyś moduł z modularnego monolitu do osobnego serwisu?",
+        "Czy agregat może być mikroserwisem?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture: Domain analysis for microservices",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis"
+        },
+        {
+          "title": ".NET Microservices: Identify domain-model boundaries",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/architect-microservice-container-applications/identify-microservice-domain-model-boundaries"
+        },
+        {
+          "title": "Martin Fowler: BoundedContext",
+          "url": "https://martinfowler.com/bliki/BoundedContext.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "microservices",
+        "bounded-context"
+      ],
+      "source": "Microsoft Architecture Guides; DDD (Evans), część IV"
+    },
+    {
+      "id": "arch-ddd-microservices-decomposition",
+      "level": "senior",
+      "question": "Jak użyłbyś DDD do dekompozycji monolitu na mikroserwisy?",
+      "questionEn": "How would you use DDD to decompose a monolith into microservices?",
+      "answer": "Proces, który zwykle proponuję:\n1. **Zrozum domenę**: Big Picture EventStorming z biznesem, identyfikacja subdomen i ich klasyfikacja (core/supporting/generic).\n2. **Wyznacz bounded contexty**: język, pivotal events, właściciele procesów, Bounded Context Canvas. Narysuj **context mapę stanu obecnego** (monolit jako big ball of mud z ukrytymi kontekstami).\n3. **Modularyzuj najpierw w monolicie**: wydziel moduły per kontekst, rozdziel schematy bazy/tabele, wprowadź API między modułami i eventy. To tani sposób na weryfikację granic.\n4. **Wydzielaj serwisy stopniowo** (strangler fig): zaczynając od kontekstu z największą wartością biznesową lub najbardziej odmiennymi wymaganiami (skalowanie, cykl wydań). Na granicy z monolitem — **ACL**. Dane migrujesz z dual-write/CDC, z jasnym właścicielem danych.\n5. **Integracja**: preferuj asynchroniczne integration events (outbox), unikaj chatty synchronicznych wywołań; sagi dla procesów rozproszonych.\n6. **Zespoły**: dopasuj ownership do kontekstów (Conway).\n\nPułapki: dzielenie po encjach/tabelach (CustomerService, OrderService → rozproszony monolit), shared database, zbyt drobne serwisy, brak platformy (CI/CD, observability) — patrz *MicroservicePrerequisites* Fowlera.",
+      "followUps": [
+        "Jak rozdzielasz współdzieloną bazę danych?",
+        "Jak mierzysz, czy dekompozycja się udała?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Decompose by subdomain",
+          "url": "https://microservices.io/patterns/decomposition/decompose-by-subdomain.html"
+        },
+        {
+          "title": "Azure Architecture: Strangler Fig pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/strangler-fig"
+        },
+        {
+          "title": "Martin Fowler: MicroservicePrerequisites",
+          "url": "https://martinfowler.com/bliki/MicroservicePrerequisites.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "microservices",
+        "migration"
+      ],
+      "source": "Microsoft Architecture Guides; microservices.io"
+    },
+    {
+      "id": "arch-ddd-cqrs",
+      "level": "mid",
+      "question": "Czym jest CQRS i jak łączy się z DDD?",
+      "questionEn": "What is CQRS and how does it relate to DDD?",
+      "answer": "**CQRS (Command Query Responsibility Segregation)** to rozdzielenie modelu do **zapisu** (commands — zmiana stanu) od modelu do **odczytu** (queries — prezentacja danych). Termin wprowadził Greg Young, rozwijając zasadę CQS Bertranda Meyera na poziom architektury.\n\nZwiązek z DDD: agregaty są zaprojektowane do pilnowania niezmienników przy zmianach, ale **słabo nadają się do zapytań** (listy, filtry, raporty łączące wiele agregatów). Zamiast zaśmiecać repozytoria dziesiątkami metod `findBy...` i ładować całe agregaty, budujesz **osobny read model** (widoki SQL, denormalizowane tabele, Elasticsearch) zoptymalizowany pod UI.\n\nPoziomy CQRS: (1) ten sam DB, osobne klasy/zapytania do odczytu (najprostsze, często wystarcza), (2) osobne tabele projekcji aktualizowane eventami, (3) osobne bazy i eventual consistency. Fowler ostrzega: CQRS dodaje złożoność i ma sens tylko w części systemu — nie stosuj go globalnie.",
+      "followUps": [
+        "Jak radzisz sobie z eventual consistency w UI po zapisie?",
+        "Czy CQRS wymaga event sourcingu?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: CQRS",
+          "url": "https://martinfowler.com/bliki/CQRS.html"
+        },
+        {
+          "title": "Azure Architecture: CQRS pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs"
+        },
+        {
+          "title": "microservices.io: CQRS",
+          "url": "https://microservices.io/patterns/data/cqrs.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "cqrs",
+        "architecture"
+      ],
+      "source": "Greg Young / Martin Fowler; społeczność DDD"
+    },
+    {
+      "id": "arch-ddd-event-sourcing",
+      "level": "senior",
+      "question": "Czym jest Event Sourcing, jak ma się do DDD i jakie ma trade-offy?",
+      "questionEn": "What is Event Sourcing, how does it relate to DDD, and what are its trade-offs?",
+      "answer": "**Event Sourcing** to persystowanie stanu agregatu jako **niezmiennej sekwencji domain events** zamiast aktualnego stanu. Stan odtwarzasz, aplikując eventy po kolei (`fold`); zapis to append nowych eventów do streamu agregatu z kontrolą wersji (`expectedVersion`).\n\nZwiązek z DDD: domain events są już naturalnym językiem domeny, a agregat jako granica spójności = stream. ES zwykle idzie w parze z **CQRS** — odczyty z projekcji budowanych z eventów, bo zapytania po streamach są niepraktyczne.\n\nZalety: pełny audyt i historia („jak doszliśmy do tego stanu”), temporal queries, możliwość budowania nowych projekcji z historii, debugowanie przez replay, naturalna integracja eventami.\n\nWady/trudności: **schema evolution** eventów (upcasting, wersjonowanie — eventy są wieczne), snapshoty przy długich streamach, eventual consistency read modeli, GDPR (prawo do usunięcia — crypto-shredding), wyższa krzywa uczenia, trudniejsze zapytania ad-hoc. Seniorska odpowiedź: ES stosujesz **selektywnie** — w core domain, gdzie historia i audyt mają wartość biznesową (finanse, logistyka), nie w całym systemie.",
+      "example": "```ts\ntype AccountEvent = { type: 'Deposited'; amount: number } | { type: 'Withdrawn'; amount: number };\nconst evolve = (balance: number, e: AccountEvent) => e.type === 'Deposited' ? balance + e.amount : balance - e.amount;\nconst balance = events.reduce(evolve, 0);\nawait store.append(`account-${id}`, newEvents, { expectedVersion: events.length });\n```",
+      "followUps": [
+        "Jak obsłużysz zmianę struktury eventu po roku produkcji?",
+        "Jak pogodzić ES z RODO?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Event Sourcing",
+          "url": "https://martinfowler.com/eaaDev/EventSourcing.html"
+        },
+        {
+          "title": "Azure Architecture: Event Sourcing pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing"
+        },
+        {
+          "title": "microservices.io: Event Sourcing",
+          "url": "https://microservices.io/patterns/data/event-sourcing.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "event-sourcing",
+        "cqrs"
+      ],
+      "source": "Martin Fowler; Greg Young; społeczność DDD"
+    },
+    {
+      "id": "arch-ddd-cqrs-es-not-ddd",
+      "level": "mid",
+      "question": "Czy DDD wymaga CQRS i Event Sourcingu?",
+      "questionEn": "Does DDD require CQRS and Event Sourcing?",
+      "answer": "Nie. Książka Evansa (2003) nie wspomina ani CQRS, ani Event Sourcingu — to wzorce, które **powstały w społeczności DDD** później (Greg Young, Udi Dahan) i dobrze współgrają z agregatami i domain events, ale są **niezależne**.\n\n- Możesz robić pełne DDD (strategic + tactical) z klasycznym repozytorium zapisującym stan do relacyjnej bazy.\n- Możesz stosować CQRS bez DDD (np. osobne read modele w prostej aplikacji).\n- Event Sourcing praktycznie wymaga jakiejś formy CQRS do odczytów, ale nie wymaga pełnego DDD.\n\nCzęsty błąd w projektach: zespół „robi DDD” i od razu wprowadza ES + CQRS + mikroserwisy + Kafkę w całym systemie — złożoność eksploduje, a wartość jest tylko w kilku miejscach. Rekruter chce usłyszeć, że dobierasz wzorce do problemu i subdomeny, a nie pakietem.",
+      "followUps": [
+        "W jakiej subdomenie zastosowałbyś event sourcing, a w jakiej nie?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: CQRS",
+          "url": "https://martinfowler.com/bliki/CQRS.html"
+        },
+        {
+          "title": "Martin Fowler: Event Sourcing",
+          "url": "https://martinfowler.com/eaaDev/EventSourcing.html"
+        },
+        {
+          "title": "Martin Fowler: DomainDrivenDesign",
+          "url": "https://martinfowler.com/bliki/DomainDrivenDesign.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "cqrs",
+        "event-sourcing"
+      ],
+      "source": "Społeczność DDD; Martin Fowler"
+    },
+    {
+      "id": "arch-ddd-saga-process-manager",
+      "level": "senior",
+      "question": "Jak zrealizować proces biznesowy obejmujący wiele agregatów lub bounded contextów (saga / process manager)?",
+      "questionEn": "How do you implement a business process spanning multiple aggregates or bounded contexts (saga / process manager)?",
+      "answer": "Skoro jedna transakcja modyfikuje jeden agregat, procesy wieloetapowe realizujemy przez **eventual consistency** i koordynację:\n\n- **Choreography** — każdy uczestnik reaguje na eventy innych i publikuje własne (`OrderPlaced` → Payment pobiera płatność → `PaymentCaptured` → Shipping…). Luźne powiązania, ale przepływ jest rozproszony i trudny do śledzenia przy wielu krokach.\n- **Orchestration (Process Manager / Saga orchestrator)** — osobny obiekt (często sam jest agregatem ze stanem) śledzi postęp procesu i wysyła komendy do uczestników, reagując na ich eventy. Przepływ jawny w jednym miejscu, łatwiejsze timeouty i monitoring.\n\n**Saga** w kontekście mikroserwisów oznacza sekwencję lokalnych transakcji z **compensating transactions** zamiast rozproszonego 2PC: jeśli krok 3 zawiedzie, wykonujesz kompensacje kroków 2 i 1 (anulowanie rezerwacji, zwrot płatności). Kompensacje nie zawsze są „cofnięciem” — to biznesowe akcje odwracające skutki.\n\nWymagania techniczne: idempotentni uczestnicy, correlation ID, timeouty i deadline'y, outbox, persystentny stan procesu. Narzędzia: Temporal, AWS Step Functions, Camunda, własny process manager. Wzorzec Process Manager jest opisany w Enterprise Integration Patterns.",
+      "followUps": [
+        "Kiedy wybierzesz choreografię, a kiedy orkiestrację?",
+        "Co jeśli kompensacja się nie powiedzie?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        },
+        {
+          "title": "Azure Architecture: Saga pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/saga"
+        },
+        {
+          "title": "EIP: Process Manager",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "saga",
+        "distributed-systems"
+      ],
+      "source": "microservices.io; EIP (Hohpe, Woolf)"
+    },
+    {
+      "id": "arch-ddd-common-mistakes",
+      "level": "mid",
+      "question": "Jakie są najczęstsze błędy przy wdrażaniu DDD?",
+      "questionEn": "What are the most common mistakes when adopting DDD?",
+      "answer": "Najczęstsze błędy, które widuje się w projektach:\n1. **Tactical-only DDD („DDD Lite”)** — zespół wprowadza encje, repozytoria, agregaty, ale pomija strategic design, ubiquitous language i rozmowy z ekspertami. Dostaje ceremonię bez korzyści.\n2. **Anemic domain model** z warstwą `XService` udającą domenę.\n3. **Za duże agregaty** — modelowanie wg relacji z bazy, a nie niezmienników → konflikty współbieżności, wolne ładowanie.\n4. **Referencje obiektowe między agregatami** i modyfikacja wielu agregatów w jednej transakcji.\n5. **Jeden model dla całej firmy** zamiast bounded contextów („kanoniczny `Customer` z 80 polami”).\n6. **DDD wszędzie** — pełne modelowanie także w generic/supporting subdomenach, które powinny być CRUD-em albo kupione.\n7. **Brak ekspertów domenowych** — „DDD” robione przez developerów na podstawie Jira ticketów.\n8. **Mylenie BC z mikroserwisem lub tabelą**, dzielenie po rzeczownikach.\n9. **Overengineering** — CQRS + ES + Kafka od pierwszego dnia.\n10. **Wystawianie domain events jako publicznego kontraktu** — każda zmiana modelu łamie konsumentów.",
+      "followUps": [
+        "Który z tych błędów widziałeś w praktyce i jak go naprawiłeś?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: AnemicDomainModel",
+          "url": "https://martinfowler.com/bliki/AnemicDomainModel.html"
+        },
+        {
+          "title": "Vaughn Vernon: Effective Aggregate Design (dddcommunity.org)",
+          "url": "https://www.dddcommunity.org/library/vernon_2011/"
+        },
+        {
+          "title": "ddd-crew: Welcome to DDD",
+          "url": "https://github.com/ddd-crew/welcome-to-ddd"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "anti-patterns"
+      ],
+      "source": "Społeczność DDD; Vernon, IDDD"
+    },
+    {
+      "id": "arch-ddd-when-not-to-use",
+      "level": "mid",
+      "question": "Kiedy NIE stosować DDD? Jak odpowiedzieć na to pytanie na rozmowie?",
+      "questionEn": "When should you NOT use DDD? How do you answer this in an interview?",
+      "answer": "Dobra odpowiedź pokazuje, że DDD to narzędzie o określonym koszcie, nie religia:\n\n**Nie warto (lub nie w pełni) gdy:**\n- domena jest **prosta** — głównie CRUD, formularze, mało reguł (back-office, panel admina) → Transaction Script / Active Record wystarczą,\n- to **generic subdomain** — auth, płatności, mailing → kup lub użyj gotowca,\n- problem jest głównie **techniczny** (wysoka przepustowość danych, ETL, streaming, infrastruktura), a nie złożoność reguł biznesowych,\n- **brak dostępu do ekspertów domenowych** — bez nich ubiquitous language i model nie powstaną,\n- **krótki projekt / prototyp / MVP** do walidacji pomysłu, który i tak będzie przepisany,\n- zespół nie ma doświadczenia i nie ma czasu na naukę, a projekt ma twarde terminy.\n\n**Niuans**: strategiczne elementy DDD (subdomeny, bounded contexty, context mapping, ubiquitous language) opłacają się prawie zawsze w większych systemach — nawet jeśli taktyczne wzorce stosujesz tylko w core. Odpowiedź w stylu: *„użyłbym strategic DDD do podziału systemu, a tactical tylko w core domain; reszta to prosty CRUD”* jest typowo seniorska.",
+      "followUps": [
+        "Jak oceniasz złożoność domeny przed decyzją?",
+        "Co zrobisz, jeśli prosta domena z czasem stanie się złożona?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler (PoEAA): Transaction Script",
+          "url": "https://martinfowler.com/eaaCatalog/transactionScript.html"
+        },
+        {
+          "title": "Vlad Khononov: Learning Domain-Driven Design (O'Reilly)",
+          "url": "https://oreilly.com/library/view/learning-domain-driven-design/9781098100124"
+        },
+        {
+          "title": "ddd-crew: Core Domain Charts",
+          "url": "https://github.com/ddd-crew/core-domain-charts"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "trade-offs"
+      ],
+      "source": "DDD (Evans), rozdz. 4 (Smart UI); Khononov, Learning DDD"
+    },
+    {
+      "id": "arch-ddd-modular-monolith",
+      "level": "senior",
+      "question": "Jak zbudować modularny monolit zgodny z DDD w Node.js/TypeScript?",
+      "questionEn": "How do you build a DDD-aligned modular monolith in Node.js/TypeScript?",
+      "answer": "**Modularny monolit** to jedna aplikacja (jeden deployment), podzielona na moduły odpowiadające **bounded contextom** z jasnymi granicami. Daje większość korzyści mikroserwisów (granice, ownership) bez kosztów rozproszenia.\n\nPraktyki:\n- Struktura `src/modules/<context>/{domain,application,infrastructure,api}`; każdy moduł eksportuje tylko **publiczne API** (`index.ts` — fasada, komendy, zapytania, integration events).\n- **Wymuszanie granic**: Nx module boundaries / eslint `no-restricted-imports` / dependency-cruiser — zakaz importowania wnętrza innego modułu.\n- **Osobne dane**: osobne schematy PostgreSQL per moduł, brak joinów między schematami; inne moduły dostają dane przez API lub eventy.\n- **Komunikacja**: synchronicznie przez publiczne interfejsy w procesie, asynchronicznie przez in-process event bus + outbox (gotowy do zamiany na brokera).\n- Testy architektoniczne w CI.\n\nDzięki temu wydzielenie modułu do serwisu później to głównie zamiana transportu. Na rozmowie warto podkreślić, że to rekomendowany punkt startowy dla większości systemów.",
+      "example": "```json\n// .eslintrc - fragment\n{ \"rules\": { \"no-restricted-imports\": [\"error\", { \"patterns\": [\"@app/modules/*/domain/*\", \"@app/modules/*/infrastructure/*\"] }] } }\n```",
+      "followUps": [
+        "Jak obsłużysz transakcję obejmującą dwa moduły w monolicie?",
+        "Kiedy przejdziesz na mikroserwisy?"
+      ],
+      "links": [
+        {
+          "title": ".NET Microservices: DDD-oriented microservice",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/ddd-oriented-microservice"
+        },
+        {
+          "title": "Martin Fowler: BoundedContext",
+          "url": "https://martinfowler.com/bliki/BoundedContext.html"
+        },
+        {
+          "title": "Martin Fowler: MicroservicePrerequisites",
+          "url": "https://martinfowler.com/bliki/MicroservicePrerequisites.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "modular-monolith",
+        "typescript"
+      ],
+      "source": "Społeczność DDD; Microsoft Architecture Guides"
+    },
+    {
+      "id": "arch-ddd-integration-events-vs-domain",
+      "level": "senior",
+      "question": "Jak projektujesz kontrakty integracji między bounded contextami (domain vs integration events, wersjonowanie)?",
+      "questionEn": "How do you design integration contracts between bounded contexts (domain vs integration events, versioning)?",
+      "answer": "Rozdzielam dwa typy eventów:\n- **Domain events** — wewnętrzne, bogate w szczegóły modelu, mogą się zmieniać razem z modelem; konsumowane w obrębie kontekstu.\n- **Integration events** — **publiczny kontrakt** (Published Language) dla innych kontekstów: stabilny, minimalny, wersjonowany, z własnym schematem; często mapowany z jednego lub kilku domain events w warstwie aplikacji/outbox.\n\nDecyzje projektowe:\n- **Event notification vs event-carried state transfer** (Fowler): cienki event z ID (konsument dopyta) vs gruby event z danymi (konsument nie musi wołać producenta, ale kontrakt jest większy).\n- **Wersjonowanie**: zmiany tylko kompatybilne wstecz (dodawanie opcjonalnych pól), schema registry (Avro/Protobuf/JSON Schema) z regułami kompatybilności; zmiany łamiące → nowy typ eventu `OrderPlaced.v2` i okres równoległej publikacji.\n- **Envelope**: `id`, `type`, `version`, `occurredAt`, `correlationId`, `causationId` — np. w standardzie **CloudEvents**.\n- **Gwarancje**: outbox, at-least-once, idempotentni konsumenci, kolejność per agregat (klucz partycji).\n\nKonsument chroni swój model **ACL-em** (tłumaczy cudze eventy na własne pojęcia).",
+      "followUps": [
+        "Jak wycofujesz starą wersję eventu?",
+        "Thin vs fat events — co wybierasz i dlaczego?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: What do you mean by Event-Driven?",
+          "url": "https://martinfowler.com/articles/201701-event-driven.html"
+        },
+        {
+          "title": "Confluent Schema Registry",
+          "url": "https://docs.confluent.io/platform/current/schema-registry/index.html"
+        },
+        {
+          "title": "CloudEvents",
+          "url": "https://cloudevents.io/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "integration",
+        "events",
+        "contracts"
+      ],
+      "source": "Społeczność DDD; Martin Fowler; EIP"
+    },
+    {
+      "id": "arch-ddd-team-topologies-conway",
+      "level": "senior",
+      "question": "Jak struktura zespołów (Conway's Law) wpływa na bounded contexty i odwrotnie?",
+      "questionEn": "How does team structure (Conway's Law) influence bounded contexts and vice versa?",
+      "answer": "**Conway's Law**: systemy odzwierciedlają strukturę komunikacji organizacji, która je tworzy. W DDD ma to bezpośrednie konsekwencje:\n- Bounded context powinien mieć **jednego właściciela-zespół**; dwa zespoły w jednym kontekście bez silnej współpracy prowadzą do fragmentacji modelu (Evans: Continuous Integration przestaje działać).\n- Relacje na context mapie (Customer/Supplier, Conformist, Partnership) to w istocie **relacje między zespołami** — mapa jest też mapą organizacyjną i politycznym narzędziem.\n- **Inverse Conway Maneuver**: projektujesz strukturę zespołów tak, aby wymusić pożądaną architekturę (np. zespół per core subdomena).\n\nPowiązanie z *Team Topologies*: stream-aligned team ≈ jeden lub kilka powiązanych BC; platform team ≈ generic subdomains/infrastruktura; interakcje (collaboration, X-as-a-service, facilitating) mapują się na wzorce context mappingu (Partnership ≈ collaboration, OHS ≈ X-as-a-service).\n\nSeniorska odpowiedź: przy zmianie architektury (np. dekompozycji) zmiana organizacji jest równie ważna jak zmiana kodu; inaczej granice szybko się zatrą.",
+      "followUps": [
+        "Co zrobisz, gdy struktura zespołów nie pasuje do granic kontekstów, a nie możesz jej zmienić?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: ConwaysLaw",
+          "url": "https://martinfowler.com/bliki/ConwaysLaw.html"
+        },
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "ddd-crew: Bounded Context Canvas",
+          "url": "https://github.com/ddd-crew/bounded-context-canvas"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "teams",
+        "conway",
+        "leadership"
+      ],
+      "source": "DDD (Evans), część IV; Team Topologies"
+    },
+    {
+      "id": "arch-ddd-modern-references",
+      "level": "mid",
+      "question": "Jakie nowsze źródła o DDD poleciłbyś poza „niebieską książką” Evansa i co z nich wynika?",
+      "questionEn": "What newer DDD resources would you recommend beyond Evans' blue book and what do they add?",
+      "answer": "- **Vaughn Vernon — „Implementing Domain-Driven Design” (2013, „czerwona książka”)**: praktyczna implementacja; reguły projektowania agregatów, domain events jako pełnoprawny wzorzec, integracja kontekstów (REST, messaging), architektura heksagonalna. Także „Domain-Driven Design Distilled” — krótkie wprowadzenie.\n- **Vlad Khononov — „Learning Domain-Driven Design” (2021)**: nowoczesne, zwięzłe ujęcie; klasyfikacja subdomen (core/supporting/generic) jako narzędzie decyzji, dobór wzorców implementacji do subdomeny (Transaction Script, Active Record, Domain Model, Event-Sourced Domain Model), DDD a mikroserwisy, EDA, data mesh.\n- **DDD Reference (Evans, 2015)** — darmowe streszczenie wzorców z dopiskami (domain events, partnership, big ball of mud).\n- **Alberto Brandolini — EventStorming**.\n- **ddd-crew na GitHubie** — darmowe narzędzia: Context Mapping, Bounded Context Canvas, Aggregate Design Canvas, Core Domain Charts, DDD Starter Modelling Process.\n- **Scott Wlaschin — „Domain Modeling Made Functional”** — DDD w podejściu funkcyjnym.\n\nNa rozmowie dobrze pokazać, że rozumiesz ewolucję: Evans dał język i koncepcje, Vernon praktykę implementacji, Khononov pragmatyczny dobór wzorców.",
+      "followUps": [
+        "Który wzorzec implementacji Khononov poleca dla supporting subdomain?"
+      ],
+      "links": [
+        {
+          "title": "Vaughn Vernon: Implementing Domain-Driven Design (Pearson)",
+          "url": "https://www.pearson.com/store/en-us/p/implementing-domain-driven-design/P200000009616/9780321834577"
+        },
+        {
+          "title": "Vlad Khononov: Learning Domain-Driven Design (O'Reilly)",
+          "url": "https://oreilly.com/library/view/learning-domain-driven-design/9781098100124"
+        },
+        {
+          "title": "ddd-crew: Free DDD learning resources",
+          "url": "https://github.com/ddd-crew/free-ddd-learning-resources"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "resources"
+      ],
+      "source": "Vernon (IDDD); Khononov (Learning DDD)"
+    },
+    {
+      "id": "arch-ddd-khononov-patterns-selection",
+      "level": "senior",
+      "question": "Jak dobierać wzorzec implementacji logiki biznesowej do typu subdomeny (heurystyka Khononova)?",
+      "questionEn": "How do you choose a business logic implementation pattern based on subdomain type (Khononov's heuristic)?",
+      "answer": "Khononov proponuje decyzję opartą na typie subdomeny i złożoności danych/reguł:\n- **Transaction Script** — proste procedury per use case; dla generic/supporting subdomen z prostą logiką (ETL, integracje).\n- **Active Record** — obiekty mapujące rekordy z prostą logiką; dla supporting subdomen ze złożonymi strukturami danych, ale prostymi regułami (CRUD+).\n- **Domain Model** (agregaty, VO, eventy) — dla **core subdomain** ze złożoną logiką i niezmiennikami.\n- **Event-Sourced Domain Model** — core subdomain, gdzie liczy się historia, audyt, analiza zmian w czasie (finanse, rozliczenia), albo gdy pieniądze/prawo wymagają śladów.\n\nAnalogicznie dobiera styl architektury: warstwowa dla prostych, ports & adapters dla domain modelu, CQRS dla event-sourced. Strategia testowania też się różni (piramida vs „diament” vs odwrócona piramida).\n\nWartość tej heurystyki: odpowiada na zarzut „DDD = overengineering” — w jednym systemie świadomie mieszasz proste i zaawansowane wzorce, zgodnie z wartością biznesową. Zmiana klasyfikacji subdomeny (np. supporting staje się core) jest sygnałem do refaktoryzacji wzorca.",
+      "followUps": [
+        "Jak rozpoznajesz moment, gdy Transaction Script trzeba zamienić na Domain Model?"
+      ],
+      "links": [
+        {
+          "title": "Vlad Khononov: Learning Domain-Driven Design (O'Reilly)",
+          "url": "https://oreilly.com/library/view/learning-domain-driven-design/9781098100124"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Transaction Script",
+          "url": "https://martinfowler.com/eaaCatalog/transactionScript.html"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Domain Model",
+          "url": "https://martinfowler.com/eaaCatalog/domainModel.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "architecture",
+        "decision-making"
+      ],
+      "source": "Vlad Khononov, Learning Domain-Driven Design"
+    },
+    {
+      "id": "arch-ddd-legacy-introduce",
+      "level": "senior",
+      "question": "Jak wprowadziłbyś DDD do istniejącego, dużego systemu legacy bez rewrite'u?",
+      "questionEn": "How would you introduce DDD into a large existing legacy system without a rewrite?",
+      "answer": "Plan iteracyjny, minimalizujący ryzyko:\n1. **Zrozum i nazwij**: EventStorming Big Picture, mapa obecnych kontekstów (często jeden big ball of mud), identyfikacja core domain — gdzie biznes chce najwięcej zmian.\n2. **Ubiquitous language od dziś**: nowe nazwy w kodzie, testach i ticketach; glosariusz; refaktoryzacja nazw przy okazji zmian.\n3. **Bubble Context** (Evans, „Getting Started with DDD When Surrounded by Legacy Systems”): mały, czysty kontekst dla nowej funkcji core, połączony z legacy przez **ACL**; dane pobierane z legacy przez tłumaczenie.\n4. **Autonomous Bubble / Strangler Fig**: stopniowo bańka zyskuje własne dane (synchronizacja przez eventy/CDC), przejmuje kolejne funkcje, a legacy kurczy się. Routing ruchu przez fasadę/proxy.\n5. **Wewnątrz legacy**: modularyzacja wokół wykrytych kontekstów, wydzielanie value objectów, przenoszenie logiki z serwisów do encji tam, gdzie jest najczęściej zmieniana.\n6. **Mierz i komunikuj**: lead time zmian w core, liczba incydentów, procent ruchu obsługiwany przez nowe konteksty.\n\nUnikaj big-bang rewrite i „wprowadzania agregatów” w całym legacy naraz. Priorytetyzuj tam, gdzie zmiana daje wartość biznesową.",
+      "followUps": [
+        "Jak synchronizujesz dane między bańką a legacy?",
+        "Jak przekonasz zespół przyzwyczajony do legacy?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: StranglerFigApplication",
+          "url": "https://martinfowler.com/bliki/StranglerFigApplication.html"
+        },
+        {
+          "title": "Azure Architecture: Anti-corruption Layer pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer"
+        },
+        {
+          "title": "Azure Architecture: Strangler Fig pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/strangler-fig"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "legacy",
+        "migration",
+        "leadership"
+      ],
+      "source": "Eric Evans, Getting Started with DDD When Surrounded by Legacy Systems; DDD Reference"
+    },
+    {
+      "id": "arch-ddd-testing",
+      "level": "mid",
+      "question": "Jak testować model domeny zbudowany zgodnie z DDD?",
+      "questionEn": "How do you test a domain model built with DDD?",
+      "answer": "Izolacja domeny to jeden z głównych zysków DDD — testy są szybkie i nie potrzebują infrastruktury.\n- **Value objects**: testy jednostkowe konstrukcji (walidacja), równości, operacji (closure of operations). Dobre miejsce na **property-based testing** (fast-check): np. `a.add(b).equals(b.add(a))`.\n- **Agregaty**: testy zachowania w stylu *given–when–then* — stan początkowy (lub eventy), komenda, oczekiwane eventy / nowy stan / wyjątek naruszenia niezmiennika. Testuj przez publiczne metody, nie gettery wnętrza.\n- **Domain services**: jednostkowo, z prawdziwymi agregatami.\n- **Application services**: z in-memory repozytoriami (fake) i fake publisherem — weryfikują orkiestrację i transakcje.\n- **Repozytoria i adaptery**: testy integracyjne z prawdziwą bazą (Testcontainers).\n- **Kontrakty między kontekstami**: consumer-driven contract tests, testy schematów eventów.\n\nNazwy testów w ubiquitous language (`it('rejects adding lines to a placed order')`) — testy stają się żywą dokumentacją reguł. Unikaj mockowania encji i value objectów.",
+      "example": "```ts\nit('rejects adding lines to a placed order', () => {\n  const order = anOrder().withLine('SKU-1', 1).placed().build();\n  expect(() => order.addLine(ProductId.of('SKU-2'), 1, Money.pln(10))).toThrow(OrderAlreadyPlaced);\n});\n```",
+      "followUps": [
+        "Czy mockujesz repozytoria czy używasz in-memory fake?"
+      ],
+      "links": [
+        {
+          "title": ".NET Microservices: Designing a microservice domain model",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/microservice-domain-model"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "testing"
+      ],
+      "source": "DDD (Evans), rozdz. 10 (Assertions); praktyka społeczności"
+    },
+    {
+      "id": "arch-ddd-interview-scenario",
+      "level": "senior",
+      "question": "Zadanie: zaprojektuj model domeny dla systemu rezerwacji sal konferencyjnych. Jak podejdziesz do tego z perspektywy DDD?",
+      "questionEn": "Task: design a domain model for a meeting-room booking system. How would you approach it with DDD?",
+      "answer": "Przebieg, który pokazuje rekruterowi myślenie DDD:\n1. **Pytania o domenę**: kto rezerwuje, czy są priorytety/uprawnienia, czy rezerwacje cykliczne, overbooking, anulacje, płatności, integracja z kalendarzem (Google/Outlook)?\n2. **Subdomeny**: core = zarządzanie dostępnością i konfliktami rezerwacji (jeśli to produkt) ; supporting = zarządzanie salami/wyposażeniem; generic = auth, powiadomienia, kalendarz zewnętrzny.\n3. **Bounded contexty**: *Booking* (rezerwacje), *Facilities* (sale, wyposażenie), *Notifications*, *Calendar Integration* (ACL do Google/MS Graph).\n4. **Agregaty i niezmienniki**: kluczowy niezmiennik — *brak nakładających się rezerwacji dla sali*. Opcje: agregat `RoomSchedule` per sala per dzień (mały, spójny, konflikty rozwiązywane optimistic lockiem) zamiast jednego wielkiego `Room` ze wszystkimi rezerwacjami; alternatywnie constraint w DB (PostgreSQL exclusion constraint na `tstzrange`). `Booking` jako osobny agregat z cyklem życia (requested → confirmed → cancelled).\n5. **Value objects**: `TimeSlot`/`DateRange` (z `overlaps()`), `RoomId`, `Capacity`, `Attendees`.\n6. **Domain events**: `BookingConfirmed`, `BookingCancelled` → powiadomienia, synchronizacja kalendarza (eventual consistency, outbox).\n7. **Read model**: widok dostępności sal (CQRS) dla UI.\n\nWspominam trade-offy (granulacja agregatu vs współbieżność) i to, czego bym nie robił (event sourcing bez potrzeby audytu).",
+      "example": "```ts\nclass RoomDaySchedule { // aggregate: sala + dzień\n  constructor(readonly roomId: RoomId, readonly day: LocalDate, private slots: Reservation[], public version: number) {}\n  reserve(bookingId: BookingId, slot: TimeSlot) {\n    if (this.slots.some(r => r.slot.overlaps(slot))) throw new SlotAlreadyTaken(slot);\n    this.slots.push(new Reservation(bookingId, slot));\n  }\n}\n```",
+      "followUps": [
+        "Jak obsłużysz rezerwację cykliczną na pół roku?",
+        "Co jeśli spotkanie przechodzi przez północ?"
+      ],
+      "links": [
+        {
+          "title": "ddd-crew: Aggregate Design Canvas",
+          "url": "https://github.com/ddd-crew/aggregate-design-canvas"
+        },
+        {
+          "title": "Martin Fowler: DDD_Aggregate",
+          "url": "https://martinfowler.com/bliki/DDD_Aggregate.html"
+        },
+        {
+          "title": "Vaughn Vernon: Effective Aggregate Design (dddcommunity.org)",
+          "url": "https://www.dddcommunity.org/library/vernon_2011/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "system-design",
+        "interview"
+      ],
+      "source": "Ćwiczenie oparte na DDD (Evans), część II i IV"
+    }
+  ]
+}

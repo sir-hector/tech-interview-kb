@@ -1,0 +1,401 @@
+{
+  "domain": "ai",
+  "category": "Podstawy Machine Learning",
+  "categorySlug": "ml-fundamentals",
+  "questions": [
+    {
+      "id": "ai-ml-supervised-vs-unsupervised",
+      "level": "junior",
+      "question": "Czym różni się uczenie nadzorowane (supervised) od nienadzorowanego (unsupervised)? Podaj przykłady.",
+      "questionEn": "What is the difference between supervised and unsupervised learning? Give examples.",
+      "answer": "**Supervised learning** to uczenie na danych z etykietami (`label`): model dostaje pary *(features, oczekiwany wynik)* i uczy się funkcji, która mapuje wejście na wyjście. Dwa główne typy to **klasyfikacja** (np. spam / nie-spam, kategoria zgłoszenia) oraz **regresja** (np. przewidywanie ceny mieszkania).\n\n**Unsupervised learning** działa na danych bez etykiet i szuka struktury: **clustering** (np. k-means do segmentacji klientów), **dimensionality reduction** (PCA, t-SNE/UMAP do wizualizacji embeddingów) czy wykrywanie anomalii.\n\nPomiędzy są jeszcze **self-supervised learning** (etykiety generowane z samych danych — tak trenuje się LLM-y: „przewidź następny token”) i **reinforcement learning** (agent uczy się z nagród, np. RLHF w LLM-ach).\n\nRekruter chce usłyszeć, że rozumiesz, *skąd biorą się etykiety* i że koszt ich pozyskania często decyduje o wyborze podejścia. Dobrze też wspomnieć, że pretraining LLM-ów to self-supervised, a fine-tuning na instrukcjach to supervised.",
+      "followUps": [
+        "Czym jest self-supervised learning i dlaczego jest kluczowe dla LLM-ów?",
+        "Jak pogrupowałbyś zgłoszenia supportu, nie mając żadnych etykiet?"
+      ],
+      "links": [
+        {
+          "title": "Google Machine Learning Crash Course",
+          "url": "https://developers.google.com/machine-learning/crash-course"
+        },
+        {
+          "title": "Google ML Glossary: Fundamentals",
+          "url": "https://developers.google.com/machine-learning/glossary/fundamentals"
+        }
+      ],
+      "tags": [
+        "ml-basics",
+        "supervised",
+        "unsupervised"
+      ]
+    },
+    {
+      "id": "ai-ml-train-val-test",
+      "level": "junior",
+      "question": "Po co dzielimy dane na zbiory train, validation i test?",
+      "questionEn": "Why do we split data into train, validation and test sets?",
+      "answer": "- **Train set** — na nim model uczy się parametrów (wag).\n- **Validation set** — służy do strojenia **hyperparameters** (learning rate, głębokość drzewa, próg klasyfikacji) i do wyboru modelu. Bo podejmujemy na nim decyzje, z czasem „przecieka” do niego wiedza.\n- **Test set** — dotykamy go *raz*, na końcu, żeby uczciwie oszacować jakość na nowych danych.\n\nTypowe proporcje to np. 70/15/15 albo 80/10/10, a przy małych zbiorach stosuje się **k-fold cross-validation**. Ważne pułapki: dane czasowe dzielimy chronologicznie (nie losowo), duplikaty i rekordy tego samego użytkownika nie mogą trafić do różnych zbiorów (**data leakage**), a rozkład klas powinien być zachowany (**stratified split**).\n\nW świecie LLM analogią jest **eval set**: zestaw przypadków testowych prompta, którego nie używasz do „dopieszczania” prompta, bo inaczej przeuczysz prompt pod konkretne przykłady.",
+      "example": "```ts\n// Prosty, deterministyczny split po userId — bez wycieku między zbiorami\nimport { createHash } from \"node:crypto\";\n\nfunction bucket(userId: string): \"train\" | \"val\" | \"test\" {\n  const h = createHash(\"sha256\").update(userId).digest().readUInt32BE(0) % 100;\n  return h < 80 ? \"train\" : h < 90 ? \"val\" : \"test\";\n}\n```",
+      "followUps": [
+        "Czym jest k-fold cross-validation i kiedy go użyć?",
+        "Jak podzielić dane szeregu czasowego?"
+      ],
+      "links": [
+        {
+          "title": "Google Machine Learning Crash Course",
+          "url": "https://developers.google.com/machine-learning/crash-course"
+        },
+        {
+          "title": "Stanford CS229 cheatsheet: ML tips and tricks",
+          "url": "https://stanford.edu/~shervine/teaching/cs-229/cheatsheet-machine-learning-tips-and-tricks"
+        }
+      ],
+      "tags": [
+        "ml-basics",
+        "evaluation",
+        "data-leakage"
+      ]
+    },
+    {
+      "id": "ai-ml-overfitting",
+      "level": "junior",
+      "question": "Czym jest overfitting i underfitting? Jak je rozpoznać?",
+      "questionEn": "What are overfitting and underfitting and how do you detect them?",
+      "answer": "**Overfitting** (przeuczenie) to sytuacja, gdy model „zapamiętuje” dane treningowe łącznie z szumem: ma bardzo niski błąd na train, ale wyraźnie wyższy na validation/test. **Underfitting** to odwrotność — model jest zbyt prosty, więc myli się zarówno na train, jak i na validation.\n\nNajprostsza diagnostyka to **learning curves**: wykres loss w funkcji epok dla train i val. Jeśli loss na train spada, a na val zaczyna rosnąć — overfitting. Jeśli oba są wysokie i płaskie — underfitting.\n\nRemedia na overfitting: więcej danych, **regularization** (L1/L2, dropout), **early stopping**, prostszy model, data augmentation. Na underfitting: bogatszy model, lepsze features, dłuższy trening, mniejsza regularyzacja.\n\nW kontekście LLM ten sam mechanizm dotyczy fine-tuningu na małym zbiorze (model zaczyna powtarzać przykłady i traci ogólne umiejętności) oraz „przeuczenia prompta” pod kilka ręcznie sprawdzanych przypadków.",
+      "followUps": [
+        "Co pokazują learning curves?",
+        "Jak early stopping zapobiega overfittingowi?"
+      ],
+      "links": [
+        {
+          "title": "Google MLCC: Overfitting",
+          "url": "https://developers.google.com/machine-learning/crash-course/overfitting/overfitting"
+        },
+        {
+          "title": "Stanford CS229 cheatsheet: ML tips and tricks",
+          "url": "https://stanford.edu/~shervine/teaching/cs-229/cheatsheet-machine-learning-tips-and-tricks"
+        }
+      ],
+      "tags": [
+        "ml-basics",
+        "overfitting",
+        "generalization"
+      ]
+    },
+    {
+      "id": "ai-ml-precision-recall-f1",
+      "level": "junior",
+      "question": "Wyjaśnij precision, recall i F1. Kiedy accuracy wprowadza w błąd?",
+      "questionEn": "Explain precision, recall and F1. When is accuracy misleading?",
+      "answer": "Na bazie **confusion matrix** (TP, FP, TN, FN):\n- **Precision** = TP / (TP + FP) — ile z tego, co model oznaczył jako pozytywne, rzeczywiście jest pozytywne. Ważne, gdy fałszywy alarm jest drogi (np. blokowanie płatności).\n- **Recall** = TP / (TP + FN) — jaki odsetek prawdziwych pozytywów model złapał. Ważne, gdy przegapienie jest drogie (np. wykrywanie fraudu, chorób).\n- **F1** = średnia harmoniczna precision i recall; karze nierównowagę między nimi.\n\n**Accuracy** myli przy **niezbalansowanych klasach**: jeśli 99% transakcji jest uczciwych, model mówiący zawsze „uczciwa” ma 99% accuracy i zerowy recall na fraudzie.\n\nPrecision i recall zależą od **progu decyzyjnego** (threshold): podniesienie progu zwykle zwiększa precision kosztem recall. Te same metryki stosuje się w LLM evals, np. dla klasyfikatora intencji czy retrievera w RAG (recall@k).",
+      "example": "```ts\nfunction metrics(yTrue: boolean[], yPred: boolean[]) {\n  let tp = 0, fp = 0, fn = 0;\n  yTrue.forEach((t, i) => {\n    const p = yPred[i];\n    if (p && t) tp++; else if (p && !t) fp++; else if (!p && t) fn++;\n  });\n  const precision = tp / (tp + fp || 1);\n  const recall = tp / (tp + fn || 1);\n  const f1 = (2 * precision * recall) / (precision + recall || 1);\n  return { precision, recall, f1 };\n}\n```",
+      "followUps": [
+        "Który błąd jest gorszy w filtrze spamu: FP czy FN?",
+        "Czym jest F-beta i kiedy użyć beta > 1?"
+      ],
+      "links": [
+        {
+          "title": "Google ML Glossary: Metrics",
+          "url": "https://developers.google.com/machine-learning/glossary/metrics"
+        },
+        {
+          "title": "Google MLCC: ROC i AUC",
+          "url": "https://developers.google.com/machine-learning/crash-course/classification/roc-and-auc"
+        }
+      ],
+      "tags": [
+        "metrics",
+        "classification",
+        "evaluation"
+      ]
+    },
+    {
+      "id": "ai-ml-gradient-descent",
+      "level": "junior",
+      "question": "Czym jest gradient descent i jaką rolę pełni learning rate?",
+      "questionEn": "What is gradient descent and what role does the learning rate play?",
+      "answer": "Trening modelu to minimalizacja **loss function** (np. cross-entropy, MSE) względem parametrów. **Gradient descent** liczy gradient lossu (kierunek najszybszego wzrostu) i przesuwa wagi o mały krok w przeciwną stronę: `w = w - lr * grad`.\n\n**Learning rate** to rozmiar kroku: za duży — trening oscyluje lub „wybucha” (loss rośnie, NaN); za mały — trening jest bardzo wolny i może utknąć. W praktyce stosuje się **learning rate schedules** (warmup, cosine decay).\n\nWarianty: **batch GD** (cały zbiór naraz — dokładne, ale drogie), **stochastic GD** (po jednym przykładzie — szumne), **mini-batch GD** (standard; np. 32–4096 przykładów). Popularne optymalizatory jak **Adam/AdamW** adaptują krok osobno dla każdego parametru i dodają momentum.\n\nW sieciach neuronowych gradienty liczy **backpropagation** (reguła łańcuchowa). Na rozmowie wystarczy intuicja „schodzenia z góry we mgle po najbardziej stromym zboczu”.",
+      "example": "```ts\n// Regresja liniowa y = w*x + b, mini-batch gradient descent\nlet w = 0, b = 0;\nconst lr = 0.01;\nfor (let epoch = 0; epoch < 1000; epoch++) {\n  let dw = 0, db = 0;\n  for (const [x, y] of data) {\n    const err = w * x + b - y;   // pochodna MSE/2\n    dw += err * x; db += err;\n  }\n  w -= (lr * dw) / data.length;\n  b -= (lr * db) / data.length;\n}\n```",
+      "followUps": [
+        "Co się dzieje przy zbyt dużym learning rate?",
+        "Czym Adam różni się od czystego SGD?"
+      ],
+      "links": [
+        {
+          "title": "Google Machine Learning Crash Course",
+          "url": "https://developers.google.com/machine-learning/crash-course"
+        },
+        {
+          "title": "Google ML Glossary: Fundamentals",
+          "url": "https://developers.google.com/machine-learning/glossary/fundamentals"
+        }
+      ],
+      "tags": [
+        "gradient-descent",
+        "training",
+        "optimization"
+      ]
+    },
+    {
+      "id": "ai-ml-embeddings-basics",
+      "level": "junior",
+      "question": "Czym są embeddingi i do czego używa się ich w aplikacjach?",
+      "questionEn": "What are embeddings and what are they used for in applications?",
+      "answer": "**Embedding** to gęsty wektor liczb (np. 384–3072 wymiarów), który reprezentuje obiekt — słowo, zdanie, dokument, obraz, produkt — tak, że **podobne semantycznie obiekty leżą blisko siebie** w przestrzeni wektorowej. Zastępuje to rzadkie reprezentacje typu one-hot, które nie niosą informacji o podobieństwie.\n\nPodobieństwo mierzy się zwykle **cosine similarity** (kąt między wektorami) albo dot product / odległością euklidesową.\n\nZastosowania: **semantic search** i RAG (szukanie fragmentów dokumentacji pasujących znaczeniowo do pytania, nawet bez wspólnych słów), rekomendacje, deduplikacja, clustering zgłoszeń, klasyfikacja z małą liczbą etykiet, wykrywanie anomalii.\n\nWażne praktycznie: query i dokumenty muszą być embedowane **tym samym modelem**; zmiana modelu embeddingów wymaga przeliczenia całego indeksu.",
+      "example": "```ts\nfunction cosine(a: number[], b: number[]) {\n  let dot = 0, na = 0, nb = 0;\n  for (let i = 0; i < a.length; i++) {\n    dot += a[i] * b[i]; na += a[i] ** 2; nb += b[i] ** 2;\n  }\n  return dot / (Math.sqrt(na) * Math.sqrt(nb));\n}\n// cosine(embed(\"jak zresetować hasło\"), embed(\"nie pamiętam hasła\")) -> wysoka wartość\n```",
+      "followUps": [
+        "Dlaczego nie można mieszać embeddingów z dwóch różnych modeli?",
+        "Czym różni się cosine similarity od dot product dla znormalizowanych wektorów?"
+      ],
+      "links": [
+        {
+          "title": "Google MLCC: Embeddings",
+          "url": "https://developers.google.com/machine-learning/crash-course/embeddings"
+        },
+        {
+          "title": "Hugging Face LLM Course",
+          "url": "https://huggingface.co/learn/llm-course/chapter1/1"
+        }
+      ],
+      "tags": [
+        "embeddings",
+        "vectors",
+        "semantic-search"
+      ]
+    },
+    {
+      "id": "ai-ml-bias-variance",
+      "level": "mid",
+      "question": "Wyjaśnij bias-variance trade-off.",
+      "questionEn": "Explain the bias-variance trade-off.",
+      "answer": "Błąd modelu na nowych danych można rozłożyć na **bias²**, **variance** i nieredukowalny szum.\n\n- **Bias** — błąd wynikający z uproszczonych założeń modelu (np. linia prosta dla nieliniowych danych). Wysoki bias → underfitting.\n- **Variance** — wrażliwość modelu na konkretną próbkę treningową; inny podzbiór danych daje zupełnie inny model. Wysoka variance → overfitting.\n\nZwiększanie złożoności modelu zwykle zmniejsza bias, a zwiększa variance — szukamy punktu minimalizującego łączny błąd na validation. Narzędzia: regularyzacja (zmniejsza variance), więcej danych (zmniejsza variance), **ensembles** — bagging/random forest redukuje variance, boosting redukuje bias.\n\nWarto wspomnieć, że duże sieci neuronowe częściowo łamią klasyczny obraz (zjawisko **double descent** — bardzo przeparametryzowane modele mogą znowu generalizować lepiej), ale intuicja trade-offu nadal jest użyteczna przy diagnozowaniu problemów.",
+      "followUps": [
+        "Jak bagging i boosting wpływają odpowiednio na bias i variance?",
+        "Czym jest double descent?"
+      ],
+      "links": [
+        {
+          "title": "Stanford CS229 cheatsheet: ML tips and tricks",
+          "url": "https://stanford.edu/~shervine/teaching/cs-229/cheatsheet-machine-learning-tips-and-tricks"
+        },
+        {
+          "title": "Google MLCC: Overfitting",
+          "url": "https://developers.google.com/machine-learning/crash-course/overfitting/overfitting"
+        }
+      ],
+      "tags": [
+        "bias-variance",
+        "generalization"
+      ]
+    },
+    {
+      "id": "ai-ml-roc-auc-pr",
+      "level": "mid",
+      "question": "Czym jest krzywa ROC i AUC? Kiedy lepsza jest krzywa precision-recall?",
+      "questionEn": "What are the ROC curve and AUC? When is a precision-recall curve better?",
+      "answer": "**ROC curve** pokazuje **True Positive Rate** (recall) względem **False Positive Rate** dla wszystkich możliwych progów klasyfikacji. **AUC** (pole pod krzywą) to jedna liczba niezależna od progu; interpretacja: prawdopodobieństwo, że losowy przykład pozytywny dostanie wyższy score niż losowy negatywny. 0.5 = losowe zgadywanie, 1.0 = idealne rozdzielenie.\n\nPrzy **silnie niezbalansowanych danych** (fraud, rzadkie choroby) ROC bywa zbyt optymistyczny, bo FPR liczony jest względem ogromnej liczby negatywów — nawet tysiące fałszywych alarmów dają mały FPR. Wtedy lepsza jest **precision-recall curve** i jej pole (**AUPRC / average precision**), bo precision bezpośrednio pokazuje, jaki odsetek alarmów jest prawdziwy.\n\nAUC mówi o jakości *rankingu*, a nie o skalibrowanych prawdopodobieństwach ani o tym, jaki próg wybrać — próg dobiera się osobno na podstawie kosztów biznesowych błędów.",
+      "followUps": [
+        "Co znaczy AUC = 0.5, a co AUC < 0.5?",
+        "Czym jest kalibracja modelu?"
+      ],
+      "links": [
+        {
+          "title": "Google MLCC: ROC i AUC",
+          "url": "https://developers.google.com/machine-learning/crash-course/classification/roc-and-auc"
+        },
+        {
+          "title": "Google ML Glossary: Metrics",
+          "url": "https://developers.google.com/machine-learning/glossary/metrics"
+        }
+      ],
+      "tags": [
+        "metrics",
+        "roc",
+        "auc",
+        "imbalanced-data"
+      ]
+    },
+    {
+      "id": "ai-ml-regularization",
+      "level": "mid",
+      "question": "Jakie znasz techniki regularyzacji i jak działają?",
+      "questionEn": "What regularization techniques do you know and how do they work?",
+      "answer": "Regularyzacja ogranicza zdolność modelu do dopasowania się do szumu:\n\n- **L2 (weight decay / Ridge)** — dodaje do lossu karę `λ·Σw²`; wagi stają się małe, ale rzadko zerowe. W AdamW weight decay jest odseparowany od gradientu.\n- **L1 (Lasso)** — kara `λ·Σ|w|`; zeruje część wag → wbudowana selekcja cech, rzadkie modele.\n- **Dropout** — w trakcie treningu losowo „wyłącza” neurony, co wymusza redundantne reprezentacje (w inference jest wyłączony).\n- **Early stopping** — przerywamy trening, gdy loss na validation przestaje spadać.\n- **Data augmentation** — sztuczne powiększanie danych (obroty obrazów, parafrazy tekstu).\n- Inne: batch/layer normalization (efekt uboczny), label smoothing, mniejsza architektura.\n\nSiłę regularyzacji (`λ`, dropout rate) dobiera się na validation set. Przy fine-tuningu LLM-ów, techniki **PEFT** jak LoRA też działają częściowo jak regularyzacja, bo trenujemy tylko mały podzbiór parametrów.",
+      "followUps": [
+        "Dlaczego L1 daje rzadkie wagi, a L2 nie?",
+        "Dlaczego dropout wyłącza się w inference?"
+      ],
+      "links": [
+        {
+          "title": "Stanford CS229 cheatsheet: ML tips and tricks",
+          "url": "https://stanford.edu/~shervine/teaching/cs-229/cheatsheet-machine-learning-tips-and-tricks"
+        },
+        {
+          "title": "Google MLCC: Overfitting",
+          "url": "https://developers.google.com/machine-learning/crash-course/overfitting/overfitting"
+        }
+      ],
+      "tags": [
+        "regularization",
+        "training"
+      ]
+    },
+    {
+      "id": "ai-ml-neural-network-basics",
+      "level": "mid",
+      "question": "Jak działa prosta sieć neuronowa? Po co są funkcje aktywacji i backpropagation?",
+      "questionEn": "How does a simple neural network work? Why do we need activation functions and backpropagation?",
+      "answer": "Sieć neuronowa to złożenie warstw. Każda warstwa liczy `h = activation(W·x + b)`. **Wagi** `W` i **bias** `b` są uczone.\n\n**Funkcje aktywacji** (ReLU, GELU, sigmoid, tanh) wprowadzają nieliniowość. Bez nich dowolna liczba warstw zredukowałaby się do jednej transformacji liniowej, więc sieć nie mogłaby modelować złożonych zależności. W wyjściu klasyfikatora stosuje się **softmax**, by dostać rozkład prawdopodobieństwa.\n\n**Forward pass** liczy predykcję i loss. **Backpropagation** stosuje regułę łańcuchową, by wydajnie policzyć gradient lossu względem każdej wagi (od ostatniej warstwy wstecz). Potem optymalizator (SGD/Adam) aktualizuje wagi.\n\nTypowe problemy: **vanishing/exploding gradients** w głębokich sieciach (rozwiązania: ReLU/GELU, residual connections, normalizacja, odpowiednia inicjalizacja). Transformer to w gruncie rzeczy stos bloków attention + MLP z residual connections i layer normalization.",
+      "followUps": [
+        "Co to vanishing gradient i jak residual connections pomagają?",
+        "Dlaczego softmax na wyjściu klasyfikatora?"
+      ],
+      "links": [
+        {
+          "title": "Google Machine Learning Crash Course",
+          "url": "https://developers.google.com/machine-learning/crash-course"
+        },
+        {
+          "title": "Google ML Glossary: Fundamentals",
+          "url": "https://developers.google.com/machine-learning/glossary/fundamentals"
+        }
+      ],
+      "tags": [
+        "neural-networks",
+        "backpropagation",
+        "deep-learning"
+      ]
+    },
+    {
+      "id": "ai-ml-data-leakage",
+      "level": "mid",
+      "question": "Czym jest data leakage? Podaj przykłady z praktyki.",
+      "questionEn": "What is data leakage? Give practical examples.",
+      "answer": "**Data leakage** to sytuacja, w której w danych treningowych (lub w cechach) znajduje się informacja niedostępna w momencie prawdziwej predykcji. Efekt: świetne wyniki offline i rozczarowanie na produkcji.\n\nPrzykłady:\n- **Target leakage** — cecha pośrednio zawiera etykietę, np. „data zamknięcia reklamacji” w modelu przewidującym, czy reklamacja zostanie uznana.\n- **Train-test contamination** — normalizacja/skalowanie liczone na całym zbiorze przed splitem; duplikaty lub ten sam użytkownik w train i test.\n- **Temporal leakage** — losowy split danych czasowych, więc model „widzi przyszłość”.\n- W LLM: **benchmark contamination** — pytania z benchmarku znalazły się w danych pretrainingowych, więc wynik zawyża realne umiejętności. Analogicznie, gdy przykłady z eval setu trafią do few-shot w promptcie.\n\nZapobieganie: split *przed* jakimkolwiek przetwarzaniem, pipeline fitowany tylko na train, split po czasie lub po encji (user, firma), krytyczny przegląd cech „zbyt dobrych, by były prawdziwe”.",
+      "followUps": [
+        "Jak wykryć, że cecha przecieka etykietę?",
+        "Czym jest benchmark contamination w LLM-ach?"
+      ],
+      "links": [
+        {
+          "title": "Stanford CS229 cheatsheet: ML tips and tricks",
+          "url": "https://stanford.edu/~shervine/teaching/cs-229/cheatsheet-machine-learning-tips-and-tricks"
+        },
+        {
+          "title": "Google Machine Learning Crash Course",
+          "url": "https://developers.google.com/machine-learning/crash-course"
+        }
+      ],
+      "tags": [
+        "data-leakage",
+        "evaluation"
+      ]
+    },
+    {
+      "id": "ai-ml-threshold-business-cost",
+      "level": "senior",
+      "question": "Jak dobrałbyś metrykę i próg decyzyjny dla modelu w produkcie, gdzie FP i FN mają różne koszty?",
+      "questionEn": "How would you choose the metric and decision threshold for a product model where FP and FN have different costs?",
+      "answer": "Zaczynam od rozmowy z biznesem o **kosztach błędów**: ile kosztuje fałszywy alarm (np. ręczna weryfikacja, frustracja klienta, zablokowana płatność), a ile przeoczenie (strata finansowa, ryzyko prawne). To pozwala zdefiniować funkcję kosztu `cost = c_FP·FP + c_FN·FN` albo ograniczenia typu „recall ≥ 95% przy maksymalnej precision”.\n\nKroki:\n1. Model zwraca **score**, a nie decyzję; jeśli potrzebujemy prawdopodobieństw, sprawdzam **kalibrację** (reliability diagram, Platt/isotonic).\n2. Na validation set przeszukuję progi i wybieram minimalizujący koszt lub spełniający SLA; często są **dwa progi**: auto-akceptacja, auto-odrzucenie i strefa środkowa do **human review**.\n3. Uwzględniam **pojemność operacyjną** (zespół zweryfikuje np. 500 przypadków dziennie → precision@k).\n4. Monitoruję po wdrożeniu: rozkład score'ów, base rate, metryki z opóźnionymi etykietami; próg trzeba korygować przy **distribution shift**.\n\nTo samo rozumowanie dotyczy systemów LLM: np. kiedy guardrail ma blokować odpowiedź, a kiedy przekazać ją do człowieka, oraz jakie progi pewności klasyfikatora intencji uruchamiają automatyczną akcję.",
+      "followUps": [
+        "Jak sprawdzić, czy prawdopodobieństwa modelu są skalibrowane?",
+        "Jak monitorować model, gdy etykiety przychodzą z opóźnieniem tygodni?"
+      ],
+      "links": [
+        {
+          "title": "Google MLCC: ROC i AUC",
+          "url": "https://developers.google.com/machine-learning/crash-course/classification/roc-and-auc"
+        },
+        {
+          "title": "Google ML Glossary: Metrics",
+          "url": "https://developers.google.com/machine-learning/glossary/metrics"
+        }
+      ],
+      "tags": [
+        "metrics",
+        "threshold",
+        "product",
+        "calibration"
+      ]
+    },
+    {
+      "id": "ai-ml-distribution-shift",
+      "level": "senior",
+      "question": "Czym jest distribution shift (data drift, concept drift) i jak go wykrywać w produkcji?",
+      "questionEn": "What is distribution shift (data drift, concept drift) and how do you detect it in production?",
+      "answer": "Model zakłada, że dane produkcyjne pochodzą z tego samego rozkładu co treningowe. Gdy to przestaje być prawdą, jakość spada „po cichu”.\n\n- **Covariate / data drift** — zmienia się rozkład wejść P(X), np. nowy segment klientów, nowy język, nowa wersja aplikacji mobilnej wysyła inne pola.\n- **Label shift** — zmienia się P(Y), np. sezonowy wzrost fraudu.\n- **Concept drift** — zmienia się sama zależność P(Y|X), np. oszuści zmieniają taktykę, regulacje zmieniają definicję „poprawnej” odpowiedzi.\n\nWykrywanie: monitoring statystyk wejść (PSI, KL divergence, testy KS) i rozkładu score'ów; porównywanie embeddingów nowych zapytań z treningowymi (dla systemów tekstowych/LLM — clustering nowych tematów); metryki jakości na próbkach z etykietami (delayed labels, human review); alerty biznesowe (konwersja, liczba eskalacji).\n\nReakcja: retraining na świeżych danych, okna czasowe, aktualizacja eval setu o nowe przypadki, a w RAG — odświeżenie indeksu. W systemach LLM drift dotyczy też samego modelu: dostawca wycofuje lub aktualizuje model, więc **pinowanie wersji** i regresyjne evals przy każdej zmianie są obowiązkowe.",
+      "followUps": [
+        "Czym jest PSI (Population Stability Index)?",
+        "Jak wykryć nowe kategorie pytań użytkowników w chatbocie?"
+      ],
+      "links": [
+        {
+          "title": "Stanford CS229 cheatsheet: ML tips and tricks",
+          "url": "https://stanford.edu/~shervine/teaching/cs-229/cheatsheet-machine-learning-tips-and-tricks"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "mlops",
+        "drift",
+        "monitoring"
+      ]
+    },
+    {
+      "id": "ai-ml-embedding-training",
+      "level": "senior",
+      "question": "Jak trenuje się modele embeddingów do wyszukiwania i jakie są trade-offy wymiaru wektora?",
+      "questionEn": "How are embedding models for retrieval trained and what are the trade-offs of vector dimensionality?",
+      "answer": "Nowoczesne modele embeddingów tekstu to zwykle Transformery (encoder lub decoder) trenowane **kontrastowo** (**contrastive learning**): dla pary (query, pasujący dokument) model ma zwiększać podobieństwo, a dla negatywów (losowych i **hard negatives** — podobnych, ale niepasujących) je zmniejszać, np. z lossem InfoNCE. Dane to pary pytanie–odpowiedź, tytuł–treść, wyniki kliknięć, często też dane syntetyczne generowane przez LLM.\n\n**Bi-encoder** embeduje query i dokument osobno → można prekomputować indeks i robić szybkie ANN search. **Cross-encoder** (reranker) patrzy na parę razem → dokładniejszy, ale za drogi na cały korpus; stąd architektura retrieve → rerank.\n\nTrade-offy wymiaru: więcej wymiarów = potencjalnie lepsza jakość, ale większy koszt pamięci (np. 1M dokumentów × 1536 float32 ≈ 6 GB), wolniejsze wyszukiwanie i droższe indeksy. Techniki: **quantization** (int8, binary), redukcja wymiaru, modele typu **Matryoshka** pozwalające obciąć wektor do pierwszych N wymiarów przy niewielkiej stracie jakości.\n\nNa senior-level warto podkreślić: wybór modelu robi się na *własnym* eval secie z realnymi zapytaniami (domena, język polski), a nie tylko na publicznych leaderboardach; czasem fine-tuning embeddingów na danych domenowych daje więcej niż zmiana dostawcy.",
+      "followUps": [
+        "Czym jest hard negative mining?",
+        "Dlaczego cross-encoder nie nadaje się do pierwszego etapu wyszukiwania?"
+      ],
+      "links": [
+        {
+          "title": "Google MLCC: Embeddings",
+          "url": "https://developers.google.com/machine-learning/crash-course/embeddings"
+        },
+        {
+          "title": "Tiger Data: Vector database basics — HNSW",
+          "url": "https://www.tigerdata.com/blog/vector-database-basics-hnsw/"
+        }
+      ],
+      "tags": [
+        "embeddings",
+        "contrastive-learning",
+        "retrieval"
+      ]
+    },
+    {
+      "id": "ai-ml-classic-vs-llm",
+      "level": "senior",
+      "question": "Kiedy wybrałbyś klasyczny model ML (np. gradient boosting) zamiast LLM-a, a kiedy odwrotnie?",
+      "questionEn": "When would you choose a classic ML model (e.g. gradient boosting) over an LLM, and vice versa?",
+      "answer": "**Klasyczny ML** (logistic regression, gradient boosting jak XGBoost/LightGBM) wygrywa, gdy: dane są **tabelaryczne/strukturalne**, mamy dużo etykiet, liczy się **latencja w milisekundach** i niski koszt per predykcja, potrzebna jest wyjaśnialność (feature importance, SHAP) albo deterministyczne, audytowalne zachowanie (scoring kredytowy, fraud).\n\n**LLM** wygrywa, gdy: wejście to **nieustrukturyzowany tekst/obraz**, zadanie jest otwarte (generowanie, streszczanie, ekstrakcja z dowolnych dokumentów), etykiet jest mało (**zero/few-shot**), wymagania często się zmieniają (zmiana prompta zamiast retrainingu), potrzebne jest rozumowanie nad kontekstem.\n\nCzęsto najlepsza jest **hybryda**: LLM generuje etykiety lub cechy (np. ekstrakcja pól z maila), a lekki model klasyczny podejmuje decyzję w hot-path; albo LLM jako „bootstrap” — szybki prototyp, zebranie danych, potem **distillation** do mniejszego modelu (fine-tuned small LM lub klasyfikator na embeddingach), gdy wolumen rośnie.\n\nKryteria decyzji, które warto wymienić: koszt na 1k żądań, p95 latency, wymagana jakość mierzona evalem, wymogi compliance, dostępność danych, koszt utrzymania.",
+      "followUps": [
+        "Czym jest distillation modelu?",
+        "Jak policzyłbyś koszt LLM vs klasyfikatora przy 10M żądań dziennie?"
+      ],
+      "links": [
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        },
+        {
+          "title": "Simon Willison o „Building LLM applications for production” (Chip Huyen)",
+          "url": "https://www.simonwillison.net/2023/Apr/14/building-llm-applications-for-production"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "llm",
+        "classic-ml",
+        "trade-offs"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,396 @@
+{
+  "domain": "backend",
+  "category": "Uwierzytelnianie i bezpieczeństwo",
+  "categorySlug": "auth-security",
+  "questions": [
+    {
+      "id": "be-sec-authn-vs-authz",
+      "level": "junior",
+      "question": "Czym różni się uwierzytelnianie (authentication) od autoryzacji (authorization)?",
+      "questionEn": "What is the difference between authentication and authorization?",
+      "answer": "**Authentication (AuthN)** – ustalenie *kim jesteś*: hasło, magic link, passkey/WebAuthn, OAuth/OIDC login, certyfikat klienta, API key. Wynik: tożsamość (user id, claims).\n\n**Authorization (AuthZ)** – ustalenie *co możesz zrobić*: czy ten użytkownik może edytować to zamówienie? Modele: **RBAC** (role → uprawnienia), **ABAC** (reguły na atrybutach użytkownika, zasobu i kontekstu), **ReBAC** (relacje, np. Google Zanzibar/OpenFGA – „właściciel folderu może czytać dokumenty w nim”), ACL.\n\nW HTTP: brak/nieważne uwierzytelnienie → 401, brak uprawnień → 403. Najczęstsza podatność API (OWASP API1: **BOLA**) to właśnie brak autoryzacji na poziomie obiektu: endpoint sprawdza, że użytkownik jest zalogowany, ale nie, że `GET /orders/123` należy do niego. Autoryzacja musi być egzekwowana po stronie serwera, przy każdym dostępie do zasobu – ukrycie przycisku w UI to nie zabezpieczenie.",
+      "example": "```ts\napp.get('/orders/:id', requireAuth, async (req, res) => {\n  const order = await orders.findById(req.params.id);\n  if (!order || order.customerId !== req.user.id) {   // autoryzacja obiektu (BOLA)\n    return res.status(404).end();                     // 404 nie zdradza istnienia\n  }\n  res.json(order);\n});\n```",
+      "followUps": [
+        "Czym jest BOLA/IDOR?",
+        "RBAC czy ABAC – kiedy który?"
+      ],
+      "links": [
+        {
+          "title": "OWASP API Security Top 10 (2023)",
+          "url": "https://owasp.org/API-Security/editions/2023/en/0x11-t10/"
+        },
+        {
+          "title": "OWASP: Authorization Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "authentication",
+        "authorization"
+      ]
+    },
+    {
+      "id": "be-sec-password-hashing",
+      "level": "junior",
+      "question": "Jak poprawnie przechowywać hasła użytkowników?",
+      "questionEn": "How do you store user passwords correctly?",
+      "answer": "Nigdy plaintext ani szyfrowanie odwracalne. Hasła **hashujemy** algorytmem celowo wolnym i z **solą**: **Argon2id** (rekomendacja OWASP), **scrypt**, **bcrypt** (limit 72 bajtów wejścia), ewentualnie PBKDF2 (wymagania FIPS). Szybkie hashe (MD5, SHA-1, SHA-256) są nieodpowiednie – GPU liczą ich miliardy na sekundę.\n\n**Sól** (unikalna, losowa per hasło, przechowywana obok hasha) uniemożliwia rainbow tables i sprawia, że te same hasła mają różne hashe. Opcjonalnie **pepper** – sekret aplikacji trzymany poza bazą (np. w KMS). Parametry kosztu (work factor, pamięć) dobieramy tak, by hashowanie trwało ~setki ms i zwiększamy je z czasem (rehash przy logowaniu).\n\nDodatkowo: porównanie w stałym czasie (biblioteki to robią), rate limiting i blokady przy brute force, sprawdzanie haseł z wycieków (HIBP k-anonymity), MFA. W Node: `argon2` lub `bcrypt` (asynchroniczne – działają w thread poolu), nie wersje `*Sync` w ścieżce requestu.",
+      "example": "```ts\nimport argon2 from 'argon2';\n\nconst hash = await argon2.hash(password, { type: argon2.argon2id }); // sól generowana i zapisana w hashu\n// $argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>\n\nconst ok = await argon2.verify(user.passwordHash, candidate);\n```",
+      "followUps": [
+        "Po co sól, skoro jest przechowywana obok hasha?",
+        "Czym jest pepper i gdzie go trzymać?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: Password Storage Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "passwords",
+        "hashing"
+      ]
+    },
+    {
+      "id": "be-sec-sql-injection",
+      "level": "junior",
+      "question": "Czym jest SQL injection i jak się przed nim chronić?",
+      "questionEn": "What is SQL injection and how do you prevent it?",
+      "answer": "SQL injection występuje, gdy dane od użytkownika są wklejane do tekstu zapytania i interpretowane jako kod SQL. Atakujący może obejść logowanie (`' OR '1'='1`), czytać całe tabele (`UNION SELECT`), modyfikować lub usuwać dane, a czasem wykonać komendy na serwerze.\n\nOchrona:\n- **Zapytania parametryzowane / prepared statements** – dane są przesyłane osobno od struktury zapytania, baza nigdy nie traktuje ich jako SQL. To podstawowa i wystarczająca obrona dla wartości.\n- Identyfikatorów (nazwy kolumn do sortowania, nazwy tabel) nie da się parametryzować – używaj **allowlisty**.\n- ORM-y/query buildery chronią, *dopóki* nie używasz surowych fragmentów z interpolacją (`$queryRawUnsafe`, `knex.raw` ze stringiem).\n- Zasada najmniejszych uprawnień dla użytkownika bazy, walidacja wejścia, nie zwracanie błędów SQL klientowi.\n\nAnalogiczne problemy: NoSQL injection (obiekt `{ \"$ne\": null }` zamiast stringa w MongoDB), command injection, LDAP injection.",
+      "example": "```ts\n// PODATNE\nawait db.query(`SELECT * FROM users WHERE email = '${req.body.email}'`);\n\n// BEZPIECZNE\nawait db.query('SELECT * FROM users WHERE email = $1', [req.body.email]);\n\n// sortowanie po kolumnie – allowlista\nconst allowed = { name: 'name', created: 'created_at' } as const;\nconst col = allowed[req.query.sort as keyof typeof allowed] ?? 'created_at';\nawait db.query(`SELECT * FROM users ORDER BY ${col} LIMIT $1`, [20]);\n```",
+      "followUps": [
+        "Jak wygląda NoSQL injection w MongoDB?",
+        "Czy escaping stringów wystarczy zamiast parametryzacji?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: SQL Injection Prevention Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"
+        },
+        {
+          "title": "PostgreSQL: PREPARE",
+          "url": "https://www.postgresql.org/docs/current/sql-prepare.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "sql-injection",
+        "owasp"
+      ]
+    },
+    {
+      "id": "be-sec-sessions-vs-jwt",
+      "level": "mid",
+      "question": "Sesje po stronie serwera vs JWT – jakie są zalety i wady każdego podejścia?",
+      "questionEn": "Server-side sessions vs JWT – what are the pros and cons of each?",
+      "answer": "**Sesja serwerowa**: po zalogowaniu serwer tworzy rekord sesji (Redis/DB), a klient dostaje losowe, nieprzezroczyste ID w cookie (`HttpOnly; Secure; SameSite`). Zalety: natychmiastowe **unieważnienie** (wylogowanie, ban, zmiana uprawnień), mały cookie, brak danych po stronie klienta. Wady: lookup przy każdym żądaniu, współdzielony magazyn sesji przy wielu instancjach.\n\n**JWT** (stateless token): podpisany token zawierający claims (`sub`, `exp`, role). Serwer weryfikuje podpis bez zaglądania do bazy – wygodne między mikroserwisami i dla API. Wady: **nie da się łatwo unieważnić** przed `exp` (potrzebna denylist → wracamy do stanu), dane w tokenie mogą być nieaktualne (role), większy rozmiar, łatwo o błędy implementacyjne (`alg: none`, mylenie HS/RS, brak weryfikacji `aud`/`iss`), przechowywanie w `localStorage` naraża na XSS.\n\nPragmatyka: dla klasycznej aplikacji webowej (frontend + własny backend) **sesje w cookie** są zwykle prostsze i bezpieczniejsze. JWT ma sens jako krótkożyjący **access token** (5–15 min) + rotowany **refresh token**, w architekturach OAuth/OIDC i service-to-service.",
+      "followUps": [
+        "Jak wylogować użytkownika, który ma ważny JWT?",
+        "Gdzie przechowywać token w SPA?",
+        "Czym jest refresh token rotation?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: Session Management Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+        },
+        {
+          "title": "RFC 7519: JSON Web Token",
+          "url": "https://www.rfc-editor.org/rfc/rfc7519"
+        },
+        {
+          "title": "OWASP: JWT Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "jwt",
+        "sessions",
+        "authentication"
+      ]
+    },
+    {
+      "id": "be-sec-jwt-structure",
+      "level": "junior",
+      "question": "Z czego składa się JWT i co sprawdzić przy jego weryfikacji?",
+      "questionEn": "What does a JWT consist of and what must you check when verifying it?",
+      "answer": "JWT to trzy części Base64URL rozdzielone kropkami: **header** (`alg`, `typ`, `kid`), **payload** (claims: `sub`, `iss`, `aud`, `exp`, `iat`, `nbf`, własne) i **signature**. Payload jest tylko zakodowany, **nie zaszyfrowany** – każdy może go odczytać, więc nie umieszczamy w nim sekretów ani danych wrażliwych (do szyfrowania jest JWE).\n\nWeryfikacja: podpis kluczem z **wymuszonym algorytmem** (nie ufaj `alg` z headera – atak `alg: none` i pomylenie RS256 z HS256 używające klucza publicznego jako sekretu HMAC), `exp`/`nbf` (z niewielką tolerancją zegara), `iss` (wydawca), `aud` (czy token jest dla *tej* usługi), ewentualnie `kid` → klucz z JWKS z cache i rotacją. **HS256** – wspólny sekret (każdy weryfikujący może też podpisywać), **RS256/ES256** – klucz prywatny u wydawcy, publiczny u weryfikujących (lepsze między usługami).",
+      "example": "```ts\nimport { jwtVerify, createRemoteJWKSet } from 'jose';\nconst JWKS = createRemoteJWKSet(new URL('https://auth.example.com/.well-known/jwks.json'));\n\nconst { payload } = await jwtVerify(token, JWKS, {\n  issuer: 'https://auth.example.com/',\n  audience: 'orders-api',\n  algorithms: ['RS256'],\n});\n```",
+      "followUps": [
+        "Na czym polega atak alg: none?",
+        "Jak rotować klucze podpisujące (JWKS, kid)?"
+      ],
+      "links": [
+        {
+          "title": "JWT.io: Introduction",
+          "url": "https://jwt.io/introduction"
+        },
+        {
+          "title": "RFC 7519: JSON Web Token",
+          "url": "https://www.rfc-editor.org/rfc/rfc7519"
+        }
+      ],
+      "tags": [
+        "security",
+        "jwt"
+      ]
+    },
+    {
+      "id": "be-sec-oauth2-flows",
+      "level": "mid",
+      "question": "Wyjaśnij OAuth 2.0 i jego główne flowy. Dlaczego Authorization Code + PKCE jest dziś standardem?",
+      "questionEn": "Explain OAuth 2.0 and its main flows. Why is Authorization Code + PKCE the standard today?",
+      "answer": "**OAuth 2.0** to framework **delegowanej autoryzacji**: użytkownik (resource owner) pozwala aplikacji (client) na dostęp do swoich zasobów na resource serverze, a authorization server wydaje access token z określonymi **scopes** – bez dawania aplikacji hasła.\n\nFlowy:\n- **Authorization Code** – przekierowanie do authorization servera, login + zgoda, powrót z jednorazowym `code`, który klient wymienia na tokeny przez back-channel. Dla aplikacji webowych.\n- **PKCE** (Proof Key for Code Exchange) – klient generuje `code_verifier`, wysyła jego hash (`code_challenge`) na początku, a przy wymianie kodu – oryginał. Chroni przed przechwyceniem kodu. Wymagane dla public clients (SPA, mobile), rekomendowane dla wszystkich (OAuth 2.1).\n- **Client Credentials** – komunikacja maszyna-maszyna, brak użytkownika.\n- **Device Code** – urządzenia bez przeglądarki (TV, CLI).\n- **Refresh Token** – odnowienie access tokenu bez ponownego logowania.\n- Przestarzałe: **Implicit** (token w URL-u) i **Resource Owner Password Credentials**.\n\nWażne: `state` przeciwko CSRF, dokładne dopasowanie `redirect_uri`, krótkie access tokeny. OAuth sam w sobie **nie służy do uwierzytelniania** – do tego jest OIDC.",
+      "example": "```text\n1. GET /authorize?response_type=code&client_id=app&redirect_uri=https://app/cb\n       &scope=openid%20orders:read&state=xyz&code_challenge=BASE64URL(SHA256(verifier))\n       &code_challenge_method=S256\n2. 302 https://app/cb?code=AUTH_CODE&state=xyz\n3. POST /token  grant_type=authorization_code&code=AUTH_CODE&code_verifier=verifier\n4. { access_token, refresh_token, id_token, expires_in }\n```",
+      "followUps": [
+        "Dlaczego Implicit flow został wycofany?",
+        "Jaka jest rola parametru state?",
+        "Gdzie SPA powinna trzymać tokeny (BFF pattern)?"
+      ],
+      "links": [
+        {
+          "title": "OAuth 2.0 (oauth.net)",
+          "url": "https://oauth.net/2/"
+        },
+        {
+          "title": "OAuth: PKCE",
+          "url": "https://oauth.net/2/pkce/"
+        },
+        {
+          "title": "RFC 6749: The OAuth 2.0 Authorization Framework",
+          "url": "https://www.rfc-editor.org/rfc/rfc6749"
+        }
+      ],
+      "tags": [
+        "security",
+        "oauth2",
+        "pkce"
+      ]
+    },
+    {
+      "id": "be-sec-oidc",
+      "level": "mid",
+      "question": "Czym jest OpenID Connect i czym różni się od OAuth 2.0?",
+      "questionEn": "What is OpenID Connect and how does it differ from OAuth 2.0?",
+      "answer": "**OpenID Connect (OIDC)** to warstwa **uwierzytelniania** zbudowana na OAuth 2.0. OAuth odpowiada na pytanie „czy aplikacja może uzyskać dostęp do zasobu?”, OIDC – „kim jest zalogowany użytkownik?”.\n\nOIDC dodaje: scope `openid`, **ID Token** (JWT z informacjami o uwierzytelnieniu: `sub`, `iss`, `aud` = client_id, `exp`, `nonce`, `auth_time`, opcjonalnie email/name), endpoint **UserInfo**, **discovery** (`/.well-known/openid-configuration`) i **JWKS** z kluczami publicznymi, standardowe claimy i flowy wylogowania.\n\nRozróżnienie tokenów: **ID token** jest dla *klienta* (dowód logowania – nie wysyłamy go do API), **access token** jest dla *resource servera* (API). Błąd: używanie access tokenu z Google/Facebooka jako dowodu tożsamości we własnym backendzie bez sprawdzenia `aud` (token wydany dla innej aplikacji). `nonce` chroni przed replay ID tokenu. Typowe IdP: Keycloak, Auth0, Okta, Entra ID, Cognito.",
+      "followUps": [
+        "Dlaczego nie wysyła się ID tokenu do API?",
+        "Do czego służy nonce w OIDC?"
+      ],
+      "links": [
+        {
+          "title": "OpenID: How OpenID Connect Works",
+          "url": "https://openid.net/developers/how-connect-works/"
+        },
+        {
+          "title": "OpenID Connect Core 1.0",
+          "url": "https://openid.net/specs/openid-connect-core-1_0.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "oidc",
+        "authentication"
+      ]
+    },
+    {
+      "id": "be-sec-owasp-api-top10",
+      "level": "mid",
+      "question": "Omów najważniejsze pozycje OWASP API Security Top 10.",
+      "questionEn": "Discuss the key items of the OWASP API Security Top 10.",
+      "answer": "Wersja 2023:\n1. **BOLA** (Broken Object Level Authorization) – dostęp do cudzych obiektów przez zmianę ID w URL.\n2. **Broken Authentication** – słabe mechanizmy logowania, brak rate limitu, złe zarządzanie tokenami.\n3. **Broken Object Property Level Authorization** – zwracanie nadmiarowych pól (excessive data exposure) lub pozwalanie na modyfikację pól, których użytkownik nie powinien zmieniać (**mass assignment**, np. `isAdmin: true` w body).\n4. **Unrestricted Resource Consumption** – brak limitów (rozmiar strony, upload, rate, koszt zapytań GraphQL).\n5. **Broken Function Level Authorization** – zwykły użytkownik woła endpoint administracyjny.\n6. **Unrestricted Access to Sensitive Business Flows** – automatyzacja zakupów, scalping, spam.\n7. **SSRF** – serwer pobiera URL podany przez użytkownika (np. dostęp do metadata cloud `169.254.169.254`).\n8. **Security Misconfiguration** – CORS `*` z credentials, verbose errors, domyślne konfiguracje.\n9. **Improper Inventory Management** – zapomniane stare wersje/środowiska API.\n10. **Unsafe Consumption of APIs** – ślepe zaufanie danym z zewnętrznych API.\n\nObrona: autoryzacja per obiekt i per funkcja w jednym, testowanym miejscu, jawne DTO (allowlista pól na wejściu i wyjściu), limity, walidacja schematem, inwentaryzacja API.",
+      "followUps": [
+        "Jak chronisz się przed mass assignment?",
+        "Jak zabezpieczyć funkcję pobierania obrazka z URL przed SSRF?"
+      ],
+      "links": [
+        {
+          "title": "OWASP API Security Top 10 (2023)",
+          "url": "https://owasp.org/API-Security/editions/2023/en/0x11-t10/"
+        },
+        {
+          "title": "OWASP: Mass Assignment Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html"
+        },
+        {
+          "title": "OWASP: SSRF Prevention Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "owasp",
+        "api"
+      ]
+    },
+    {
+      "id": "be-sec-csrf-xss-cookies",
+      "level": "mid",
+      "question": "Jak zabezpieczyć cookie sesyjne i chronić się przed CSRF?",
+      "questionEn": "How do you secure a session cookie and protect against CSRF?",
+      "answer": "Atrybuty cookie: **`HttpOnly`** (JS nie odczyta – ogranicza skutki XSS), **`Secure`** (tylko HTTPS), **`SameSite`** (`Lax` – domyślnie w nowoczesnych przeglądarkach, cookie nie idzie przy cross-site POST; `Strict`; `None` wymaga `Secure`), rozsądne `Max-Age`, `Path`, prefiks `__Host-` (wymusza Secure, brak Domain, Path=/).\n\n**CSRF**: złośliwa strona powoduje, że przeglądarka ofiary wysyła żądanie do Twojego serwisu z automatycznie dołączonymi cookies. Obrona: `SameSite=Lax/Strict`, **CSRF token** (synchronizer token lub double-submit cookie) dla żądań zmieniających stan, sprawdzanie nagłówków `Origin`/`Sec-Fetch-Site`, nigdy nie zmieniaj stanu przez GET. API uwierzytelniane nagłówkiem `Authorization: Bearer` (bez cookies) nie jest podatne na klasyczny CSRF.\n\nDodatkowo: regeneracja ID sesji po zalogowaniu (**session fixation**), unieważnianie sesji przy wylogowaniu i zmianie hasła, idle i absolute timeout.",
+      "followUps": [
+        "Czy SameSite=Lax całkowicie eliminuje CSRF?",
+        "Czym jest session fixation?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: CSRF Prevention Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+        },
+        {
+          "title": "MDN: Using HTTP cookies",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies"
+        },
+        {
+          "title": "OWASP: Session Management Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "csrf",
+        "cookies"
+      ]
+    },
+    {
+      "id": "be-sec-secrets-management",
+      "level": "mid",
+      "question": "Jak zarządzać sekretami (hasła do bazy, klucze API) w aplikacji backendowej?",
+      "questionEn": "How do you manage secrets (DB passwords, API keys) in a backend application?",
+      "answer": "Zasady: **nigdy w repozytorium** (także w historii git – wyciek wymaga rotacji, nie tylko usunięcia commita), nie w obrazie Dockera, nie w logach. Skanery sekretów w CI i pre-commit (gitleaks, GitHub secret scanning).\n\nŹródła: zmienne środowiskowe (12-factor) wstrzykiwane przez platformę; lepiej dedykowany **secret manager** (HashiCorp Vault, AWS Secrets Manager/SSM, GCP Secret Manager, Azure Key Vault) z kontrolą dostępu, audytem i rotacją; w Kubernetesie `Secret` (domyślnie tylko base64! – włącz szyfrowanie etcd lub użyj External Secrets/Sealed Secrets/CSI driver).\n\nLepsze od statycznych sekretów: **krótkotrwałe, dynamiczne poświadczenia** (Vault generuje użytkownika DB na godzinę), **workload identity** (IAM role dla poda zamiast kluczy AWS), mTLS. Rotacja bez przestoju wymaga obsługi dwóch ważnych sekretów naraz. Najmniejsze uprawnienia, osobne sekrety per środowisko.",
+      "followUps": [
+        "Co zrobisz, gdy klucz API wyciekł do publicznego repo?",
+        "Dlaczego Kubernetes Secret nie jest domyślnie bezpieczny?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: Secrets Management Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+        },
+        {
+          "title": "Kubernetes: Secrets",
+          "url": "https://kubernetes.io/docs/concepts/configuration/secret/"
+        },
+        {
+          "title": "12factor: Config",
+          "url": "https://12factor.net/config"
+        }
+      ],
+      "tags": [
+        "security",
+        "secrets",
+        "devops"
+      ]
+    },
+    {
+      "id": "be-sec-mtls",
+      "level": "senior",
+      "question": "Czym jest mTLS i kiedy używać go do komunikacji między serwisami?",
+      "questionEn": "What is mTLS and when do you use it for service-to-service communication?",
+      "answer": "W zwykłym TLS tylko serwer przedstawia certyfikat. W **mutual TLS** obie strony uwierzytelniają się certyfikatami X.509 podpisanymi przez zaufane CA – serwer wie, *który serwis* się łączy, a ruch jest szyfrowany. To fundament podejścia **zero trust** („sieć wewnętrzna nie jest zaufana”).\n\nWyzwania to głównie operacje: wydawanie, dystrybucja i **rotacja** krótkotrwałych certyfikatów, CA, revocation. Dlatego zwykle robi to **service mesh** (Istio, Linkerd) – sidecar/ztunnel automatycznie zestawia mTLS, a tożsamość serwisu to np. SPIFFE ID oparte na service account w K8s; polityki autoryzacji („tylko `checkout` może wołać `payments`”) definiuje się deklaratywnie.\n\nmTLS daje tożsamość *serwisu*, nie *użytkownika* – do propagacji kontekstu użytkownika nadal potrzebny jest token (JWT) z odpowiednim `aud`. Alternatywy/uzupełnienia: JWT od IdP dla client credentials, podpisywanie żądań (HMAC, jak w webhookach i AWS SigV4). Wydajność: handshake jest kosztowny, więc ważne są długie połączenia (keep-alive, HTTP/2).",
+      "followUps": [
+        "Jak service mesh realizuje mTLS bez zmian w kodzie?",
+        "Jak przekazać tożsamość użytkownika przez łańcuch serwisów?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: Transport Layer Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "mtls",
+        "zero-trust",
+        "service-mesh"
+      ]
+    },
+    {
+      "id": "be-sec-refresh-token-rotation",
+      "level": "senior",
+      "question": "Zaprojektuj bezpieczny mechanizm access/refresh tokenów dla aplikacji SPA i mobilnej.",
+      "questionEn": "Design a secure access/refresh token mechanism for an SPA and a mobile app.",
+      "answer": "Założenia: **access token** krótkożyjący (5–15 min), wysyłany do API; **refresh token** długożyjący, służy wyłącznie do uzyskania nowego access tokenu na endpoincie auth.\n\n**Refresh token rotation**: każde użycie refresh tokenu zwraca *nowy* refresh token, a stary unieważnia. Tokeny z jednego logowania tworzą „rodzinę”; jeśli serwer zobaczy ponowne użycie już zużytego tokenu (**reuse detection**), zakłada kradzież i unieważnia całą rodzinę – zarówno atakujący, jak i prawowity użytkownik muszą się zalogować ponownie. Refresh tokeny przechowujemy po stronie serwera jako hash, z powiązaniem do urządzenia/sesji, co umożliwia wylogowanie ze wszystkich urządzeń.\n\nPrzechowywanie: **SPA** – najbezpieczniej wzorzec **BFF** (Backend for Frontend): tokeny trzyma serwer, przeglądarka ma tylko cookie sesyjne `HttpOnly; Secure; SameSite`. Jeśli SPA musi trzymać tokeny – access w pamięci, refresh w `HttpOnly` cookie ograniczonym `Path` do endpointu refresh. Nie `localStorage` (XSS). **Mobile** – Keychain/Keystore. Dodatkowo: sender-constrained tokens (DPoP, mTLS) wiążą token z kluczem klienta, absolutny limit życia rodziny tokenów, wyścig przy równoległych odświeżeniach (krótki grace period).",
+      "followUps": [
+        "Jak obsłużyć równoległe żądania odświeżenia tokenu z kilku kart?",
+        "Czym jest DPoP?",
+        "Na czym polega wzorzec BFF?"
+      ],
+      "links": [
+        {
+          "title": "Auth0: Refresh Token Rotation",
+          "url": "https://auth0.com/docs/secure/tokens/refresh-tokens/refresh-token-rotation"
+        },
+        {
+          "title": "OWASP: OAuth 2.0 Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "oauth2",
+        "tokens",
+        "architecture"
+      ]
+    },
+    {
+      "id": "be-sec-input-validation",
+      "level": "junior",
+      "question": "Dlaczego i gdzie walidować dane wejściowe w API?",
+      "questionEn": "Why and where do you validate input data in an API?",
+      "answer": "Każde dane spoza procesu (body, query, nagłówki, pliki, wiadomości z kolejki, odpowiedzi zewnętrznych API) są niezaufane. Walidujemy na **granicy systemu** – zanim dane trafią do logiki domenowej: typy, wymagane pola, formaty (email, UUID), zakresy, długości, enumy, rozmiar payloadu.\n\nNarzędzia w TS: **Zod**, Valibot, TypeBox/Ajv (JSON Schema – Fastify waliduje i serializuje na jego podstawie), class-validator w NestJS. Schemat daje jednocześnie typ TS (`z.infer`) i dokumentację (OpenAPI). Podejście **allowlist**: odrzuć/usuń nieznane pola (`.strict()`), co chroni też przed mass assignment.\n\nRozróżnij walidację **syntaktyczną** (kształt danych → 400/422) od **biznesowej** (np. „zamówienie już opłacone” → 409/422, w warstwie domeny). Walidacja na frontendzie to UX, nie bezpieczeństwo. Uwaga: TypeScript nie waliduje niczego w runtime – `req.body as CreateUserDto` to tylko obietnica.",
+      "example": "```ts\nimport { z } from 'zod';\n\nconst CreateOrder = z.object({\n  productId: z.string().uuid(),\n  quantity: z.number().int().min(1).max(100),\n  note: z.string().max(500).optional(),\n}).strict();\n\napp.post('/orders', (req, res) => {\n  const parsed = CreateOrder.safeParse(req.body);\n  if (!parsed.success) return res.status(422).json({ errors: parsed.error.issues });\n  // parsed.data: { productId: string; quantity: number; note?: string }\n});\n```",
+      "followUps": [
+        "Dlaczego TypeScript nie wystarcza do walidacji?",
+        "Czym różni się walidacja syntaktyczna od biznesowej?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: REST Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html"
+        },
+        {
+          "title": "OWASP: Mass Assignment Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "validation",
+        "typescript"
+      ]
+    },
+    {
+      "id": "be-sec-multitenancy-isolation",
+      "level": "senior",
+      "question": "Jak zapewnić izolację danych między tenantami w aplikacji SaaS multi-tenant?",
+      "questionEn": "How do you ensure data isolation between tenants in a multi-tenant SaaS application?",
+      "answer": "Modele: **database per tenant** (najsilniejsza izolacja, łatwe backupy/przeniesienie dużego klienta, ale koszt i operacje przy tysiącach tenantów, migracje N razy), **schema per tenant** (kompromis; problemy przy bardzo wielu schematach), **shared schema z kolumną `tenant_id`** (najtańsze, najprostsze w skali, ale ryzyko wycieku jednym zapomnianym `WHERE`).\n\nPrzy shared schema warstwy ochrony: 1) `tenant_id` ustalany z tokenu/sesji, nigdy z parametru od klienta; 2) wymuszanie filtra w jednym miejscu (repozytorium/ORM middleware, AsyncLocalStorage z kontekstem tenanta); 3) **PostgreSQL Row-Level Security** – polityka `USING (tenant_id = current_setting('app.tenant_id')::uuid)` jako siatka bezpieczeństwa w bazie (uwaga: właściciel tabeli i superuser omijają RLS, a przy poolingu trzeba ustawiać zmienną per transakcję – `SET LOCAL`); 4) `tenant_id` w kluczach złożonych i indeksach (też pod przyszły sharding); 5) izolacja w cache (prefiks klucza), kolejkach, storage plików, wyszukiwarce; 6) testy automatyczne próbujące dostępu cross-tenant.\n\nInne aspekty: noisy neighbour (limity per tenant), szyfrowanie per tenant (klucze w KMS), data residency, możliwość wyeksportowania/usunięcia danych tenanta (RODO).",
+      "example": "```sql\nALTER TABLE invoices ENABLE ROW LEVEL SECURITY;\nCREATE POLICY tenant_isolation ON invoices\n  USING (tenant_id = current_setting('app.tenant_id')::uuid);\n\n-- w aplikacji, w każdej transakcji:\nBEGIN;\nSET LOCAL app.tenant_id = '6f1c...';\nSELECT * FROM invoices;   -- widzi tylko dane tenanta\nCOMMIT;\n```",
+      "followUps": [
+        "Jak RLS współpracuje z PgBouncerem w trybie transaction pooling?",
+        "Kiedy przenieść dużego klienta do osobnej bazy?"
+      ],
+      "links": [
+        {
+          "title": "OWASP: Authorization Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+        },
+        {
+          "title": "Microservices.io: Database per service",
+          "url": "https://microservices.io/patterns/data/database-per-service.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "multi-tenancy",
+        "postgresql",
+        "architecture"
+      ]
+    }
+  ]
+}

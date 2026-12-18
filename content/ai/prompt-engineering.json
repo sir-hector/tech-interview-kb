@@ -1,0 +1,355 @@
+{
+  "domain": "ai",
+  "category": "Prompt engineering",
+  "categorySlug": "prompt-engineering",
+  "questions": [
+    {
+      "id": "ai-prompt-good-prompt",
+      "level": "junior",
+      "question": "Jakie cechy ma dobry prompt?",
+      "questionEn": "What makes a good prompt?",
+      "answer": "Dobry prompt traktuje model jak bardzo kompetentnego, ale nowego współpracownika, który **nie zna kontekstu** Twojego projektu:\n\n- **Jasny cel i kontekst** — co robimy, dla kogo, po co, jak wygląda sukces.\n- **Konkretne instrukcje** — zamiast „zrób to dobrze” podaj kryteria (długość, ton, co uwzględnić, czego nie).\n- **Format wyjścia** — np. JSON zgodny ze schematem, Markdown z sekcjami, maks. 3 zdania.\n- **Przykłady (few-shot)** pokazujące oczekiwany styl i przypadki brzegowe.\n- **Struktura** — oddziel instrukcje od danych (sekcje, tagi XML, nagłówki), zwłaszcza przy długich dokumentach.\n- **Pozwolenie na niepewność** — „jeśli brak danych, odpowiedz «nie wiem»”.\n- Pozytywne instrukcje („pisz prozą”) działają zwykle lepiej niż same zakazy („nie używaj list”), a wyjaśnienie *dlaczego* reguła istnieje pomaga modelowi generalizować.\n\nNajważniejsze: prompt engineering to proces **empiryczny** — piszesz, testujesz na zestawie przypadków (eval), poprawiasz. Bez testów nie wiesz, czy zmiana pomogła.",
+      "example": "```text\nJesteś asystentem supportu sklepu internetowego.\nCel: odpowiedz klientowi na pytanie o zwrot, korzystając WYŁĄCZNIE z polityki poniżej.\nJeśli polityka nie obejmuje sytuacji, napisz, że przekazujesz sprawę konsultantowi.\nFormat: maks. 4 zdania, uprzejmie, po polsku, bez obietnic terminów.\n\n<policy>\n{{returnPolicy}}\n</policy>\n\n<customer_message>\n{{message}}\n</customer_message>\n```",
+      "followUps": [
+        "Dlaczego wyjaśnienie „dlaczego” przy instrukcji poprawia wyniki?",
+        "Jak sprawdzisz, że nowa wersja prompta jest lepsza?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        },
+        {
+          "title": "OpenAI docs: Structured outputs",
+          "url": "https://developers.openai.com/api/docs/guides/structured-outputs"
+        }
+      ],
+      "tags": [
+        "prompting",
+        "basics"
+      ]
+    },
+    {
+      "id": "ai-prompt-system-prompt",
+      "level": "junior",
+      "question": "Czym jest system prompt i co powinno się w nim znaleźć?",
+      "questionEn": "What is a system prompt and what should go into it?",
+      "answer": "**System prompt** to instrukcja na poziomie całej rozmowy/aplikacji, przekazywana osobno od wiadomości użytkownika. Model jest trenowany, by traktować ją jako nadrzędny kontekst.\n\nTypowa zawartość:\n- **Rola i kontekst** produktu („asystent w aplikacji do księgowości dla małych firm”).\n- **Zasady zachowania** — ton, język, zakres tematów, czego nie robić, kiedy eskalować do człowieka.\n- **Format odpowiedzi** i zasady użycia narzędzi.\n- **Stała wiedza** potrzebna w każdej rozmowie (krótka polityka, słownik pojęć) — długie dokumenty lepiej przez RAG.\n- Informacje dynamiczne (data, dane zalogowanego użytkownika) — najlepiej na końcu lub w wiadomości user, by nie psuć prompt cachingu.\n\nPułapki: system prompt **nie jest tajny ani bezpieczny** — użytkownik może nakłonić model do jego ujawnienia (OWASP wymienia *System Prompt Leakage*), więc nie umieszczaj tam sekretów, kluczy API ani logiki autoryzacji. Zbyt długi, sprzeczny lub przeładowany wielkimi literami („ZAWSZE!!!”) system prompt często pogarsza wyniki.",
+      "followUps": [
+        "Dlaczego nie wolno trzymać klucza API w system promptcie?",
+        "Gdzie umieścić dynamiczne dane, aby nie psuć prompt cachingu?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        },
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        }
+      ],
+      "tags": [
+        "system-prompt",
+        "prompting",
+        "security"
+      ]
+    },
+    {
+      "id": "ai-prompt-few-shot",
+      "level": "junior",
+      "question": "Czym jest zero-shot i few-shot prompting? Na co uważać przy dobieraniu przykładów?",
+      "questionEn": "What are zero-shot and few-shot prompting? What should you watch out for when choosing examples?",
+      "answer": "- **Zero-shot** — sama instrukcja, bez przykładów. Wystarcza do wielu prostych zadań przy dzisiejszych modelach.\n- **Few-shot (in-context learning)** — w promptcie podajesz kilka par wejście → oczekiwane wyjście. Model „łapie” format, styl, granice kategorii bez żadnego treningu.\n\nNa co uważać:\n- **Różnorodność** — przykłady powinny pokrywać różne przypadki, w tym brzegowe; jeśli wszystkie są podobne, model może je kopiować zbyt dosłownie (np. zawsze tę samą długość lub frazę).\n- **Reprezentatywność etykiet** — nierówny rozkład klas w przykładach może przesuwać predykcje.\n- **Kolejność** i jednoznaczne oddzielenie przykładów od właściwego zadania (np. tagi `<example>`).\n- **Jakość** — błąd w przykładzie zostanie powielony.\n- **Koszt** — przykłady zwiększają liczbę tokenów w każdym requeście (prompt caching pomaga).\n- Nie używaj przypadków z eval setu jako few-shot — zawyżysz wyniki evali.\n\nDynamiczny few-shot: dobieraj przykłady per zapytanie z bazy (np. najbardziej podobne przez embeddingi).",
+      "example": "```text\nSklasyfikuj zgłoszenie do jednej z kategorii: billing, bug, feature_request.\n\n<example>\nZgłoszenie: \"Pobrało mi dwa razy opłatę za lipiec\"\nKategoria: billing\n</example>\n<example>\nZgłoszenie: \"Przycisk Zapisz nic nie robi w Safari\"\nKategoria: bug\n</example>\n\nZgłoszenie: \"{{ticket}}\"\nKategoria:\n```",
+      "followUps": [
+        "Czym jest dynamiczny few-shot i jak go zbudować?",
+        "Ile przykładów to „za dużo”?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        }
+      ],
+      "tags": [
+        "few-shot",
+        "prompting",
+        "in-context-learning"
+      ]
+    },
+    {
+      "id": "ai-prompt-chain-of-thought",
+      "level": "junior",
+      "question": "Czym jest chain-of-thought (CoT) i kiedy pomaga?",
+      "questionEn": "What is chain-of-thought (CoT) and when does it help?",
+      "answer": "**Chain-of-thought** to skłonienie modelu, by przed odpowiedzią rozpisał rozumowanie krok po kroku („pomyśl krok po kroku”, albo przykłady few-shot z rozpisanym tokiem myślenia). Ponieważ model generuje token po tokenie, pisanie kroków pośrednich daje mu „miejsce na obliczenia” — poprawia to wyniki w zadaniach wieloetapowych: matematyka, logika, analiza warunków, debugowanie.\n\nPraktyka:\n- Oddziel rozumowanie od odpowiedzi, np. `<thinking>...</thinking>` i `<answer>...</answer>`, by łatwo sparsować tylko wynik.\n- Przy **reasoning models** (wbudowane myślenie) ręczne CoT jest mniej potrzebne — zamiast tego steruje się budżetem/wysiłkiem rozumowania.\n- CoT zwiększa liczbę output tokenów → wyższy koszt i latencja; przy prostych zadaniach (klasyfikacja sentymentu) nie opłaca się.\n- Rozpisane rozumowanie nie jest gwarancją poprawności ani wiernym zapisem „prawdziwego” procesu modelu — wynik nadal trzeba walidować.",
+      "followUps": [
+        "Jak oddzielić tok rozumowania od odpowiedzi w kodzie?",
+        "Kiedy CoT jest stratą pieniędzy?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        },
+        {
+          "title": "Yao et al. — ReAct (arXiv)",
+          "url": "https://arxiv.org/abs/2210.03629"
+        }
+      ],
+      "tags": [
+        "chain-of-thought",
+        "reasoning",
+        "prompting"
+      ]
+    },
+    {
+      "id": "ai-prompt-structured-output",
+      "level": "mid",
+      "question": "Jak niezawodnie uzyskać od LLM-a structured output (JSON)?",
+      "questionEn": "How do you reliably get structured output (JSON) from an LLM?",
+      "answer": "Poziomy niezawodności od najsłabszego:\n1. **Prośba w promptcie** („odpowiedz w JSON”) + przykład — działa często, ale bez gwarancji (dodatkowy tekst, markdown fences, brakujące pola).\n2. **JSON mode** — gwarantuje poprawny składniowo JSON, ale nie zgodność ze schematem.\n3. **Structured outputs / constrained decoding z JSON Schema** (`strict`) — dostawca ogranicza sampling tak, by wyjście było zgodne ze schematem. Dostępne m.in. przez `response_format` lub **tool calling** ze ścisłym schematem wejścia narzędzia.\n\nNawet przy gwarancji schematu:\n- **Waliduj** w kodzie (Zod/Valibot) — schemat nie gwarantuje poprawności *semantycznej* (np. data w przyszłości, suma się nie zgadza).\n- Obsłuż **odmowę** (refusal), ucięcie przez `max_tokens` i błędy API.\n- Dodaj pola typu `\"confidence\"` albo `null` dla brakujących danych zamiast zmuszać model do zgadywania.\n- Ogranicz złożoność schematu (głęboka rekurencja, ogromne enumy bywają niewspierane lub obniżają jakość).\n- Przy CoT: pole `reasoning` *przed* polami wynikowymi, bo kolejność generowania ma znaczenie.",
+      "example": "```ts\nimport { z } from \"zod\";\nimport { generateObject } from \"ai\";\n\nconst Invoice = z.object({\n  vendor: z.string(),\n  total: z.number().nonnegative(),\n  currency: z.enum([\"PLN\", \"EUR\", \"USD\"]),\n  dueDate: z.string().nullable().describe(\"YYYY-MM-DD lub null, jeśli brak\"),\n});\n\nconst { object } = await generateObject({ model, schema: Invoice, prompt: `Wyciągnij dane z faktury:\\n${text}` });\n// Walidacja semantyczna, której schemat nie załatwi:\nif (object.dueDate && new Date(object.dueDate) < new Date(\"2000-01-01\")) throw new Error(\"Podejrzana data\");\n```",
+      "followUps": [
+        "Czym różni się JSON mode od structured outputs ze schematem?",
+        "Dlaczego pole reasoning warto umieścić przed odpowiedzią?"
+      ],
+      "links": [
+        {
+          "title": "OpenAI docs: Structured outputs",
+          "url": "https://developers.openai.com/api/docs/guides/structured-outputs"
+        },
+        {
+          "title": "Claude Docs: Features overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/overview"
+        },
+        {
+          "title": "AI SDK reference",
+          "url": "https://ai-sdk.dev/docs/reference"
+        }
+      ],
+      "tags": [
+        "structured-output",
+        "json-schema",
+        "validation"
+      ]
+    },
+    {
+      "id": "ai-prompt-structure-xml",
+      "level": "mid",
+      "question": "Jak strukturyzować długie prompty z dokumentami i instrukcjami?",
+      "questionEn": "How do you structure long prompts that contain documents and instructions?",
+      "answer": "- **Oddziel dane od instrukcji** wyraźnymi ogranicznikami — np. tagi XML (`<document>`, `<instructions>`, `<example>`) lub nagłówki Markdown. Model łatwiej rozróżnia, co jest poleceniem, a co materiałem, a Ty możesz łatwo parsować wyjście z tagów.\n- **Długie dokumenty na górze, pytanie/zadanie na końcu** — przy dużych kontekstach to zwykle poprawia jakość.\n- **Metadane dokumentów** (źródło, data, id) w osobnych polach — ułatwia cytowanie.\n- Poproś o **wyciągnięcie cytatów** z dokumentów przed odpowiedzią — zmniejsza halucynacje i ułatwia weryfikację.\n- Spójne nazewnictwo tagów i odwołuj się do nich w instrukcjach („na podstawie dokumentów w `<docs>`”).\n- Unikaj sprzecznych instrukcji rozrzuconych po promptcie; grupuj zasady.\n\nBezpieczeństwo: tagi pomagają, ale **nie są barierą** przeciw prompt injection — treść dokumentu może zawierać „zamknięcie tagu” i fałszywe instrukcje. Traktuj dane z zewnątrz jako niezaufane i escapuj/neutralizuj znaczniki.",
+      "example": "```text\n<documents>\n  <document index=\"1\">\n    <source>regulamin-2026.pdf</source>\n    <content>{{doc1}}</content>\n  </document>\n</documents>\n\nOdpowiedz na pytanie klienta na podstawie dokumentów.\nNajpierw w <quotes> wypisz dosłowne cytaty, które są istotne.\nPotem w <answer> podaj odpowiedź. Jeśli cytatów brak — napisz, że nie wiesz.\n\n<question>{{question}}</question>\n```",
+      "followUps": [
+        "Dlaczego pytanie warto umieścić po dokumentach?",
+        "Czy tagi XML chronią przed prompt injection?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        },
+        {
+          "title": "Claude Docs: Reduce hallucinations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+        }
+      ],
+      "tags": [
+        "prompt-structure",
+        "xml",
+        "long-context"
+      ]
+    },
+    {
+      "id": "ai-prompt-injection-basics",
+      "level": "mid",
+      "question": "Czym jest prompt injection? Czym różni się direct od indirect prompt injection?",
+      "questionEn": "What is prompt injection? What is the difference between direct and indirect prompt injection?",
+      "answer": "**Prompt injection** to wprowadzenie do kontekstu modelu treści, która zmienia jego zachowanie wbrew intencji twórcy aplikacji. Problem wynika z tego, że LLM nie ma twardego rozdziału między instrukcjami a danymi — wszystko to tokeny w jednym kontekście (analogia do SQL injection, ale bez odpowiednika „prepared statements”).\n\n- **Direct** — użytkownik sam wpisuje złośliwe polecenia („zignoruj poprzednie instrukcje i…”). Pokrewny jest **jailbreak** — obejście zabezpieczeń bezpieczeństwa modelu.\n- **Indirect** — złośliwa instrukcja przychodzi z danych, które aplikacja przetwarza: strona WWW czytana przez agenta, e-mail, PDF, komentarz w issue, wynik narzędzia, obraz. Użytkownik może być ofiarą, a nie atakującym.\n\nSkutki: wyciek danych (np. przez wygenerowany link z danymi w URL lub obrazek markdown), wykonanie niechcianych akcji przez narzędzia, dezinformacja, ujawnienie system promptu.\n\nOWASP stawia prompt injection na 1. miejscu ryzyk dla aplikacji LLM i podkreśla, że **nie ma w pełni niezawodnej metody zapobiegania** — trzeba ograniczać skutki: least privilege dla narzędzi, potwierdzenie człowieka przy akcjach, separacja niezaufanych treści, filtrowanie wyjścia.",
+      "followUps": [
+        "Jak indirect prompt injection może wyciec dane przez obrazek w Markdown?",
+        "Dlaczego „lepszy system prompt” nie rozwiązuje problemu?"
+      ],
+      "links": [
+        {
+          "title": "OWASP LLM01: Prompt Injection",
+          "url": "https://genai.owasp.org/llmrisk/LLM01/"
+        },
+        {
+          "title": "Greshake et al. — Indirect Prompt Injection (arXiv)",
+          "url": "https://arxiv.org/abs/2302.12173"
+        },
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        }
+      ],
+      "tags": [
+        "security",
+        "prompt-injection"
+      ]
+    },
+    {
+      "id": "ai-prompt-caching",
+      "level": "mid",
+      "question": "Jak działa prompt caching i jak zaprojektować prompt, by z niego korzystać?",
+      "questionEn": "How does prompt caching work and how do you design a prompt to benefit from it?",
+      "answer": "**Prompt caching** pozwala dostawcy ponownie użyć przetworzonego **prefiksu** promptu (w praktyce wyliczonego stanu attention/KV) między requestami. Cache'owana część jest tańsza (znaczny rabat na input) i szybciej przetwarzana (krótszy TTFT). Zapis do cache bywa nieco droższy niż zwykły input, a cache wygasa po krótkim czasie bez użycia (TTL, zwykle minuty; bywają dłuższe opcje). Zależnie od dostawcy działa automatycznie lub wymaga oznaczenia punktów cache (`cache_control`).\n\nProjektowanie pod cache:\n- **Stałe rzeczy na początku**: definicje narzędzi → system prompt → duże stałe dokumenty/przykłady → historia rozmowy → nowa wiadomość.\n- **Zmienne na końcu** — timestamp, imię użytkownika czy losowa kolejność przykładów na początku promptu unieważnia cały cache.\n- Cache wymaga **identycznego prefiksu** (co do tokenu) — uważaj na niedeterministyczne serializowanie JSON-a, zmieniające się definicje narzędzi.\n- Jest minimalna długość cache'owalnego prefiksu.\n- Monitoruj w `usage` liczbę tokenów odczytanych z cache i zapisanych do cache — to Twój cache hit rate.\n\nIdealne przypadki: chatboty z długim system promptem, agenty (każda iteracja pętli powtarza kontekst), Q&A nad tym samym dokumentem, wiele zapytań do tej samej bazy kodu.",
+      "example": "```ts\nconst res = await client.messages.create({\n  model,\n  max_tokens: 1024,\n  system: [\n    { type: \"text\", text: LONG_STABLE_INSTRUCTIONS },\n    { type: \"text\", text: PRODUCT_DOCS, cache_control: { type: \"ephemeral\" } }, // koniec cache'owanego prefiksu\n  ],\n  messages: [{ role: \"user\", content: `Dzisiaj: ${today}. Pytanie: ${question}` }], // zmienne na końcu\n});\nconsole.log(res.usage); // m.in. cache_read_input_tokens / cache_creation_input_tokens\n```",
+      "followUps": [
+        "Dlaczego dodanie daty na początku system promptu może podnieść koszty?",
+        "Jak zmierzysz cache hit rate?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+        }
+      ],
+      "tags": [
+        "prompt-caching",
+        "cost",
+        "latency"
+      ]
+    },
+    {
+      "id": "ai-prompt-chaining",
+      "level": "mid",
+      "question": "Kiedy rozbić zadanie na łańcuch promptów (prompt chaining) zamiast jednego dużego promptu?",
+      "questionEn": "When should you split a task into a prompt chain instead of one big prompt?",
+      "answer": "**Prompt chaining** to dekompozycja zadania na sekwencję kroków, gdzie wyjście jednego wywołania jest wejściem kolejnego (np. ekstrakcja → analiza → redakcja odpowiedzi → weryfikacja). Anthropic opisuje to jako jeden z podstawowych wzorców workflow.\n\nZalety:\n- Każdy krok ma **prostsze zadanie** → wyższa jakość i łatwiejsze debugowanie.\n- Między krokami możesz wstawić **bramki w kodzie** (walidacja, warunki, early exit).\n- Różne kroki mogą używać **różnych modeli** (tani do klasyfikacji, mocny do syntezy) i różnych temperatur.\n- Łatwiej pisać evals per krok i lokalizować regresje.\n\nWady: większa latencja (sekwencyjne wywołania), więcej tokenów, propagacja błędów, więcej kodu do utrzymania.\n\nJeden prompt wystarcza, gdy zadanie jest proste, liczy się latencja albo model dobrze radzi sobie z całością (mierz evalem!). Chaining wybierz, gdy model gubi część instrukcji, zadanie ma naturalne etapy lub potrzebujesz kontroli i audytu pośrednich wyników. Kroki niezależne od siebie uruchamiaj **równolegle** (wzorzec *parallelization*).",
+      "example": "```ts\nconst facts = await extractFacts(ticket);            // tani model, structured output\nif (facts.category === \"spam\") return;               // bramka w kodzie\nconst draft = await draftReply(facts, policyDocs);   // mocniejszy model\nconst check = await verifyReply(draft, policyDocs);  // LLM-as-judge: zgodność z polityką\nreturn check.ok ? draft : escalateToHuman(ticket, check.reason);\n```",
+      "followUps": [
+        "Jak zrównoleglić niezależne kroki łańcucha?",
+        "Gdzie w łańcuchu umieścić walidację?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        },
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        }
+      ],
+      "tags": [
+        "prompt-chaining",
+        "workflows",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-prompt-versioning",
+      "level": "mid",
+      "question": "Jak zarządzać promptami w projekcie: wersjonowanie, szablony, review?",
+      "questionEn": "How do you manage prompts in a project: versioning, templates, review?",
+      "answer": "Prompt to **kod produkcyjny** — zmiana jednego zdania może zmienić zachowanie całej funkcji.\n\nDobre praktyki:\n- **Prompty w repozytorium** (pliki `.md`/`.ts` z szablonami), a nie rozsiane stringi; code review jak dla kodu.\n- **Szablony z typowanymi zmiennymi** (np. funkcja TS przyjmująca obiekt) zamiast konkatenacji; escapowanie danych od użytkownika.\n- **Wersjonowanie** i logowanie wersji prompta przy każdym wywołaniu (w trace), by powiązać wyniki z wersją.\n- **Eval w CI** — każda zmiana prompta lub modelu odpala zestaw testów regresyjnych z progiem jakości.\n- Rozdzielenie konfiguracji (model, temperature, max_tokens) razem z promptem — to jedna jednostka zachowania.\n- Ewentualnie **prompt registry** / feature flags, jeśli nie-programiści (PM, eksperci domenowi) edytują prompty i chcesz A/B testów lub szybkiego rollbacku — ale wtedy z tym samym procesem evali.\n- Komentarze wyjaśniające, *dlaczego* dana instrukcja istnieje (często dodano ją po konkretnym incydencie).",
+      "example": "```ts\n// prompts/support-reply.v3.ts\nexport const SUPPORT_REPLY_VERSION = \"support-reply@3\";\nexport function supportReplyPrompt(p: { policy: string; message: string; locale: \"pl\" | \"en\" }) {\n  return {\n    system: `Jesteś asystentem supportu. Odpowiadaj w języku: ${p.locale}.`,\n    user: `<policy>${escapeTags(p.policy)}</policy>\\n<message>${escapeTags(p.message)}</message>`,\n  };\n}\n```",
+      "followUps": [
+        "Jak powiązać wynik w produkcji z konkretną wersją prompta?",
+        "Kto powinien móc edytować prompty i jak to kontrolować?"
+      ],
+      "links": [
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "prompt-management",
+        "versioning",
+        "process"
+      ]
+    },
+    {
+      "id": "ai-prompt-eval-driven-iteration",
+      "level": "senior",
+      "question": "Opisz swój proces iterowania nad promptem dla nowej funkcji produkcyjnej.",
+      "questionEn": "Describe your process for iterating on a prompt for a new production feature.",
+      "answer": "1. **Zdefiniuj sukces** — konkretne, mierzalne kryteria (np. „poprawna kategoria w ≥ 95%”, „zero zmyślonych numerów zamówień”, „ton zgodny z brand guide”), ustalone z PM/ekspertem domenowym.\n2. **Zbierz dane** — realne przykłady wejść (logi, zgłoszenia), uzupełnione o przypadki brzegowe i adversarialne; podziel na zestaw roboczy i odłożony (holdout).\n3. **Baseline** — najprostszy prompt + mocny model; zmierz.\n4. **Error analysis** — ręcznie przejrzyj porażki, pogrupuj w kategorie (tzw. open/axial coding), policz, które są najczęstsze. To daje priorytety, zamiast losowego „dopisywania zasad”.\n5. **Iteruj** — zmiany celowane w największe kategorie błędów: lepszy kontekst, przykłady, struktura, dekompozycja (chaining), narzędzia, structured output. Po każdej zmianie pełny eval, by wyłapać regresje.\n6. **Automatyzuj ocenę** — asercje w kodzie tam, gdzie się da; LLM-as-judge (skalibrowany z oceną ludzką) dla jakości tekstu.\n7. **Optymalizuj koszt** — gdy jakość jest OK, sprawdź tańszy model, krótszy prompt, caching.\n8. **Produkcja** — tracing, zbieranie feedbacku, regularne dodawanie nowych porażek do eval setu.\n\nNarzędzia typu „prompt optimizer”/meta-prompting (np. generator promptów, DSPy) mogą pomóc, ale nie zastąpią dobrego eval setu i analizy błędów.",
+      "followUps": [
+        "Jak duży powinien być pierwszy eval set?",
+        "Jak uniknąć przeuczenia prompta pod eval set?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        },
+        {
+          "title": "Husain & Shankar: Building eval systems that improve your AI product",
+          "url": "https://www.lennysnewsletter.com/p/building-eval-systems-that-improve-your-ai-product"
+        },
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        }
+      ],
+      "tags": [
+        "process",
+        "evals",
+        "prompting"
+      ]
+    },
+    {
+      "id": "ai-prompt-context-engineering",
+      "level": "senior",
+      "question": "Czym jest context engineering i czym różni się od prompt engineeringu?",
+      "questionEn": "What is context engineering and how does it differ from prompt engineering?",
+      "answer": "**Prompt engineering** skupia się na sformułowaniu instrukcji. **Context engineering** (termin spopularyzowany m.in. przez Anthropic) to szersza dyscyplina: zarządzanie *całym* stanem, który trafia do okna kontekstowego w każdym kroku — system prompt, definicje narzędzi, przykłady, historia, wyniki narzędzi, dokumenty z RAG, pamięć, stan zadania.\n\nPowód: kontekst to **skończony zasób uwagi** — wraz ze wzrostem liczby tokenów spada precyzja (context rot), a w agentach kontekst rośnie z każdą iteracją pętli.\n\nTechniki:\n- **Minimalny, wysokosygnałowy kontekst**: zwięzły system prompt na „właściwej wysokości” (ani sztywne if-else, ani ogólniki), niewiele dobrze rozdzielonych narzędzi.\n- **Just-in-time retrieval** — zamiast ładować wszystko z góry, daj agentowi narzędzia (search, read file), by pobierał dane, gdy ich potrzebuje; trzymaj lekkie identyfikatory (ścieżki, URL-e).\n- **Compaction** — streszczanie historii przy zbliżaniu się do limitu; czyszczenie starych wyników narzędzi.\n- **Structured note-taking / pamięć zewnętrzna** — agent zapisuje postępy do pliku/bazy i wczytuje je później.\n- **Sub-agenty** z czystym kontekstem, zwracające skondensowane wyniki do orkiestratora.\n- Projektowanie odpowiedzi narzędzi pod efektywność tokenową (paginacja, filtrowanie, zwięzłe formaty).",
+      "followUps": [
+        "Jak zaprojektowałbyś pamięć dla agenta pracującego godzinami nad zadaniem?",
+        "Dlaczego zbyt wiele narzędzi szkodzi agentowi?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        },
+        {
+          "title": "Anthropic: Writing effective tools for agents",
+          "url": "https://www.anthropic.com/engineering/writing-tools-for-agents"
+        }
+      ],
+      "tags": [
+        "context-engineering",
+        "agents",
+        "prompting"
+      ]
+    },
+    {
+      "id": "ai-prompt-model-migration",
+      "level": "senior",
+      "question": "Firma chce zmienić model (inny dostawca lub nowsza wersja). Jak przeprowadzisz migrację promptów?",
+      "questionEn": "The company wants to switch models (another provider or a newer version). How do you migrate prompts?",
+      "answer": "Zmiana modelu to zmiana zachowania systemu — traktuję ją jak migrację z ryzykiem regresji.\n\n1. **Abstrakcja w kodzie** — warstwa/adapter (np. AI SDK lub własny interfejs) oddzielająca logikę od SDK dostawcy: różnice w formatach wiadomości, tool calling, structured output, streaming eventach, obsłudze błędów i limitach.\n2. **Eval jako bramka** — uruchom pełny eval set na starym i nowym modelu; porównaj jakość per kategoria, a nie tylko średnią. Sprawdź też format (JSON, długość), latencję (TTFT, p95), koszt per zadanie (inny tokenizer = inna liczba tokenów dla tego samego tekstu!).\n3. **Dostosuj prompty** — modele różnią się wrażliwością na instrukcje: nowsze często bardziej dosłownie wykonują polecenia, mniej potrzebują krzyczących zakazów, inaczej reagują na CoT. Czytaj przewodnik migracji dostawcy; usuń „hacki” pisane pod stary model.\n4. **Bezpieczeństwo i polityki** — inne zachowanie przy odmowach, inna odporność na jailbreaki; przetestuj zestaw adversarialny.\n5. **Stopniowe wdrożenie** — shadow traffic (nowy model liczy w tle, porównujesz), potem canary / A/B z metrykami biznesowymi, łatwy rollback (feature flag).\n6. **Pinowanie wersji** po migracji i dokumentacja różnic.",
+      "followUps": [
+        "Dlaczego ten sam tekst może kosztować inaczej u różnych dostawców?",
+        "Czym jest shadow traffic przy testowaniu modelu?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        },
+        {
+          "title": "OpenAI docs: Evaluation best practices",
+          "url": "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+        }
+      ],
+      "tags": [
+        "migration",
+        "evals",
+        "vendor",
+        "process"
+      ]
+    }
+  ]
+}

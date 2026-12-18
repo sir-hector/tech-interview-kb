@@ -1,0 +1,629 @@
+{
+  "domain": "architecture",
+  "category": "EIP: Konstrukcja wiadomości i routing",
+  "categorySlug": "eip-messages-routing",
+  "questions": [
+    {
+      "id": "arch-eip-command-document-event",
+      "level": "junior",
+      "question": "Czym różnią się Command Message, Document Message i Event Message?",
+      "questionEn": "What is the difference between a Command Message, a Document Message and an Event Message?",
+      "answer": "Hohpe i Woolf wyróżniają trzy intencje wiadomości:\n- **Command Message** — prosi odbiorcę o **wykonanie akcji** („ProcessPayment”, „SendInvoice”). Nazwa w trybie rozkazującym, zwykle jeden odbiorca (point-to-point), odbiorca może odmówić. To asynchroniczny odpowiednik wywołania procedury.\n- **Document Message** — przekazuje **dane**, a odbiorca sam decyduje, co z nimi zrobić (np. pełny dokument zamówienia, rekord klienta). Nacisk na zawartość, nie na akcję.\n- **Event Message** — **powiadamia** o czymś, co już się wydarzyło („OrderPlaced”), czas przeszły; nadawca nie wie i nie dba, kto zareaguje (zwykle publish-subscribe). Event może być „cienki” (tylko informacja + ID — odbiorca dopyta) albo nieść dane (wtedy jest też dokumentem).\n\nDlaczego to ważne: decyduje o typie kanału, własności kontraktu (komenda należy do odbiorcy, event do nadawcy) i coupling — eventy dają luźniejsze powiązanie, komendy jaśniejszą odpowiedzialność. Częsty błąd: „eventy”, które są w rzeczywistości ukrytymi komendami (`SendEmailRequested` adresowany do jednego serwisu).",
+      "followUps": [
+        "Kto jest właścicielem schematu komendy, a kto eventu?",
+        "Czym jest „passive-aggressive event”?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Command Message",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/CommandMessage.html"
+        },
+        {
+          "title": "EIP: Document Message",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DocumentMessage.html"
+        },
+        {
+          "title": "EIP: Event Message",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/EventMessage.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "message-construction",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 5"
+    },
+    {
+      "id": "arch-eip-request-reply",
+      "level": "junior",
+      "question": "Jak zrealizować Request-Reply w messagingu asynchronicznym?",
+      "questionEn": "How do you implement Request-Reply over asynchronous messaging?",
+      "answer": "**Request-Reply** to wymiana dwóch wiadomości: requestor wysyła **request** jednym kanałem, replier odsyła **reply** innym kanałem (kanały są jednokierunkowe). Do poprawnego działania potrzebne są dwa wzorce pomocnicze:\n- **Return Address** — request zawiera informację, na który kanał wysłać odpowiedź (np. `reply-to` w RabbitMQ/JMS), dzięki czemu replier nie ma zakodowanego na sztywno adresu.\n- **Correlation Identifier** — odpowiedź zawiera ID requestu (`correlationId`), żeby requestor mógł dopasować odpowiedź do pytania, gdy w locie jest wiele żądań.\n\nRequestor może czekać synchronicznie (blokująco, z timeoutem) albo asynchronicznie (callback / event-driven consumer na kanale odpowiedzi). Kanał odpowiedzi: wspólny dla instancji (z filtrowaniem po correlation ID), per instancja, lub tymczasowy (RabbitMQ *Direct reply-to*). Trzeba zaplanować **timeouty** i co zrobić ze spóźnionymi odpowiedziami. Gdy potrzebujesz request-reply na każdym kroku — rozważ, czy zwykłe HTTP/gRPC nie jest prostsze.",
+      "example": "```ts\nconst correlationId = crypto.randomUUID();\nchannel.sendToQueue('pricing.requests', Buffer.from(JSON.stringify({ sku })), { replyTo: replyQueue, correlationId });\n// w handlerze replyQueue: pending.get(msg.properties.correlationId)?.resolve(JSON.parse(msg.content.toString()))\n```",
+      "followUps": [
+        "Co zrobisz z odpowiedzią, która przyszła po timeoucie?",
+        "Kiedy Asynchronous Request-Reply przez HTTP 202 jest lepsze?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Request-Reply",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/RequestReply.html"
+        },
+        {
+          "title": "EIP: Return Address",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ReturnAddress.html"
+        },
+        {
+          "title": "EIP: Correlation Identifier",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/CorrelationIdentifier.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "message-construction",
+        "request-reply"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 5"
+    },
+    {
+      "id": "arch-eip-correlation-id",
+      "level": "mid",
+      "question": "Do czego służy Correlation Identifier poza request-reply (np. w tracingu i sagach)?",
+      "questionEn": "What is a Correlation Identifier used for beyond request-reply (e.g. tracing and sagas)?",
+      "answer": "W EIP **Correlation Identifier** to unikalne ID w nagłówku odpowiedzi, wskazujące request, którego dotyczy. Ta sama idea jest szeroko stosowana dalej:\n- **Process Manager / saga** — wszystkie wiadomości jednego procesu (np. zamówienie) niosą ID instancji procesu, dzięki czemu orkiestrator wie, do której instancji przypisać przychodzący event.\n- **Aggregator** — correlation ID określa, które wiadomości należą do jednej grupy do złożenia.\n- **Distributed tracing / logowanie** — `correlationId` (lub W3C `traceparent` w OpenTelemetry) propagowany przez HTTP i nagłówki wiadomości, aby połączyć logi i spany w jeden przepływ.\n- Często rozróżnia się **correlationId** (cały przepływ biznesowy) i **causationId** (ID wiadomości, która bezpośrednio spowodowała tę wiadomość) — przydatne w event sourcingu do odtwarzania łańcucha przyczyn.\n\nDobre praktyki: generuj ID na brzegu systemu, propaguj automatycznie (middleware), nie używaj ID biznesowych jako jedynego korelatora, gdy jeden obiekt może brać udział w wielu procesach.",
+      "followUps": [
+        "Jak propagujesz kontekst OpenTelemetry przez Kafkę?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Correlation Identifier",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/CorrelationIdentifier.html"
+        },
+        {
+          "title": "EIP: Process Manager",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "correlation",
+        "observability"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 5"
+    },
+    {
+      "id": "arch-eip-message-sequence-expiration",
+      "level": "mid",
+      "question": "Czym są Message Sequence i Message Expiration?",
+      "questionEn": "What are Message Sequence and Message Expiration?",
+      "answer": "**Message Sequence** — gdy dane są zbyt duże na jedną wiadomość (lub naturalnie składają się z części), dzielimy je na **sekwencję wiadomości** z polami: *sequence identifier* (która to sekwencja), *position* (numer kolejny) i *end indicator* / *size* (koniec lub łączna liczba). Odbiorca może złożyć całość lub przetwarzać części; brakujące elementy wykrywa po numeracji. Alternatywa dla dużych payloadów: **Claim Check** (dane w S3, w wiadomości referencja).\n\n**Message Expiration** — wiadomość niesie **czas ważności**; jeśli nie zostanie dostarczona/przetworzona do tego momentu, broker ją odrzuca (często na Dead Letter Channel). Ma sens dla danych tracących wartość: notowania, oferty cenowe, powiadomienia push, żądania z timeoutem po stronie klienta (nie ma sensu odpowiadać, gdy klient już zrezygnował).\n\nOdpowiedniki: RabbitMQ per-message/per-queue **TTL** (+ DLX), JMS `JMSExpiration`, SQS retention period (per kolejka), Azure Service Bus `TimeToLive`, w Kafce brak per-message TTL — sprawdzasz timestamp w konsumencie. Ważne: expiration powinna być liczona względem czasu wysłania i zegarów — uwaga na clock skew.",
+      "followUps": [
+        "Jak obsłużysz brakującą część sekwencji?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Sequence",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageSequence.html"
+        },
+        {
+          "title": "EIP: Message Expiration",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageExpiration.html"
+        },
+        {
+          "title": "RabbitMQ: TTL",
+          "url": "https://www.rabbitmq.com/docs/ttl"
+        }
+      ],
+      "tags": [
+        "eip",
+        "message-construction"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 5"
+    },
+    {
+      "id": "arch-eip-format-indicator",
+      "level": "mid",
+      "question": "Czym jest Format Indicator i jak wersjonować format wiadomości?",
+      "questionEn": "What is a Format Indicator and how do you version message formats?",
+      "answer": "**Format Indicator** to informacja w wiadomości mówiąca, **w jakim formacie/wersji** jest payload, aby odbiorca mógł go poprawnie zinterpretować, a format mógł ewoluować. Formy wg książki: **numer wersji**, **referencja do zasobu** opisującego format (np. URI schematu), **dokument z deklaracją formatu** (np. XML namespace/schema).\n\nNowoczesne realizacje:\n- **Schema Registry** (Confluent, Apicurio, AWS Glue/EventBridge) — w wiadomości jest ID schematu (Confluent wire format: magic byte + schema ID), konsument pobiera schemat i deserializuje.\n- Pola `type`/`version`/`dataschema` w **CloudEvents**, `content-type` w nagłówkach.\n- Wersja w nazwie typu (`OrderPlaced.v2`) lub kanału.\n\nStrategia ewolucji: preferuj zmiany **kompatybilne** (backward: nowi konsumenci czytają stare dane; forward: starzy czytają nowe) — dodawanie opcjonalnych pól z defaultami, nie usuwaj/nie zmieniaj typów pól wymaganych. Dla zmian łamiących: nowa wersja + okres równoległej publikacji, translator/upcaster po stronie konsumenta. Tolerant Reader: konsument ignoruje nieznane pola.",
+      "followUps": [
+        "Czym różni się backward od forward compatibility w Avro?",
+        "Czym jest Tolerant Reader?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Format Indicator",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/FormatIndicator.html"
+        },
+        {
+          "title": "Confluent Schema Registry",
+          "url": "https://docs.confluent.io/platform/current/schema-registry/index.html"
+        },
+        {
+          "title": "CloudEvents",
+          "url": "https://cloudevents.io/"
+        }
+      ],
+      "tags": [
+        "eip",
+        "schemas",
+        "versioning"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 5"
+    },
+    {
+      "id": "arch-eip-content-based-router",
+      "level": "junior",
+      "question": "Czym jest Content-Based Router?",
+      "questionEn": "What is a Content-Based Router?",
+      "answer": "**Content-Based Router** sprawdza **zawartość** wiadomości (nagłówki lub body) i na tej podstawie kieruje ją do **jednego** z kilku kanałów wyjściowych. Przykład: zamówienia z produktami fizycznymi → `fulfillment.warehouse`, cyfrowe → `fulfillment.digital`, z krajów spoza UE → `fulfillment.customs`.\n\nZalety: nadawca nie musi wiedzieć o różnych odbiorcach; logika decyzji jest w jednym miejscu. Wady: router **zna wszystkich odbiorców** — dodanie nowego wymaga zmiany routera (to coupling). Alternatywy przy częstych zmianach: **publish-subscribe + Message Filter** po stronie odbiorców (każdy sam decyduje, co bierze) lub **Dynamic Router** (odbiorcy rejestrują swoje reguły).\n\nNowoczesne odpowiedniki: reguły **EventBridge** (event patterns), **RabbitMQ topic/headers exchange** (routing po kluczu/nagłówkach), filtry subskrypcji SNS, Camel `choice()`, Kafka Streams `split()/branch()`. Dobra praktyka: routuj po nagłówkach/metadanych (tanie), nie parsuj całego body, jeśli nie trzeba.",
+      "example": "```ts\nfunction route(order: OrderMsg): string {\n  if (order.items.every(i => i.type === 'digital')) return 'fulfillment.digital';\n  if (!EU.includes(order.shippingCountry)) return 'fulfillment.customs';\n  return 'fulfillment.warehouse';\n}\n```",
+      "followUps": [
+        "Czym różni się content-based router od message filter?",
+        "Jak uniknąć tego, że router zna wszystkich odbiorców?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Content-Based Router",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ContentBasedRouter.html"
+        },
+        {
+          "title": "Apache Camel: Choice EIP (Content-Based Router)",
+          "url": "https://camel.apache.org/components/next/eips/choice-eip.html"
+        },
+        {
+          "title": "AWS EventBridge: What is EventBridge",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-message-filter",
+      "level": "junior",
+      "question": "Czym jest Message Filter i czym różni się od Selective Consumer?",
+      "questionEn": "What is a Message Filter and how does it differ from a Selective Consumer?",
+      "answer": "**Message Filter** to router z jednym wyjściem: przepuszcza dalej wiadomości spełniające kryterium, a pozostałe **odrzuca** (discard). Typowo używany z publish-subscribe: każdy subskrybent stawia filtr, żeby dostawać tylko interesujące go wiadomości (np. tylko zamówienia powyżej 10 000 zł).\n\n**Selective Consumer** to konsument, który podaje brokerowi **selektor** i w ogóle **nie odbiera** niepasujących wiadomości — pozostają one w kanale dla innych konsumentów (np. JMS message selector). Różnica: filtr jest osobnym krokiem pipeline'u i wyrzuca wiadomości; selective consumer filtruje na etapie konsumpcji, nie niszcząc wiadomości.\n\nNowoczesne odpowiedniki: **SNS subscription filter policy** i **EventBridge rules** (filtrowanie po stronie brokera — oszczędza koszty i ruch), RabbitMQ binding keys (topic exchange), Camel `filter()`, Kafka — filtrowanie w konsumencie lub Kafka Streams `filter()` (Kafka nie filtruje po stronie brokera). Uwaga: filtrowanie po stronie konsumenta w Kafce oznacza, że i tak czytasz cały strumień.",
+      "followUps": [
+        "Gdzie filtrować — w brokerze czy w konsumencie?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Filter",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Filter.html"
+        },
+        {
+          "title": "EIP: Selective Consumer",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageSelector.html"
+        },
+        {
+          "title": "AWS SNS: Message filtering",
+          "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-dynamic-router",
+      "level": "senior",
+      "question": "Czym jest Dynamic Router i kiedy go użyć?",
+      "questionEn": "What is a Dynamic Router and when would you use it?",
+      "answer": "**Dynamic Router** to router, którego **reguły routingu nie są zakodowane na sztywno**, lecz konfigurowane w runtime przez samych odbiorców. Ma dodatkowy **control channel**: uczestnicy przy starcie (lub zmianie) wysyłają wiadomości konfiguracyjne opisujące, jakie wiadomości chcą obsługiwać; router przechowuje te reguły (*rule base*) i stosuje przy routingu.\n\nRozwiązuje problem zwykłego Content-Based Routera, który musi znać wszystkich odbiorców — dodanie nowego odbiorcy nie wymaga zmiany routera. Trade-offy: trudniej zrozumieć i debugować przepływ (reguły są rozproszone i zmienne), ryzyko konfliktów reguł (dwóch odbiorców deklaruje to samo), potrzeba trwałości rule base po restarcie, kwestie bezpieczeństwa (kto może się zarejestrować).\n\nNowoczesne analogie: reguły **EventBridge** tworzone przez zespoły konsumentów (IaC), service discovery + routing w API gateway, Camel `dynamicRouter`, rejestracja subskrypcji w SNS. Tak naprawdę współczesne brokery pub-sub z filtrami często zastępują ten wzorzec.",
+      "followUps": [
+        "Jak zapewnisz audytowalność reguł dynamicznego routingu?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Dynamic Router",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DynamicRouter.html"
+        },
+        {
+          "title": "Apache Camel: Dynamic Router",
+          "url": "https://camel.apache.org/components/latest/eips/dynamicRouter-eip.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-recipient-list",
+      "level": "mid",
+      "question": "Czym jest Recipient List i czym różni się od Publish-Subscribe Channel?",
+      "questionEn": "What is a Recipient List and how does it differ from a Publish-Subscribe Channel?",
+      "answer": "**Recipient List** analizuje wiadomość, **wyznacza listę odbiorców** (statycznie lub dynamicznie, na podstawie treści) i wysyła kopię do każdego z nich. Przykład: zapytanie ofertowe kredytu wysyłane tylko do banków, które obsługują daną kwotę i rating klienta.\n\nRóżnica vs **Publish-Subscribe**: w pub-sub to **odbiorcy decydują** (subskrybując), nadawca/kanał nie kontroluje, kto dostanie wiadomość; w recipient list to **router decyduje** o odbiorcach per wiadomość — kontrola centralna, ale router musi znać możliwych odbiorców. Recipient list przypomina pub-sub z filtrami, tylko logika filtrowania jest po stronie nadawcy.\n\nKwestie: atomowość wysyłki (co jeśli do 2 z 5 odbiorców wysłanie się nie powiodło? — transakcja, retry, idempotencja odbiorców), możliwość obsługi w połączeniu z **Aggregatorem** (patrz Scatter-Gather). Odpowiedniki: Camel `recipientList()`, RabbitMQ headers exchange, kod publikujący do wybranych kolejek.",
+      "followUps": [
+        "Jak zapewnisz, że wiadomość trafi do wszystkich odbiorców z listy?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Recipient List",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/RecipientList.html"
+        },
+        {
+          "title": "Apache Camel: Recipient List",
+          "url": "https://camel.apache.org/components/latest/eips/recipientList-eip.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-splitter-aggregator",
+      "level": "mid",
+      "question": "Jak działają Splitter i Aggregator i dlaczego często występują razem?",
+      "questionEn": "How do Splitter and Aggregator work and why do they often appear together?",
+      "answer": "**Splitter** dzieli wiadomość złożoną (np. zamówienie z 10 pozycjami) na **wiele mniejszych wiadomości** (po jednej na pozycję), aby każdą można było przetworzyć osobno (inny dostawca, inny routing). Każda część powinna nieść **correlation ID** oryginału, numer i łączną liczbę (Message Sequence).\n\n**Aggregator** to **stanowy** filtr, który zbiera powiązane wiadomości i, gdy grupa jest kompletna, publikuje **jedną wiadomość wynikową**. Trzy kluczowe decyzje projektowe:\n1. **Correlation** — które wiadomości należą do grupy (correlation ID).\n2. **Completeness condition** — kiedy grupa jest gotowa: wszystkie części (znana liczba), **timeout**, pierwszy najlepszy wynik, wystarczająca liczba odpowiedzi, sygnał zewnętrzny.\n3. **Aggregation algorithm** — jak połączyć (lista, suma, wybór najlepszej oferty).\n\nRazem tworzą wzorzec **Composed Message Processor**. Wyzwania aggregatora: trwałość stanu (restart nie może gubić częściowych grup), spóźnione wiadomości po zamknięciu grupy, pamięć przy wielu otwartych grupach, skalowanie (stan musi być partycjonowany po correlation ID). Odpowiedniki: Camel `split()`/`aggregate()`, Kafka Streams `groupByKey().aggregate()` z windowing, Step Functions Map state.",
+      "followUps": [
+        "Co robi aggregator ze spóźnioną wiadomością?",
+        "Jak skalować aggregator horyzontalnie?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Splitter",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Sequencer.html"
+        },
+        {
+          "title": "EIP: Aggregator",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Aggregator.html"
+        },
+        {
+          "title": "Apache Camel: Aggregate EIP",
+          "url": "https://camel.apache.org/components/latest/eips/aggregate-eip.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "stateful"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-resequencer",
+      "level": "mid",
+      "question": "Czym jest Resequencer i jakie ma koszty?",
+      "questionEn": "What is a Resequencer and what are its costs?",
+      "answer": "**Resequencer** to stanowy filtr przywracający **właściwą kolejność** wiadomości, które przyszły pomieszane (np. po równoległym przetwarzaniu przez competing consumers albo przez różne ścieżki). Wiadomości muszą mieć **numer sekwencyjny**; resequencer buforuje te, które przyszły „za wcześnie”, i wypuszcza je, gdy pojawi się brakujący poprzednik.\n\nKoszty i ryzyka: **bufor rośnie**, jeśli brakuje wiadomości (trzeba limitów i timeoutów — po ich przekroczeniu: pominąć, zgłosić błąd, DLQ), dodatkowa **latencja**, stan musi być trwały, problem z generowaniem globalnej numeracji (numeracja per klucz/strumień jest łatwiejsza).\n\nW praktyce często lepiej **unikać potrzeby resequencingu**: zapewnić kolejność u źródła przez partycjonowanie po kluczu (Kafka partition key, SQS FIFO `MessageGroupId`, Service Bus sessions), przetwarzać sekwencyjnie per klucz, albo projektować konsumentów odpornych na kolejność (wersje/timestamps, ignorowanie starszych aktualizacji — last-writer-wins z numerem wersji). Odpowiednik: Camel `resequence()` (batch/stream).",
+      "followUps": [
+        "Jak zapewnisz kolejność eventów per zamówienie w Kafce?",
+        "Kiedy konsument może być odporny na kolejność?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Resequencer",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Resequencer.html"
+        },
+        {
+          "title": "Apache Camel: Resequence",
+          "url": "https://camel.apache.org/components/latest/eips/resequence-eip.html"
+        },
+        {
+          "title": "AWS SQS: FIFO queues",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "ordering"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-ordering-guarantees",
+      "level": "senior",
+      "question": "Jak zapewnić kolejność przetwarzania wiadomości przy jednoczesnym skalowaniu konsumentów?",
+      "questionEn": "How do you guarantee message ordering while scaling consumers?",
+      "answer": "Globalna kolejność i równoległość wzajemnie się wykluczają, więc szukamy **kolejności per klucz** (np. per agregat/klient):\n- **Partycjonowanie**: Kafka — ten sam klucz → ta sama partycja → jeden konsument w grupie, kolejność zachowana; równoległość = liczba partycji. SQS FIFO — `MessageGroupId`; Service Bus — **sessions**; RabbitMQ — consistent hash exchange / single active consumer.\n- **Uwaga na pułapki**: retry wewnątrz konsumenta zachowuje kolejność, ale **przeniesienie do DLQ lub retry topic ją łamie**; zmiana liczby partycji zmienia mapowanie kluczy; `max.in.flight.requests` > 1 bez idempotentnego producenta może przestawić wiadomości przy retry; asynchroniczne przetwarzanie w obrębie partycji (worker pool) łamie kolejność, jeśli nie grupujesz po kluczu.\n- **Odporność na kolejność u konsumenta**: wersja agregatu w evencie, ignorowanie przestarzałych (`if event.version <= stored.version skip`), operacje komutatywne, Resequencer jako ostateczność.\n- **Sequential Convoy** (Azure): przetwarzanie grup powiązanych wiadomości w kolejności bez blokowania innych grup.\n\nSeniorsko: zawsze pytaj, czy biznes naprawdę potrzebuje kolejności i w jakim zakresie — często wystarcza per-agregat lub idempotentne upserty z wersją.",
+      "followUps": [
+        "Co się dzieje z kolejnością przy rebalancingu consumer group?",
+        "Jak zwiększyć liczbę partycji bez łamania kolejności?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture: Sequential Convoy pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sequential-convoy"
+        },
+        {
+          "title": "AWS SQS: FIFO queues",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/FIFO-queues.html"
+        },
+        {
+          "title": "EIP: Resequencer",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Resequencer.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "ordering",
+        "kafka",
+        "scalability"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf); dokumentacja Kafka/SQS/Azure"
+    },
+    {
+      "id": "arch-eip-composed-message-processor",
+      "level": "mid",
+      "question": "Czym jest Composed Message Processor?",
+      "questionEn": "What is a Composed Message Processor?",
+      "answer": "**Composed Message Processor** to wzorzec złożony z trzech: **Splitter → Router → Aggregator**. Przetwarza wiadomość składającą się z wielu elementów, z których każdy może wymagać innego przetwarzania:\n1. Splitter rozbija wiadomość na elementy,\n2. Content-Based Router kieruje każdy element do odpowiedniego procesora (np. różnych magazynów/dostawców),\n3. Aggregator zbiera wyniki i składa jedną odpowiedź.\n\nPrzykład z książki: zamówienie z pozycjami z różnych katalogów — każda pozycja sprawdzana w odpowiednim systemie magazynowym, wyniki łączone w potwierdzenie zamówienia. Z zewnątrz całość wygląda jak jeden filtr (wejście → wyjście).\n\nRóżnica vs **Scatter-Gather**: composed message processor dzieli wiadomość na **różne części** i każdą wysyła do **jednego** właściwego procesora; scatter-gather wysyła **tę samą** wiadomość (lub jej kopię) do **wielu** odbiorców i zbiera ich odpowiedzi. Implementacja: Camel `split().aggregationStrategy(...)` z `choice()`, Step Functions Map + Choice.",
+      "followUps": [
+        "Jak obsłużysz sytuację, gdy jeden z procesorów nie odpowiada?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Composed Message Processor",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DistributionAggregate.html"
+        },
+        {
+          "title": "Apache Camel: Split EIP",
+          "url": "https://camel.apache.org/components/latest/eips/split-eip.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "composite"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-scatter-gather",
+      "level": "mid",
+      "question": "Czym jest Scatter-Gather i podaj nowoczesny przykład.",
+      "questionEn": "What is Scatter-Gather? Give a modern example.",
+      "answer": "**Scatter-Gather** rozsyła żądanie do **wielu odbiorców** (scatter) i **zbiera odpowiedzi** w Aggregatorze (gather), który wybiera/łączy wynik. Rozsyłanie przez **Recipient List** (nadawca wybiera odbiorców — *distribution*) lub **Publish-Subscribe** (dowolni zainteresowani subskrybenci — *auction*).\n\nKlasyczny przykład z książki: broker kredytowy pyta wiele banków o ofertę i wybiera najlepszą. Nowoczesne: porównywarka cen / wyszukiwarka lotów odpytująca wielu dostawców, zapytanie o wycenę do wielu przewoźników, rozproszone wyszukiwanie po shardach (Elasticsearch to w istocie scatter-gather), API gateway aggregation.\n\nKluczowe decyzje: **completeness condition** (wszyscy odpowiedzą? timeout? pierwsze N odpowiedzi? „wystarczająco dobra” oferta?), co z odpowiedziami po timeoucie, obsługa błędów pojedynczych odbiorców (częściowy wynik vs błąd), correlation ID. W synchronicznym świecie: `Promise.allSettled` z timeoutem.",
+      "example": "```ts\nconst quotes = await Promise.allSettled(carriers.map(c => withTimeout(c.quote(shipment), 2000)));\nconst best = quotes.filter(isFulfilled).map(r => r.value).sort((a, b) => a.price - b.price)[0];\n```",
+      "followUps": [
+        "Jak wybierasz timeout dla gather?",
+        "Scatter-gather w HTTP vs w messagingu — różnice?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Scatter-Gather",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/BroadcastAggregate.html"
+        },
+        {
+          "title": "Azure Architecture: Gateway Aggregation",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/gateway-aggregation"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "aggregation"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-routing-slip",
+      "level": "senior",
+      "question": "Czym jest Routing Slip i czym różni się od Process Managera?",
+      "questionEn": "What is a Routing Slip and how does it differ from a Process Manager?",
+      "answer": "**Routing Slip** dołącza do wiadomości **listę kroków przetwarzania** (jak obiegówka): na początku wyznaczana jest sekwencja (np. na podstawie typu wiadomości), a każdy krok po zakończeniu pracy przekazuje wiadomość do następnego kroku z listy (i ewentualnie oznacza swój krok jako wykonany). Nie ma centralnego koordynatora po starcie — „wiedza o trasie” podróżuje z wiadomością.\n\nZalety: dynamiczny, per-wiadomość ciąg kroków; brak centralnego punktu, który musi żyć przez cały proces; prosta konfiguracja liniowych pipeline'ów (np. walidacja → wzbogacenie → kontrola fraudu → zapis, z różnymi krokami dla różnych klientów).\n\nOgraniczenia: tylko **liniowe** sekwencje ustalone z góry (brak warunkowych rozgałęzień zależnych od wyników pośrednich, równoległości, czekania na zewnętrzne zdarzenia); trudniej monitorować stan procesu; każdy krok musi znać konwencję slipu.\n\n**Process Manager** to centralny, stanowy koordynator, który po każdym kroku **decyduje o następnym na podstawie wyników** — obsługuje rozgałęzienia, równoległość, timeouty, kompensacje. Wybór: routing slip dla prostych, statycznych sekwencji; process manager dla złożonych procesów biznesowych (sagi). Odpowiedniki: Camel `routingSlip()`, MassTransit Courier (routing slip z kompensacjami).",
+      "followUps": [
+        "Jak dodać kompensację do routing slip?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Routing Slip",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/RoutingTable.html"
+        },
+        {
+          "title": "EIP: Process Manager",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html"
+        },
+        {
+          "title": "Apache Camel: Routing Slip",
+          "url": "https://camel.apache.org/components/latest/eips/routingSlip-eip.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "orchestration"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-process-manager",
+      "level": "senior",
+      "question": "Czym jest Process Manager w EIP i jak go zaimplementować dzisiaj?",
+      "questionEn": "What is a Process Manager in EIP and how would you implement one today?",
+      "answer": "**Process Manager** to centralny komponent zarządzający **przepływem wiadomości przez wiele kroków**, gdy sekwencja nie jest znana z góry i zależy od wyników pośrednich. Utrzymuje **stan każdej instancji procesu** (process instance) skorelowany przez correlation ID, po każdej odpowiedzi decyduje o następnym kroku, obsługuje rozgałęzienia, równoległość, timeouty i błędy.\n\nStruktura: wiadomość wyzwalająca tworzy instancję → manager wysyła komendę do uczestnika → czeka na event/odpowiedź → aktualizuje stan → wysyła kolejną komendę lub kończy. To dokładnie **orkiestrowana saga**.\n\nImplementacje dzisiaj:\n- **Workflow engines**: **Temporal** (kod jako workflow z durable execution), **AWS Step Functions**, Camunda/Zeebe (BPMN), Azure Durable Functions.\n- **Własny**: agregat `OrderProcess` w bazie (stan + wersja), handlery eventów, outbox do wysyłki komend, scheduler timeoutów (deadline messages).\n- Frameworki: NServiceBus/MassTransit Sagas, Axon Sagas.\n\nWyzwania: trwałość i współbieżność stanu (optimistic locking), idempotencja kroków, wersjonowanie definicji procesu przy działających instancjach, kompensacje, obserwowalność (dashboard instancji). Uwaga na ryzyko „god service”, który zawiera logikę domenową uczestników — manager powinien koordynować, a reguły zostawiać uczestnikom.",
+      "example": "```ts\nclass OrderFulfillment { // process manager jako agregat\n  state: 'awaitingPayment' | 'awaitingShipment' | 'done' | 'cancelled' = 'awaitingPayment';\n  on(e: Event): Command[] {\n    switch (e.type) {\n      case 'PaymentCaptured': this.state = 'awaitingShipment'; return [{ type: 'ShipOrder', orderId: e.orderId }];\n      case 'PaymentFailed': this.state = 'cancelled'; return [{ type: 'ReleaseStock', orderId: e.orderId }];\n      case 'OrderShipped': this.state = 'done'; return [];\n      default: return [];\n    }\n  }\n}\n```",
+      "followUps": [
+        "Jak zmienisz definicję procesu, gdy tysiące instancji są w toku?",
+        "Temporal czy Step Functions — czym się kierujesz?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Process Manager",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html"
+        },
+        {
+          "title": "Azure Architecture: Saga pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/saga"
+        },
+        {
+          "title": "AWS Step Functions",
+          "url": "https://docs.aws.amazon.com/step-functions/latest/dg/welcome.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "orchestration",
+        "saga",
+        "workflow"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-orchestration-vs-choreography",
+      "level": "senior",
+      "question": "Orkiestracja czy choreografia — jak podejmujesz decyzję w systemie opartym na messagingu?",
+      "questionEn": "Orchestration vs choreography — how do you decide in a messaging-based system?",
+      "answer": "**Choreografia**: brak centralnego koordynatora; każdy serwis reaguje na eventy i publikuje własne. **Orkiestracja**: Process Manager/workflow engine wysyła komendy i śledzi stan.\n\nKryteria decyzji:\n- **Liczba kroków i rozgałęzień**: 2–3 proste kroki → choreografia; wiele kroków, warunki, równoległość, timeouty → orkiestracja.\n- **Widoczność procesu**: biznes chce widzieć stan procesu („gdzie jest moje zamówienie?”) i SLA → orkiestracja daje to naturalnie; w choreografii trzeba budować tracing/projekcje.\n- **Coupling**: choreografia minimalizuje bezpośrednie zależności, ale proces jest **ukryty** w sumie subskrypcji (trudno zmienić kolejność kroków, ryzyko cyklicznych zależności eventów). Orkiestrator zna uczestników (coupling do ich komend), ale zmiany procesu są w jednym miejscu.\n- **Kompensacje**: łatwiej zarządzać w orkiestracji.\n- **Własność**: proces należący do jednego bounded contextu → orkiestrator w tym kontekście; reakcje między kontekstami na fakty biznesowe → eventy (choreografia).\n\nTypowo **hybryda**: choreografia między bounded contextami (integration events), orkiestracja wewnątrz złożonych procesów. Warto przywołać, że EIP opisuje oba (Process Manager vs pub-sub z event messages).",
+      "followUps": [
+        "Jak debugujesz problem w choreografii z 6 serwisami?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture: Saga pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/saga"
+        },
+        {
+          "title": "microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        },
+        {
+          "title": "EIP: Process Manager",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "orchestration",
+        "choreography",
+        "architecture"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf); microservices.io"
+    },
+    {
+      "id": "arch-eip-message-broker-pattern",
+      "level": "mid",
+      "question": "Czym jest wzorzec Message Broker (hub-and-spoke) i jakie ma ryzyka?",
+      "questionEn": "What is the Message Broker (hub-and-spoke) pattern and what are its risks?",
+      "answer": "**Message Broker** jako wzorzec z rozdziału o routingu to **centralny komponent**, do którego wszystkie aplikacje wysyłają wiadomości i który — na podstawie reguł — **kieruje je do właściwych odbiorców**, często także transformując (hub-and-spoke). Zastępuje sieć połączeń punkt-punkt (n²) połączeniami do huba (n).\n\nZalety: uproszczona topologia, centralne zarządzanie regułami routingu i transformacji, odseparowanie nadawców od odbiorców, łatwiejsze monitorowanie.\n\nRyzyka: **single point of failure** i wąskie gardło wydajności (trzeba klastrować/federować — książka sugeruje hierarchię brokerów), **centralizacja wiedzy i organizacyjny bottleneck** (każda zmiana przez zespół brokera), pokusa umieszczania logiki biznesowej w hubie (ESB anti-pattern).\n\nNie myl z produktem „message broker” (RabbitMQ, ActiveMQ) — produkt to infrastruktura; wzorzec dotyczy centralnej logiki routingu. Nowoczesne odpowiedniki wzorca: EventBridge event bus z regułami, platformy iPaaS (MuleSoft, Boomi), Camel jako centralny integrator.",
+      "followUps": [
+        "Jak broker się ma do Message Bus?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Broker",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageBroker.html"
+        },
+        {
+          "title": "EIP: Message Bus",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageBus.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "architecture"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-routing-in-modern-stack",
+      "level": "senior",
+      "question": "Jak zaimplementować wzorce routingu EIP w RabbitMQ i Kafce?",
+      "questionEn": "How do you implement EIP routing patterns in RabbitMQ and Kafka?",
+      "answer": "**RabbitMQ** ma routing wbudowany w **exchanges**:\n- **direct exchange** — routing po dokładnym routing key → content-based router (po nagłówku/kluczu),\n- **topic exchange** — wzorce `orders.*.eu` → pub-sub z selektywną subskrypcją / message filter,\n- **fanout** — publish-subscribe channel,\n- **headers exchange** — routing po nagłówkach (recipient list / CBR),\n- **alternate exchange** — dla niedopasowanych wiadomości (invalid/unroutable), **DLX** — dead letter channel.\n\n**Kafka** jest „dumb pipe”: broker nie routuje, routing realizujesz w kodzie:\n- **Kafka Streams**: `filter()` (message filter), `split().branch()` (content-based router), `flatMapValues()` (splitter), `groupByKey().aggregate()` z oknami (aggregator), `to(TopicNameExtractor)` (dynamic routing),\n- konsument-router czytający jeden topic i publikujący do innych (z transakcjami Kafki dla exactly-once read-process-write),\n- **Kafka Connect SMT** (Single Message Transforms) do prostego routingu/transformacji.\n\nWybór: RabbitMQ, gdy routing jest głównym wymaganiem i wiadomości to zadania; Kafka, gdy strumienie, replay, wysoka przepustowość — routing w aplikacji.",
+      "followUps": [
+        "Jak zapewnić exactly-once w routerze Kafka Streams?"
+      ],
+      "links": [
+        {
+          "title": "RabbitMQ: Exchanges",
+          "url": "https://www.rabbitmq.com/docs/exchanges"
+        },
+        {
+          "title": "Apache Kafka documentation",
+          "url": "https://kafka.apache.org/documentation/"
+        },
+        {
+          "title": "Apache Camel: Enterprise Integration Patterns",
+          "url": "https://camel.apache.org/components/latest/eips/enterprise-integration-patterns.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "routing",
+        "rabbitmq",
+        "kafka"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf); dokumentacja RabbitMQ/Kafka"
+    },
+    {
+      "id": "arch-eip-aggregator-design-senior",
+      "level": "senior",
+      "question": "Projektujesz Aggregator łączący odpowiedzi od 5 dostawców w systemie rozproszonym. Jakie problemy musisz rozwiązać?",
+      "questionEn": "You're designing an Aggregator combining responses from 5 suppliers in a distributed system. What problems must you solve?",
+      "answer": "Lista problemów i moje rozwiązania:\n1. **Korelacja**: każda wiadomość niesie correlation ID żądania + ID dostawcy; klucz grupy = correlation ID.\n2. **Stan**: musi być **trwały** (Redis/DB/Kafka Streams state store z changelogiem), bo restart instancji nie może gubić częściowych grup. Instancje skalowane przez partycjonowanie po correlation ID (wszystkie odpowiedzi jednej grupy trafiają do tej samej instancji) albo przez wspólny store z atomowymi operacjami.\n3. **Warunek kompletności**: wszystkie 5 odpowiedzi **lub** timeout (np. 3 s) **lub** wystarczająco dobra oferta. Timeouty wymagają **schedulera** (delayed message, timer w state store) — sam aggregator nie zobaczy „braku” wiadomości.\n4. **Duplikaty**: at-least-once → ta sama odpowiedź dwa razy; deduplikacja po (correlationId, supplierId).\n5. **Spóźnione wiadomości**: po zamknięciu grupy — ignoruj i loguj, albo publikuj korektę; trzymaj „tombstone” zamkniętej grupy przez jakiś czas, żeby nie otworzyć nowej.\n6. **Częściowe wyniki i błędy**: polityka — zwracamy częściowy wynik z flagą czy błąd? Błąd od dostawcy liczony jako odpowiedź.\n7. **Pamięć/TTL**: limit otwartych grup, sprzątanie porzuconych.\n8. **Obserwowalność**: metryki czasu kompletowania, odsetek timeoutów per dostawca.",
+      "followUps": [
+        "Jak zaimplementujesz timeout grupy w Kafka Streams?",
+        "Jak testujesz aggregator?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Aggregator",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Aggregator.html"
+        },
+        {
+          "title": "Apache Camel: Aggregate EIP",
+          "url": "https://camel.apache.org/components/latest/eips/aggregate-eip.html"
+        },
+        {
+          "title": "EIP: Scatter-Gather",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/BroadcastAggregate.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "aggregator",
+        "distributed-systems",
+        "stateful"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 7"
+    },
+    {
+      "id": "arch-eip-conversation-patterns",
+      "level": "senior",
+      "question": "Czym są Conversation Patterns opisywane przez Hohpe'a jako kontynuacja EIP?",
+      "questionEn": "What are the Conversation Patterns Hohpe described as a follow-up to EIP?",
+      "answer": "Oryginalna książka EIP skupia się głównie na pojedynczych wiadomościach i ich przepływie. Hohpe później zaczął opisywać **Conversation Patterns** — wzorce **dłuższych interakcji (konwersacji) między uczestnikami**, gdzie liczy się sekwencja wymian i stan każdej strony, a nie tylko pojedyncza wiadomość.\n\nPrzykładowe zagadnienia: discovery (jak znaleźć partnera konwersacji — dynamic discovery, consult directory), nawiązywanie konwersacji, **request-response** z wariantami (z potwierdzeniami, z wieloma odpowiedziami — *request-response with retry*, *polling*), **subskrypcje** (subscribe-notify z odnowieniem, lease), koordynacja (**compensating action**, tentative operation, *two-phase commit* jako kontrast), **resource management** (lease, renewal, release), timeouty i radzenie sobie z niepewnością (co jeśli druga strona milczy?).\n\nWartość dla rozmowy seniorskiej: pokazuje, że projektowanie integracji to również **projektowanie protokołów** — kontraktu zachowania w czasie (stany, timeouty, retry), nie tylko formatów danych. Bezpośrednio przekłada się na sagi, webhooki z potwierdzeniami, subskrypcje z wygasaniem (np. Microsoft Graph subscriptions), idempotentne retry.",
+      "followUps": [
+        "Jak zaprojektujesz protokół webhooków z gwarancją dostarczenia?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Conversation Patterns",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/conversation/"
+        },
+        {
+          "title": "Gregor Hohpe: Your Coffee Shop Doesn't Use Two-Phase Commit",
+          "url": "https://www.enterpriseintegrationpatterns.com/ramblings/18_starbucks.html"
+        },
+        {
+          "title": "Enterprise Integration Patterns (strona główna)",
+          "url": "https://www.enterpriseintegrationpatterns.com/"
+        }
+      ],
+      "tags": [
+        "eip",
+        "conversations",
+        "protocols"
+      ],
+      "source": "Gregor Hohpe, Conversation Patterns (enterpriseintegrationpatterns.com)"
+    }
+  ]
+}

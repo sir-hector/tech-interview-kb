@@ -1,0 +1,286 @@
+{
+  "domain": "frontend",
+  "category": "Sieć, HTTP i cache",
+  "categorySlug": "networking-caching",
+  "questions": [
+    {
+      "id": "fe-net-http-basics",
+      "level": "junior",
+      "question": "Omów metody HTTP, kody statusu i co oznacza idempotentność.",
+      "questionEn": "Discuss HTTP methods, status codes and what idempotency means.",
+      "answer": "Metody: **GET** (pobranie, bez body, cache'owalne), **POST** (utworzenie / akcja), **PUT** (zastąpienie zasobu), **PATCH** (częściowa modyfikacja), **DELETE**, **HEAD** (jak GET bez body), **OPTIONS** (m.in. CORS preflight).\n\n**Safe** = nie zmienia stanu serwera (GET, HEAD, OPTIONS). **Idempotentna** = wielokrotne wykonanie daje ten sam efekt co jednokrotne (GET, PUT, DELETE, HEAD, OPTIONS). POST i PATCH nie są idempotentne — dlatego retry POST-a może utworzyć duplikat (zamówienie dwa razy); rozwiązaniem jest **Idempotency-Key** w nagłówku.\n\nKody statusu: **2xx** sukces (200 OK, 201 Created, 204 No Content), **3xx** przekierowania i cache (301/308 stałe, 302/307 tymczasowe, **304 Not Modified**), **4xx** błąd klienta (400, 401 brak uwierzytelnienia, 403 brak uprawnień, 404, 409 konflikt, 422 walidacja, 429 rate limit), **5xx** błąd serwera (500, 502, 503 z `Retry-After`, 504).\n\nNa froncie: `fetch` **nie odrzuca** Promise'a przy 4xx/5xx — trzeba sprawdzić `res.ok`; odrzuca tylko przy błędzie sieci/CORS/abort.",
+      "links": [],
+      "tags": [
+        "http",
+        "networking",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-net-cors",
+      "level": "junior",
+      "question": "Czym jest CORS i dlaczego przeglądarka blokuje niektóre requesty?",
+      "questionEn": "What is CORS and why does the browser block some requests?",
+      "answer": "**Same-Origin Policy** zabrania skryptom odczytywać odpowiedzi z innego **originu** (schemat + host + port). **CORS** (Cross-Origin Resource Sharing) to mechanizm, w którym **serwer** jawnie pozwala wybranym originom na odczyt przez nagłówki odpowiedzi, np. `Access-Control-Allow-Origin: https://app.example.com`.\n\nWażne: CORS to ochrona **egzekwowana przez przeglądarkę** dla użytkownika — request często dociera do serwera, tylko JS nie dostaje odpowiedzi. Nie chroni API przed curl/Postmanem ani nie zastępuje autoryzacji. Błąd CORS naprawia się **na serwerze** (lub przez proxy w dev, np. Vite `server.proxy`), a nie na froncie.\n\nCredentials (cookies, Authorization): trzeba ustawić `credentials: 'include'` w fetch i po stronie serwera `Access-Control-Allow-Credentials: true` oraz konkretny origin (nie `*`).\n\nNiektóre requesty wymagają wcześniejszego **preflight** (OPTIONS) — gdy nie są \"simple requests\".",
+      "links": [
+        {
+          "title": "MDN: Cross-Origin Resource Sharing (CORS)",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS"
+        },
+        {
+          "title": "web.dev: Cross-Origin Resource Sharing",
+          "url": "https://web.dev/articles/cross-origin-resource-sharing?hl=en"
+        }
+      ],
+      "tags": [
+        "cors",
+        "security",
+        "http"
+      ]
+    },
+    {
+      "id": "fe-net-cors-preflight",
+      "level": "mid",
+      "question": "Kiedy przeglądarka wysyła CORS preflight i jak go zoptymalizować?",
+      "questionEn": "When does the browser send a CORS preflight and how do you optimize it?",
+      "answer": "**Preflight** to automatyczny request `OPTIONS` wysyłany przed właściwym requestem cross-origin, aby zapytać serwer, czy akceptuje daną metodę i nagłówki. Zawiera `Origin`, `Access-Control-Request-Method` i `Access-Control-Request-Headers`. Serwer odpowiada `Access-Control-Allow-Origin/Methods/Headers` i opcjonalnie `Access-Control-Max-Age`.\n\nPreflight **nie** jest wysyłany dla \"simple requests\": metoda GET/HEAD/POST, tylko \"CORS-safelisted\" nagłówki (`Accept`, `Accept-Language`, `Content-Language`, `Content-Type` z wartościami `application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`), brak listenerów na upload, brak ReadableStream body. W praktyce **`Content-Type: application/json`**, nagłówek **`Authorization`** lub dowolny custom header (`X-Request-Id`) albo PUT/PATCH/DELETE **wymuszają preflight**.\n\nKoszt: dodatkowy round trip przed każdym requestem (preflight cache'owany jest per URL + metoda + nagłówki, a nie w HTTP cache).\n\nOptymalizacje:\n- **`Access-Control-Max-Age`** — cache wyniku preflightu (przeglądarki ograniczają: Chrome do 2 h, Firefox 24 h).\n- **Ten sam origin**: API pod `/api` na tej samej domenie (reverse proxy, BFF) — brak CORS w ogóle.\n- Unikanie zbędnych custom headerów.\n- Obsługa `OPTIONS` szybko na edge/CDN, bez uwierzytelniania (preflight nie wysyła cookies).\n\nCzęsty błąd: serwer wymaga auth także dla OPTIONS lub zwraca na nie 404/401 → preflight failuje.",
+      "example": "```http\nOPTIONS /api/orders HTTP/1.1\nOrigin: https://app.example.com\nAccess-Control-Request-Method: PATCH\nAccess-Control-Request-Headers: content-type, authorization\n\nHTTP/1.1 204 No Content\nAccess-Control-Allow-Origin: https://app.example.com\nAccess-Control-Allow-Methods: GET, POST, PATCH\nAccess-Control-Allow-Headers: content-type, authorization\nAccess-Control-Allow-Credentials: true\nAccess-Control-Max-Age: 7200\nVary: Origin\n```",
+      "followUps": [
+        "Dlaczego przy dynamicznym `Access-Control-Allow-Origin` potrzebny jest `Vary: Origin`?",
+        "Czy preflight wysyła cookies?"
+      ],
+      "links": [
+        {
+          "title": "MDN Glossary: Preflight request",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/preflight_request"
+        },
+        {
+          "title": "MDN: Cross-Origin Resource Sharing (CORS)",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS"
+        }
+      ],
+      "tags": [
+        "cors",
+        "http",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-net-cookies-samesite",
+      "level": "mid",
+      "question": "Jakie są tryby SameSite dla cookies i jak wpływają na CSRF oraz integracje cross-site?",
+      "questionEn": "What are the SameSite cookie modes and how do they affect CSRF and cross-site integrations?",
+      "answer": "Atrybut `SameSite` kontroluje, czy cookie jest wysyłane w requestach **cross-site** (inna domena rejestrowalna, eTLD+1 — `app.example.com` i `api.example.com` to ten sam site, ale różne originy):\n\n- **`Strict`** — cookie wysyłane tylko w kontekście same-site. Nawet kliknięcie linku z innej strony (np. z maila) nie wyśle cookie → użytkownik wygląda na wylogowanego przy pierwszym wejściu. Dobre dla szczególnie wrażliwych akcji.\n- **`Lax`** (**domyślny** w nowoczesnych przeglądarkach, gdy brak atrybutu) — cookie wysyłane w same-site oraz przy **top-level nawigacji GET** z innej strony (kliknięcie linku), ale **nie** w cross-site POST, iframe, `fetch`, obrazkach. Blokuje większość klasycznych CSRF.\n- **`None`** — wysyłane zawsze (także cross-site), **wymaga `Secure`**. Potrzebne dla embedów, widgetów, SSO w iframe, API na innym site. Coraz częściej i tak blokowane przez ochronę przed third-party cookies (Safari ITP, Firefox Total Cookie Protection; partycjonowanie przez **CHIPS** — atrybut `Partitioned`).\n\nPozostałe atrybuty: `HttpOnly` (niedostępne z JS — ochrona tokenu sesji przed XSS), `Secure`, `Domain`, `Path`, `Max-Age`/`Expires`, prefiksy `__Host-` (wymusza Secure, Path=/, brak Domain) i `__Secure-`.\n\nSameSite to **defense in depth**, nie pełna ochrona CSRF: nie chroni przed atakami z tego samego site (np. podatna subdomena), a `Lax` dopuszcza GET — więc GET nie może zmieniać stanu.",
+      "example": "```http\nSet-Cookie: __Host-session=abc123; Path=/; Secure; HttpOnly; SameSite=Lax\nSet-Cookie: widget_pref=dark; Secure; SameSite=None; Partitioned\n```",
+      "links": [
+        {
+          "title": "web.dev: SameSite cookies explained",
+          "url": "https://web.dev/articles/samesite-cookies-explained"
+        }
+      ],
+      "tags": [
+        "cookies",
+        "security",
+        "csrf",
+        "samesite"
+      ]
+    },
+    {
+      "id": "fe-net-etag-cache-control",
+      "level": "mid",
+      "question": "Czym różni się Cache-Control od ETag? Wyjaśnij freshness i revalidation.",
+      "questionEn": "What is the difference between Cache-Control and ETag? Explain freshness and revalidation.",
+      "answer": "To dwa uzupełniające się mechanizmy HTTP cache:\n\n**Freshness (Cache-Control)** — jak długo odpowiedź można używać **bez pytania serwera**:\n- `max-age=N` (sekundy), `s-maxage` (tylko shared cache/CDN), `public`/`private` (czy CDN może cache'ować — `private` dla danych użytkownika),\n- `no-cache` — można przechowywać, ale **zawsze rewaliduj** przed użyciem (często mylone z `no-store`!),\n- `no-store` — nie przechowuj wcale (dane wrażliwe),\n- `immutable` — nie rewaliduj nawet przy reloadzie (dla plików z hashem w nazwie),\n- `must-revalidate`, `stale-while-revalidate`, `stale-if-error`.\n\n**Validation (ETag / Last-Modified)** — gdy odpowiedź jest **stale**, przeglądarka wysyła warunkowy request z `If-None-Match: \"<etag>\"` (lub `If-Modified-Since`). Jeśli zasób się nie zmienił, serwer odpowiada **304 Not Modified** bez body — oszczędność transferu, ale wciąż round trip. ETag (hash/wersja treści) jest dokładniejszy niż Last-Modified (sekundowa rozdzielczość, problemy przy wielu serwerach). Weak ETag `W/\"...\"` — semantyczna równoważność.\n\nTypowa konfiguracja:\n- Zasoby z hashem (`app.3f9a1c.js`): `Cache-Control: public, max-age=31536000, immutable`.\n- HTML: `Cache-Control: no-cache` + ETag (zawsze świeży, tani 304) lub krótkie `s-maxage` na CDN.\n- API z danymi użytkownika: `private, no-cache` lub `no-store`.\n\nPułapka: ETag generowany różnie na różnych serwerach (np. z inode) → brak trafień 304.",
+      "example": "```http\nGET /index.html\nIf-None-Match: \"v42\"\n\nHTTP/1.1 304 Not Modified\nETag: \"v42\"\nCache-Control: no-cache\n```",
+      "links": [
+        {
+          "title": "web.dev: Prevent unnecessary network requests with the HTTP Cache",
+          "url": "https://web.dev/articles/http-cache"
+        }
+      ],
+      "tags": [
+        "http",
+        "caching",
+        "etag",
+        "cache-control"
+      ]
+    },
+    {
+      "id": "fe-net-stale-while-revalidate",
+      "level": "mid",
+      "question": "Jak działa stale-while-revalidate (w HTTP i w bibliotekach typu SWR/TanStack Query)?",
+      "questionEn": "How does stale-while-revalidate work (in HTTP and in libraries like SWR/TanStack Query)?",
+      "answer": "**Stale-while-revalidate** to strategia: **natychmiast zwróć wersję z cache (nawet nieaktualną), a w tle pobierz świeżą** na następny raz/do podmiany. Daje szybkość cache przy rozsądnej aktualności.\n\n**W HTTP**: `Cache-Control: max-age=60, stale-while-revalidate=300` — przez 60 s odpowiedź jest świeża; przez kolejne 300 s cache może zwrócić stale odpowiedź od razu i asynchronicznie ją rewalidować; po tym czasie — normalny request blokujący. Bardzo skuteczne na **CDN** (Cloudflare, Fastly, Vercel/Next ISR działa na tej idei) dla HTML i API publicznych. Przeglądarki wspierają ją w HTTP cache (Chrome, Firefox; brak wsparcia = ignorowane, liczy się `max-age`). Często łączona ze `stale-if-error` (serwuj stale, gdy origin leży).\n\n**W bibliotekach data-fetching** (SWR, TanStack Query, Apollo `cache-and-network`): komponent dostaje dane z cache po kluczu natychmiast, a biblioteka wykonuje refetch (przy montowaniu, focusie okna, reconnect, interwale) i aktualizuje UI. `staleTime` określa, jak długo dane są \"fresh\" (bez refetchu), `gcTime` — jak długo nieużywane dane zostają w pamięci.\n\nTrade-off: użytkownik może przez chwilę widzieć nieaktualne dane — nieakceptowalne dla np. sald, stanów magazynowych przy zakupie (tam network-first lub rewalidacja przed akcją).",
+      "links": [
+        {
+          "title": "web.dev: Keeping things fresh with stale-while-revalidate",
+          "url": "https://web.dev/articles/stale-while-revalidate"
+        },
+        {
+          "title": "web.dev: Prevent unnecessary network requests with the HTTP Cache",
+          "url": "https://web.dev/articles/http-cache"
+        }
+      ],
+      "tags": [
+        "caching",
+        "http",
+        "swr",
+        "data-fetching"
+      ]
+    },
+    {
+      "id": "fe-net-cache-invalidation",
+      "level": "senior",
+      "question": "Jakie strategie invalidacji cache stosujesz na różnych warstwach (przeglądarka, CDN, Service Worker, klient danych)?",
+      "questionEn": "What cache invalidation strategies do you use across layers (browser, CDN, Service Worker, data client)?",
+      "answer": "\"Cache invalidation\" jest trudne, bo cache istnieje w wielu warstwach jednocześnie, a każda ma inne mechanizmy:\n\n1. **Zasoby statyczne — cache busting przez wersjonowanie URL**: hash treści w nazwie pliku (`app.3f9a1c.js`) + `max-age=1y, immutable`. Nigdy nie invalidujesz — nowa wersja to nowy URL. HTML (który wskazuje na nowe hashe) jest krótko cache'owany/rewalidowany. Pułapka: stare HTML-e w cache odwołujące się do usuniętych chunków → trzymaj stare assety na serwerze przez jakiś czas i obsłuż błąd ładowania chunka (reload).\n2. **CDN**: krótki TTL + `stale-while-revalidate`; **purge** API (po URL, prefiksie lub **surrogate keys / cache tags** — np. purge wszystkich stron z tagiem `product-123` po zmianie produktu); event-driven purge z CMS/backendu (webhooki). Uważaj na cache key (query params, `Vary`, cookies) — za szeroki = niska trafność, za wąski = wyciek danych między użytkownikami.\n3. **Przeglądarka (HTTP cache)**: nie da się zdalnie wyczyścić — jedyny \"przycisk\" to `Clear-Site-Data: \"cache\"` w odpowiedzi; dlatego HTML nigdy z długim max-age.\n4. **Service Worker**: wersjonowane nazwy cache, czyszczenie w `activate`, precache manifest z hashami (Workbox), strategia aktualizacji z bannerem; kill switch.\n5. **Klient danych** (TanStack Query, Apollo, RTK Query): invalidacja po kluczach/tagach po mutacji (`invalidateQueries(['todos'])`), optimistic updates, `setQueryData` z odpowiedzi mutacji, realtime (WebSocket/SSE) do invalidacji na zdarzenia z serwera, refetch na focus.\n\nZasady: preferuj **niemutowalne URL-e** i **krótkie TTL + rewalidację** nad ręczny purge; ustal źródło prawdy i właściciela invalidacji; monitoruj hit ratio; projektuj dla eventual consistency (co widzi użytkownik w oknie niespójności).",
+      "example": "```http\n# HTML strony produktu na CDN\nCache-Control: public, s-maxage=300, stale-while-revalidate=86400\nSurrogate-Key: product-123 category-shoes\n# po zmianie produktu backend wywołuje purge po kluczu 'product-123'\n```",
+      "links": [
+        {
+          "title": "web.dev: Prevent unnecessary network requests with the HTTP Cache",
+          "url": "https://web.dev/articles/http-cache"
+        },
+        {
+          "title": "web.dev: Keeping things fresh with stale-while-revalidate",
+          "url": "https://web.dev/articles/stale-while-revalidate"
+        },
+        {
+          "title": "web.dev: The service worker lifecycle",
+          "url": "https://web.dev/articles/service-worker-lifecycle"
+        }
+      ],
+      "tags": [
+        "caching",
+        "cdn",
+        "architecture",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-net-http2-vs-http1",
+      "level": "mid",
+      "question": "Czym różni się HTTP/2 od HTTP/1.1 i jak zmienia to praktyki optymalizacyjne?",
+      "questionEn": "How does HTTP/2 differ from HTTP/1.1 and how does it change optimization practices?",
+      "answer": "**HTTP/1.1**: tekstowy protokół, jedno żądanie na raz na połączenie (pipelining praktycznie nieużywany) → **head-of-line blocking na poziomie aplikacji**; przeglądarki otwierają ~6 połączeń per origin. Stąd dawne hacki: **bundling** wszystkiego w jeden plik, **sprite'y**, **domain sharding** (wiele subdomen), inlining zasobów.\n\n**HTTP/2**: binarny framing, **multipleksowanie** wielu strumieni w jednym połączeniu TCP, **kompresja nagłówków HPACK**, priorytetyzacja strumieni (w praktyce zastąpiona prostszym schematem Extensible Priorities / `Priority` header), Server Push (wycofany z przeglądarek — zastępuje go `103 Early Hints` + preload).\n\nZmiany w praktykach:\n- Domain sharding staje się **szkodliwy** (dodatkowe połączenia, DNS, TLS, utrata priorytetyzacji) — trzymaj zasoby na możliwie niewielu originach.\n- Mniej agresywny bundling: wiele mniejszych, dobrze cache'owalnych chunków jest OK (lepsza granularność cache przy deployach) — ale nie tysiące plików (narzut na request, kompresja gorsza dla małych plików).\n- Sprite'y i inlining mniej potrzebne.\n\nOgraniczenie: HTTP/2 nadal działa na **TCP**, więc utrata jednego pakietu blokuje **wszystkie** strumienie (HOL blocking na poziomie transportu) — co rozwiązuje HTTP/3.",
+      "links": [
+        {
+          "title": "MDN Glossary: Head-of-line blocking",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Head_of_line_blocking"
+        }
+      ],
+      "tags": [
+        "http",
+        "http2",
+        "networking",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-net-http3-quic",
+      "level": "senior",
+      "question": "Czym jest HTTP/3 i QUIC i jakie problemy rozwiązują?",
+      "questionEn": "What are HTTP/3 and QUIC and which problems do they solve?",
+      "answer": "**QUIC** to protokół transportowy działający na **UDP**, zaimplementowany w przestrzeni użytkownika (szybsza ewolucja niż TCP w kernelach), z wbudowanym **TLS 1.3**. **HTTP/3** to mapowanie semantyki HTTP na QUIC (kompresja nagłówków QPACK zamiast HPACK).\n\nRozwiązywane problemy:\n- **Head-of-line blocking na poziomie transportu**: w HTTP/2 po TCP utrata jednego pakietu wstrzymuje wszystkie multipleksowane strumienie, bo TCP gwarantuje kolejność całego strumienia bajtów. QUIC zna strumienie — utrata pakietu blokuje tylko strumień, do którego należał. Największy zysk na sieciach z utratą pakietów (mobile, Wi-Fi).\n- **Szybszy handshake**: transport + TLS w **1 RTT** (TCP+TLS 1.3 to 2 RTT), a przy wznowieniu **0-RTT** (dane w pierwszym pakiecie — ryzyko replay, więc tylko dla idempotentnych żądań).\n- **Connection migration**: połączenie identyfikowane przez Connection ID, a nie 4-tuple IP/port — przejście z Wi-Fi na LTE nie zrywa połączenia.\n- Lepsze, rozszerzalne congestion control i odzyskiwanie strat; szyfrowane nagłówki transportu (mniej \"ossification\" przez middleboxy).\n\nRealia: przeglądarka odkrywa HTTP/3 przez nagłówek **`Alt-Svc`** (lub rekord DNS HTTPS/SVCB), więc pierwsze połączenie zwykle idzie po TCP; niektóre sieci korporacyjne blokują UDP/443 → fallback na HTTP/2. QUIC zużywa więcej CPU (kryptografia i pakietowanie w user space). Zyski nie są magiczne — na dobrych łączach różnica bywa niewielka, a niektóre formy HOL blocking (np. QPACK, priorytety) wciąż istnieją. W praktyce frontendowiec włącza HTTP/3 na CDN i mierzy w RUM (`nextHopProtocol` w Resource Timing).",
+      "example": "```js\n// sprawdzenie protokołu w RUM\nperformance.getEntriesByType('resource').forEach(r => console.log(r.name, r.nextHopProtocol)); // 'h3', 'h2', 'http/1.1'\n```",
+      "followUps": [
+        "Dlaczego 0-RTT jest ryzykowne dla requestów nieidempotentnych?",
+        "Jak przeglądarka dowiaduje się, że serwer obsługuje HTTP/3?"
+      ],
+      "links": [
+        {
+          "title": "MDN Glossary: Head-of-line blocking",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Head_of_line_blocking"
+        },
+        {
+          "title": "APNIC: HTTP/3 and QUIC — prioritization and head-of-line blocking",
+          "url": "https://blog.apnic.net/2022/11/30/http-3-and-quic-prioritization-and-head-of-line-blocking/"
+        },
+        {
+          "title": "Web Performance Calendar: Head-of-line blocking in QUIC and HTTP/3",
+          "url": "https://calendar.perfplanet.com/2020/head-of-line-blocking-in-quic-and-http-3-the-details/"
+        }
+      ],
+      "tags": [
+        "http3",
+        "quic",
+        "networking",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-net-compression-cdn",
+      "level": "junior",
+      "question": "Jak kompresja (gzip/Brotli) i CDN przyspieszają ładowanie strony?",
+      "questionEn": "How do compression (gzip/Brotli) and CDNs speed up page loading?",
+      "answer": "**Kompresja**: serwer kompresuje odpowiedzi tekstowe (HTML, CSS, JS, JSON, SVG) — przeglądarka ogłasza wsparcie nagłówkiem `Accept-Encoding: gzip, br, zstd`, serwer odpowiada `Content-Encoding`. **Brotli** daje zwykle 15–25% mniejsze pliki niż gzip; zasoby statyczne kompresuje się z najwyższym poziomem podczas builda, dynamiczne — szybszym poziomem w locie. Nie kompresuj ponownie obrazów JPEG/PNG/AVIF czy wideo — są już skompresowane.\n\n**CDN** (Content Delivery Network): sieć serwerów brzegowych blisko użytkowników. Zalety: mniejsza latencja (krótszy RTT, szybszy TCP/TLS handshake), cache zasobów statycznych i nawet HTML na edge, odciążenie originu, ochrona DDoS, nowoczesne protokoły (HTTP/2/3, TLS 1.3) \"za darmo\", optymalizacja obrazów w locie, edge functions.\n\nWażne nagłówki: `Cache-Control` (`s-maxage` dla CDN), `Vary` (np. `Accept-Encoding`) — określają, co i jak długo CDN może cache'ować.",
+      "links": [
+        {
+          "title": "web.dev: Prevent unnecessary network requests with the HTTP Cache",
+          "url": "https://web.dev/articles/http-cache"
+        }
+      ],
+      "tags": [
+        "networking",
+        "compression",
+        "cdn",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-net-auth-tokens-storage",
+      "level": "mid",
+      "question": "Gdzie przechowywać tokeny uwierzytelniające w SPA: cookie HttpOnly czy localStorage? Uzasadnij.",
+      "questionEn": "Where should an SPA store auth tokens: HttpOnly cookie or localStorage? Justify.",
+      "answer": "**localStorage/sessionStorage**: token dostępny dla każdego skryptu na stronie → **każdy XSS** (także przez zainfekowaną zależność npm lub 3rd party script) może go wykraść i użyć poza przeglądarką, długo. Zaleta: prosty, brak CSRF (token dodawany ręcznie w `Authorization`).\n\n**Cookie `HttpOnly; Secure; SameSite`**: niedostępne z JS — XSS nie może **wykraść** tokenu (choć nadal może wykonywać requesty w imieniu użytkownika, dopóki strona jest otwarta). Cookie jest wysyłane automatycznie → potrzebna ochrona **CSRF** (SameSite=Lax/Strict + token CSRF lub sprawdzanie Origin dla operacji zmieniających stan). Wymaga, by API było na tym samym site (lub odpowiedniej konfiguracji CORS z credentials).\n\nRekomendowane podejście (OWASP, specyfikacja OAuth dla aplikacji przeglądarkowych): **BFF (Backend for Frontend)** — tokeny OAuth trzymane po stronie serwera, przeglądarka ma tylko sesyjne cookie HttpOnly. Alternatywa: access token **w pamięci** (zmienna JS, krótki czas życia) + refresh token w HttpOnly cookie z rotacją.\n\nNiezależnie od wyboru: najważniejsza jest ochrona przed XSS (CSP, Trusted Types, sanityzacja), krótkie czasy życia tokenów, możliwość unieważnienia sesji.",
+      "links": [
+        {
+          "title": "web.dev: SameSite cookies explained",
+          "url": "https://web.dev/articles/samesite-cookies-explained"
+        }
+      ],
+      "tags": [
+        "security",
+        "auth",
+        "cookies",
+        "spa"
+      ]
+    },
+    {
+      "id": "fe-net-websocket-sse",
+      "level": "mid",
+      "question": "Kiedy użyć WebSocket, Server-Sent Events, long pollingu lub WebTransport?",
+      "questionEn": "When should you use WebSocket, Server-Sent Events, long polling or WebTransport?",
+      "answer": "- **Polling / long polling** — najprostsze, działa wszędzie; long polling trzyma request otwarty, aż serwer ma dane. Narzut nagłówków i opóźnienie; dobre dla rzadkich aktualizacji lub jako fallback.\n- **Server-Sent Events (`EventSource`)** — **jednokierunkowy** strumień serwer → klient po zwykłym HTTP (`text/event-stream`). Wbudowany **automatyczny reconnect** z `Last-Event-ID`, działa przez proxy/HTTP2 (multipleksowany), prosty po stronie serwera. Idealny dla notyfikacji, feedów, postępu zadań, strumieniowania odpowiedzi LLM. Ograniczenia: tylko tekst, natywny `EventSource` tylko GET bez custom headerów (stąd często `fetch` + ręczny parser), limit 6 połączeń per origin na HTTP/1.1.\n- **WebSocket** — **dwukierunkowy**, pełny duplex, niski narzut na wiadomość, tekst i binaria. Dla czatu, gier, kolaboracji w czasie rzeczywistym, tradingu. Wady: własny protokół (problemy z niektórymi proxy/load balancerami — sticky sessions), brak wbudowanego reconnectu i backpressure (`WebSocketStream` to adresuje), skalowanie wymaga pub/sub (Redis) między instancjami.\n- **WebTransport** (HTTP/3/QUIC) — wiele strumieni i datagramy (niezawodne lub nie), bez HOL blocking; dla gier i mediów o niskiej latencji. Nowsze, mniejsze wsparcie.\n\nNa rozmowie warto omówić reconnect z exponential backoff + jitter, heartbeaty, resynchronizację stanu po rozłączeniu i bfcache (otwarte połączenie blokuje bfcache).",
+      "links": [],
+      "tags": [
+        "networking",
+        "websocket",
+        "sse",
+        "real-time"
+      ]
+    },
+    {
+      "id": "fe-net-origin-vs-site",
+      "level": "junior",
+      "question": "Czym różni się origin od site i dlaczego to rozróżnienie jest ważne?",
+      "questionEn": "What is the difference between origin and site and why does it matter?",
+      "answer": "- **Origin** = schemat + host + port, np. `https://app.example.com:443`. `https://api.example.com` to **inny origin**. Na originach opiera się **Same-Origin Policy**, CORS, dostęp do storage (localStorage, IndexedDB), `postMessage` targetOrigin, uprawnienia.\n- **Site** = schemat + **eTLD+1** (domena rejestrowalna według Public Suffix List), np. `https://example.com`. `app.example.com` i `api.example.com` to **ten sam site** (same-site), ale cross-origin. Uwaga: `user1.github.io` i `user2.github.io` to różne site'y, bo `github.io` jest na Public Suffix List.\n\nNa site'ach opierają się: **SameSite cookies**, nagłówki `Sec-Fetch-Site` (`same-origin`/`same-site`/`cross-site`), partycjonowanie storage i cache (klucz cache zawiera top-level site — dlatego współdzielony CDN z bibliotekami nie daje już korzyści cache między stronami), Site Isolation (procesy).\n\nPraktyczna konsekwencja: SameSite=Lax nie chroni przed żądaniami z podatnej **subdomeny** tego samego site, a CORS jest wymagany nawet między subdomenami.",
+      "links": [
+        {
+          "title": "web.dev: SameSite cookies explained",
+          "url": "https://web.dev/articles/samesite-cookies-explained"
+        },
+        {
+          "title": "MDN: Cross-Origin Resource Sharing (CORS)",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS"
+        }
+      ],
+      "tags": [
+        "security",
+        "origin",
+        "cookies",
+        "fundamentals"
+      ]
+    }
+  ]
+}

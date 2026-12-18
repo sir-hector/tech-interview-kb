@@ -1,0 +1,457 @@
+{
+  "domain": "ai",
+  "category": "Agenci i narzędzia (tool calling, MCP)",
+  "categorySlug": "agents-tools",
+  "questions": [
+    {
+      "id": "ai-agents-tool-calling",
+      "level": "junior",
+      "question": "Czym jest tool calling (function calling) i jak przebiega taka interakcja?",
+      "questionEn": "What is tool calling (function calling) and how does such an interaction work?",
+      "answer": "**Tool calling** pozwala modelowi poprosić Twoją aplikację o wykonanie funkcji. Model **sam niczego nie wykonuje** — generuje ustrukturyzowane żądanie (nazwa narzędzia + argumenty w JSON zgodne ze schematem), a Twój kod je uruchamia i odsyła wynik.\n\nPrzebieg:\n1. Wysyłasz request z listą narzędzi: `name`, `description`, `input_schema` (JSON Schema).\n2. Model decyduje, czy potrzebuje narzędzia; jeśli tak — zwraca blok `tool_use` (np. `get_weather({ city: \"Kraków\" })`) i stop reason wskazujący na użycie narzędzia.\n3. Aplikacja **waliduje argumenty**, sprawdza uprawnienia, wykonuje funkcję.\n4. Odsyłasz wynik jako `tool_result` w kolejnej wiadomości.\n5. Model kontynuuje — wywołuje kolejne narzędzie albo udziela odpowiedzi.\n\nZastosowania: pobieranie danych (API, baza), akcje (utworzenie zgłoszenia, wysłanie maila), obliczenia, a także jako sposób na structured output. Opis narzędzia to de facto prompt — od jego jakości zależy, czy model użyje narzędzia poprawnie. Istnieją też narzędzia po stronie dostawcy (server tools, np. web search), które wykonuje sam dostawca.",
+      "example": "```ts\nconst tools = [{\n  name: \"get_order_status\",\n  description: \"Zwraca status zamówienia klienta. Użyj, gdy klient pyta o przesyłkę lub zamówienie.\",\n  input_schema: {\n    type: \"object\",\n    properties: { orderId: { type: \"string\", description: \"Numer zamówienia, np. ZM-12345\" } },\n    required: [\"orderId\"],\n  },\n}];\nconst res = await client.messages.create({ model, max_tokens: 1024, tools, messages });\nfor (const block of res.content) {\n  if (block.type === \"tool_use\" && block.name === \"get_order_status\") {\n    const result = await getOrderStatus(session.userId, block.input.orderId); // autoryzacja po stronie kodu!\n    messages.push({ role: \"assistant\", content: res.content });\n    messages.push({ role: \"user\", content: [{ type: \"tool_result\", tool_use_id: block.id, content: JSON.stringify(result) }] });\n  }\n}\n```",
+      "followUps": [
+        "Kto faktycznie wykonuje funkcję — model czy aplikacja?",
+        "Dlaczego opis narzędzia jest tak ważny?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Tool use overview",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"
+        },
+        {
+          "title": "Claude Docs: Define tools",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use"
+        }
+      ],
+      "tags": [
+        "tool-calling",
+        "function-calling",
+        "agents"
+      ]
+    },
+    {
+      "id": "ai-agents-what-is-agent",
+      "level": "junior",
+      "question": "Czym jest agent AI i czym różni się od workflow opartego o LLM?",
+      "questionEn": "What is an AI agent and how does it differ from an LLM-based workflow?",
+      "answer": "Anthropic w „Building effective agents” rozróżnia dwa rodzaje systemów agentowych:\n- **Workflow** — LLM-y i narzędzia są orkiestrowane przez **z góry zdefiniowane ścieżki w kodzie** (np. klasyfikuj → wybierz szablon → wygeneruj → sprawdź). Przewidywalne, łatwiejsze do testowania i tańsze.\n- **Agent** — LLM **sam dynamicznie kieruje** swoim procesem i użyciem narzędzi: działa w pętli (myśl → wywołaj narzędzie → obserwuj wynik → ...) aż uzna zadanie za wykonane lub osiągnie limit. Elastyczny przy otwartych problemach, gdzie liczby kroków nie da się przewidzieć.\n\nElementy agenta (wg Lilian Weng): LLM jako „mózg”, **planowanie** (dekompozycja zadania, refleksja), **pamięć** (krótkoterminowa — kontekst; długoterminowa — zewnętrzny magazyn), **narzędzia**.\n\nKluczowa rada: zaczynaj od **najprostszego rozwiązania** — pojedyncze wywołanie z dobrym promptem i RAG, potem workflow, a agenta dopiero gdy elastyczność jest naprawdę potrzebna i uzasadnia wyższy koszt, latencję i ryzyko kumulowania się błędów.",
+      "followUps": [
+        "Podaj przykład zadania dla workflow i dla agenta.",
+        "Dlaczego błędy agentów się kumulują?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        },
+        {
+          "title": "Lilian Weng: LLM Powered Autonomous Agents",
+          "url": "https://lilianweng.github.io/posts/2023-06-23-agent/"
+        }
+      ],
+      "tags": [
+        "agents",
+        "workflows",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-agents-mcp-basics",
+      "level": "junior",
+      "question": "Czym jest Model Context Protocol (MCP) i jaki problem rozwiązuje?",
+      "questionEn": "What is the Model Context Protocol (MCP) and what problem does it solve?",
+      "answer": "**MCP** to otwarty protokół (zainicjowany przez Anthropic pod koniec 2024 r.) standaryzujący sposób, w jaki aplikacje LLM łączą się z zewnętrznymi narzędziami i danymi. Często porównuje się go do „portu USB-C dla AI”.\n\nProblem: bez standardu każda aplikacja (IDE, chat, agent) musiała pisać własną integrację z każdym systemem (GitHub, Slack, baza danych, Jira) — problem M×N. Z MCP serwis wystawia **jeden MCP server**, a każda kompatybilna aplikacja (**host** z **MCP clientem**) może go użyć.\n\nSerwer może udostępniać:\n- **Tools** — funkcje do wywołania przez model (np. `create_issue`),\n- **Resources** — dane/kontekst do odczytu (pliki, rekordy),\n- **Prompts** — gotowe szablony interakcji.\n\nKomunikacja opiera się na **JSON-RPC 2.0**; transporty to m.in. lokalny **stdio** (serwer jako proces potomny) i HTTP (zdalne serwery, z autoryzacją OAuth). Protokół inspirowany jest Language Server Protocol z IDE.\n\nWażne zastrzeżenie: instalując MCP server dajesz modelowi realne uprawnienia — trzeba ufać źródłu serwera i kontrolować, co może robić.",
+      "followUps": [
+        "Czym różnią się tools od resources w MCP?",
+        "Jakie ryzyko niesie instalacja niezweryfikowanego MCP servera?"
+      ],
+      "links": [
+        {
+          "title": "MCP: Learn / architecture",
+          "url": "https://modelcontextprotocol.io/docs/learn"
+        },
+        {
+          "title": "Anthropic: Introducing the Model Context Protocol",
+          "url": "https://www.anthropic.com/news/model-context-protocol"
+        },
+        {
+          "title": "MCP Specification (latest)",
+          "url": "https://modelcontextprotocol.io/specification/latest"
+        }
+      ],
+      "tags": [
+        "mcp",
+        "protocol",
+        "integrations"
+      ]
+    },
+    {
+      "id": "ai-agents-human-in-the-loop",
+      "level": "junior",
+      "question": "Czym jest human-in-the-loop i kiedy jest konieczny w systemach z AI?",
+      "questionEn": "What is human-in-the-loop and when is it necessary in AI systems?",
+      "answer": "**Human-in-the-loop (HITL)** to włączenie człowieka w proces decyzyjny systemu AI — zatwierdzenie, poprawka lub przejęcie sprawy w określonych punktach.\n\nKiedy jest konieczny:\n- **Akcje nieodwracalne lub o wysokiej stawce** — wysyłka maila do klienta, przelew, usunięcie danych, deploy, zmiana uprawnień.\n- **Niska pewność modelu** lub przypadki spoza obsługiwanego zakresu.\n- **Decyzje regulowane lub dotyczące ludzi** — rekrutacja, kredyt, zdrowie (AI Act wymaga nadzoru człowieka dla systemów wysokiego ryzyka).\n- **Wczesna faza wdrożenia** — człowiek zatwierdza wszystko, zbierasz dane, stopniowo rozszerzasz automatyzację.\n\nWzorce: **approve before execute** (agent proponuje akcję, UI pokazuje podgląd i przycisk „Zatwierdź”), **review queue** dla przypadków niepewnych, **escalation** do konsultanta, edycja szkicu przez człowieka.\n\nPułapka: „automation bias” i zmęczenie zatwierdzaniem — jeśli człowiek klika „OK” setki razy dziennie bez czytania, HITL jest fikcją. Pokazuj diff/podsumowanie ryzyka, zatwierdzaj tylko to, co istotne.",
+      "followUps": [
+        "Jak zaprojektowałbyś UI zatwierdzania akcji agenta?",
+        "Czym jest automation bias?"
+      ],
+      "links": [
+        {
+          "title": "OWASP LLM06:2025 Excessive Agency",
+          "url": "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"
+        },
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        }
+      ],
+      "tags": [
+        "human-in-the-loop",
+        "safety",
+        "ux"
+      ]
+    },
+    {
+      "id": "ai-agents-loop-implementation",
+      "level": "mid",
+      "question": "Zaimplementuj (szkicowo) pętlę agenta z narzędziami. Jakie zabezpieczenia dodasz?",
+      "questionEn": "Sketch an agent loop with tools. What safeguards would you add?",
+      "answer": "Pętla: wywołaj model → jeśli zwrócił wywołania narzędzi, wykonaj je i dołącz wyniki → powtarzaj, aż model zakończy odpowiedzią tekstową.\n\nZabezpieczenia:\n- **Limit iteracji** i **budżet** (tokeny, koszt, czas) — ochrona przed nieskończonymi pętlami.\n- **Walidacja argumentów** (Zod/JSON Schema) przed wykonaniem; błędy zwracaj modelowi jako `tool_result` z `is_error`, żeby mógł się poprawić, zamiast rzucać wyjątek.\n- **Autoryzacja w kodzie narzędzia** na podstawie sesji użytkownika, nie argumentów modelu.\n- **Allowlista narzędzi** i zatwierdzanie przez człowieka dla akcji destrukcyjnych.\n- **Timeouty** i obsługa błędów zewnętrznych API; idempotencja akcji (klucze idempotencji).\n- **Przycinanie wyników** narzędzi (paginacja, limit znaków), by nie zapchać kontekstu.\n- **Równoległe wykonywanie** niezależnych wywołań narzędzi.\n- **Tracing** każdego kroku (wejście, wywołania, wyniki, tokeny) do debugowania i evali.\n\nWiele SDK (np. AI SDK, tool runnery dostawców, Agent SDK-i) ma gotową pętlę — ale warto rozumieć, co robi pod spodem.",
+      "example": "```ts\nasync function runAgent(messages: Msg[], session: Session, maxSteps = 10) {\n  for (let step = 0; step < maxSteps; step++) {\n    const res = await client.messages.create({ model, max_tokens: 2048, tools, messages });\n    messages.push({ role: \"assistant\", content: res.content });\n    if (res.stop_reason !== \"tool_use\") return res; // koniec — odpowiedź tekstowa\n\n    const calls = res.content.filter((b) => b.type === \"tool_use\");\n    const results = await Promise.all(calls.map(async (call) => {\n      try {\n        const tool = registry[call.name];\n        const args = tool.schema.parse(call.input);          // walidacja\n        if (tool.requiresApproval) await requestApproval(session, call); // HITL\n        const out = await withTimeout(tool.run(args, session), 15_000);\n        return { type: \"tool_result\", tool_use_id: call.id, content: truncate(JSON.stringify(out), 8000) };\n      } catch (e) {\n        return { type: \"tool_result\", tool_use_id: call.id, content: String(e), is_error: true };\n      }\n    }));\n    messages.push({ role: \"user\", content: results });\n  }\n  throw new Error(\"Agent przekroczył limit kroków\");\n}\n```",
+      "followUps": [
+        "Dlaczego błąd narzędzia lepiej zwrócić modelowi niż rzucić wyjątek?",
+        "Jak zaimplementować budżet kosztowy agenta?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Tool use overview",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"
+        },
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        }
+      ],
+      "tags": [
+        "agents",
+        "agent-loop",
+        "tool-calling",
+        "typescript"
+      ]
+    },
+    {
+      "id": "ai-agents-react",
+      "level": "mid",
+      "question": "Czym jest wzorzec ReAct?",
+      "questionEn": "What is the ReAct pattern?",
+      "answer": "**ReAct** (Reasoning + Acting, Yao et al., 2022) to wzorzec, w którym model **przeplata rozumowanie z działaniem**: generuje *Thought* (co wiem, czego potrzebuję), następnie *Action* (wywołanie narzędzia, np. wyszukiwanie), otrzymuje *Observation* (wynik) i powtarza, aż może udzielić odpowiedzi.\n\nDlaczego ważne: samo chain-of-thought opiera się tylko na wiedzy z wag (ryzyko halucynacji i propagacji błędów), a samo działanie bez rozumowania jest chaotyczne. ReAct łączy oba — rozumowanie pomaga planować i interpretować wyniki, a akcje dostarczają faktów ze świata zewnętrznego. Paper pokazał poprawę na zadaniach QA z Wikipedią i w środowiskach interaktywnych.\n\nDziś ReAct jest w zasadzie **wbudowany** w natywne tool calling i reasoning models: model myśli, emituje `tool_use`, dostaje `tool_result` — pętla agenta to współczesna implementacja ReAct. Na rozmowie warto wspomnieć pokrewne idee: **Reflexion/self-critique** (model ocenia własne próby), **plan-and-execute** (najpierw plan, potem wykonanie kroków, ewentualnie innym modelem).",
+      "example": "```text\nThought: Użytkownik pyta o status zamówienia ZM-123. Muszę sprawdzić je w systemie.\nAction: get_order_status({\"orderId\": \"ZM-123\"})\nObservation: {\"status\": \"shipped\", \"carrier\": \"InPost\", \"eta\": \"2026-12-20\"}\nThought: Mam dane, mogę odpowiedzieć.\nAnswer: Zamówienie ZM-123 zostało wysłane przez InPost, przewidywana dostawa 20 grudnia.\n```",
+      "followUps": [
+        "Czym ReAct różni się od plan-and-execute?",
+        "Jak natywne tool calling realizuje ReAct?"
+      ],
+      "links": [
+        {
+          "title": "Yao et al. — ReAct (arXiv)",
+          "url": "https://arxiv.org/abs/2210.03629"
+        },
+        {
+          "title": "Google Research: ReAct",
+          "url": "https://research.google/blog/react-synergizing-reasoning-and-acting-in-language-models/"
+        },
+        {
+          "title": "Lilian Weng: LLM Powered Autonomous Agents",
+          "url": "https://lilianweng.github.io/posts/2023-06-23-agent/"
+        }
+      ],
+      "tags": [
+        "react",
+        "agents",
+        "reasoning"
+      ]
+    },
+    {
+      "id": "ai-agents-tool-design",
+      "level": "mid",
+      "question": "Jak projektować dobre narzędzia (tools) dla agentów?",
+      "questionEn": "How do you design good tools for agents?",
+      "answer": "Narzędzia to interfejs między deterministycznym systemem a niedeterministycznym agentem — projektuje się je **dla modelu**, nie jak zwykłe API dla programistów (Anthropic, „Writing effective tools for agents”):\n\n- **Mniej, a lepiej** — zamiast opakowywać każdy endpoint (`list_users`, `list_events`, `create_event`), daj narzędzia odpowiadające zadaniom (`schedule_meeting`, który sam szuka wolnych terminów). Za dużo podobnych narzędzi myli model i zjada kontekst.\n- **Jasne nazwy i namespacing** (`crm_search_contacts`, `jira_create_issue`), opisy jak dla nowego członka zespołu: kiedy używać, kiedy nie, przykłady, znaczenie parametrów, formaty.\n- **Jednoznaczne parametry** — `user_id` zamiast `user`, enumy zamiast dowolnych stringów, sensowne domyślne wartości.\n- **Odpowiedzi zoptymalizowane pod tokeny i sens** — zwracaj istotne pola w czytelnej formie (nazwy zamiast UUID-ów), paginację, filtrowanie, limit wyników, opcjonalny tryb „concise/detailed”.\n- **Pomocne błędy** — „Nie znaleziono zamówienia ZM-1; numery mają format ZM-XXXXX” zamiast stack trace'a.\n- **Bezpieczeństwo** — minimalne uprawnienia, operacje read-only oddzielone od destrukcyjnych, potwierdzenia.\n- **Ewaluacja** — testuj narzędzia na realistycznych zadaniach i analizuj trace'y, gdzie agent się myli (możesz w tym użyć samego agenta).",
+      "example": "```ts\n// Słabo: opisy techniczne, surowe dane\n{ name: \"get\", description: \"GET /api/v2/tickets\", input_schema: { type: \"object\", properties: { q: { type: \"string\" } } } }\n\n// Lepiej:\n{\n  name: \"support_search_tickets\",\n  description: \"Wyszukuje zgłoszenia klientów po treści lub e-mailu klienta. Zwraca max 10 wyników \" +\n    \"(id, tytuł, status, data). Użyj przed tworzeniem nowego zgłoszenia, aby uniknąć duplikatów.\",\n  input_schema: {\n    type: \"object\",\n    properties: {\n      query: { type: \"string\", description: \"Fraza lub e-mail klienta\" },\n      status: { type: \"string\", enum: [\"open\", \"closed\", \"any\"], default: \"open\" },\n    },\n    required: [\"query\"],\n  },\n}\n```",
+      "followUps": [
+        "Dlaczego zwracanie UUID-ów zamiast nazw szkodzi agentowi?",
+        "Jak przetestowałbyś zestaw narzędzi?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Writing effective tools for agents",
+          "url": "https://www.anthropic.com/engineering/writing-tools-for-agents"
+        },
+        {
+          "title": "Claude Docs: Define tools",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use"
+        }
+      ],
+      "tags": [
+        "tool-design",
+        "agents",
+        "api-design"
+      ]
+    },
+    {
+      "id": "ai-agents-mcp-architecture",
+      "level": "mid",
+      "question": "Opisz architekturę MCP: host, client, server, transporty i prymitywy.",
+      "questionEn": "Describe the MCP architecture: host, client, server, transports and primitives.",
+      "answer": "- **Host** — aplikacja LLM, z którą pracuje użytkownik (IDE, desktopowy czat, agent CLI). Zarządza połączeniami, zgodami użytkownika i tym, co trafia do modelu.\n- **Client** — konektor wewnątrz hosta; każdy klient utrzymuje sesję 1:1 z jednym serwerem.\n- **Server** — proces/usługa wystawiająca możliwości: lokalny (np. dostęp do plików, gita) lub zdalny (SaaS).\n\nKomunikacja: **JSON-RPC 2.0**, sesja stanowa z negocjacją możliwości (capabilities) przy inicjalizacji. Transporty: **stdio** (serwer jako proces potomny hosta — typowe dla narzędzi lokalnych) oraz HTTP-owy transport dla zdalnych serwerów (Streamable HTTP), z autoryzacją opartą o OAuth.\n\nPrymitywy serwera:\n- **Tools** — akcje kontrolowane przez model (model decyduje o wywołaniu),\n- **Resources** — dane kontrolowane przez aplikację/użytkownika (np. wybór pliku do kontekstu),\n- **Prompts** — szablony wywoływane przez użytkownika (np. slash command).\n\nPrymitywy po stronie klienta: m.in. **sampling** (serwer prosi hosta o wygenerowanie odpowiedzi modelem) i **elicitation** (serwer prosi użytkownika o dodatkowe dane). Specyfikacja jest wersjonowana datami i ewoluuje — warto sprawdzać aktualną wersję.",
+      "followUps": [
+        "Kiedy wybrać transport stdio, a kiedy HTTP?",
+        "Czym jest sampling w MCP i jakie niesie ryzyko?"
+      ],
+      "links": [
+        {
+          "title": "MCP Specification (latest)",
+          "url": "https://modelcontextprotocol.io/specification/latest"
+        },
+        {
+          "title": "MCP: Learn / architecture",
+          "url": "https://modelcontextprotocol.io/docs/learn"
+        }
+      ],
+      "tags": [
+        "mcp",
+        "architecture",
+        "json-rpc"
+      ]
+    },
+    {
+      "id": "ai-agents-memory",
+      "level": "mid",
+      "question": "Jak zaimplementować pamięć agenta lub asystenta (krótkoterminową i długoterminową)?",
+      "questionEn": "How do you implement memory for an agent or assistant (short-term and long-term)?",
+      "answer": "**Krótkoterminowa (working memory)** = to, co jest w context window: historia rozmowy, wyniki narzędzi, bieżący plan. Zarządzanie: sliding window, streszczanie starszych tur (**compaction**), usuwanie nieistotnych wyników narzędzi, przechowywanie dużych artefaktów poza kontekstem (plik, ID) i wczytywanie na żądanie.\n\n**Długoterminowa** = zewnętrzny magazyn trwający między sesjami:\n- **Semantyczna** — fakty o użytkowniku/projekcie („preferuje TypeScript”, „firma używa Postgresa”), np. w bazie z embeddingami lub zwykłej tabeli kluczy.\n- **Epizodyczna** — zapisy przeszłych interakcji/zadań i ich wyników, przywoływane przez wyszukiwanie.\n- **Proceduralna** — wyuczone instrukcje/reguły (np. plik w stylu `CLAUDE.md`/`AGENTS.md` z konwencjami projektu).\n\nMechanika: agent dostaje narzędzia `memory_write`/`memory_search` albo osobny proces po rozmowie wyciąga fakty warte zapamiętania. Przy odczycie — retrieval najbardziej istotnych wspomnień do kontekstu.\n\nRyzyka: zapamiętywanie błędnych lub nieaktualnych faktów (potrzebna aktualizacja/wygaszanie), **memory poisoning** przez prompt injection, prywatność (RODO: prawo do usunięcia, przejrzystość, co system pamięta), wyciek między użytkownikami (izolacja per user/tenant). Daj użytkownikowi wgląd i możliwość edycji pamięci.",
+      "followUps": [
+        "Jak obsłużyć żądanie użytkownika „zapomnij o mnie” w pamięci agenta?",
+        "Czym jest memory poisoning?"
+      ],
+      "links": [
+        {
+          "title": "Lilian Weng: LLM Powered Autonomous Agents",
+          "url": "https://lilianweng.github.io/posts/2023-06-23-agent/"
+        },
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        }
+      ],
+      "tags": [
+        "memory",
+        "agents",
+        "context-management"
+      ]
+    },
+    {
+      "id": "ai-agents-workflow-patterns",
+      "level": "mid",
+      "question": "Omów wzorce workflow: routing, parallelization, orchestrator-workers, evaluator-optimizer.",
+      "questionEn": "Discuss workflow patterns: routing, parallelization, orchestrator-workers, evaluator-optimizer.",
+      "answer": "Wzorce opisane w „Building effective agents” (Anthropic), budowane z „augmented LLM” (LLM + retrieval + narzędzia + pamięć):\n\n- **Prompt chaining** — sekwencja kroków z bramkami w kodzie między nimi.\n- **Routing** — klasyfikacja wejścia i skierowanie do wyspecjalizowanego prompta/modelu (np. pytania o faktury → flow billingowy; proste pytania → tani model, trudne → mocny).\n- **Parallelization** — *sectioning* (niezależne podzadania równolegle, np. osobne sprawdzenie bezpieczeństwa i jakości) lub *voting* (to samo zadanie kilka razy, agregacja wyników dla większej pewności).\n- **Orchestrator-workers** — centralny LLM dynamicznie dzieli zadanie na podzadania, deleguje do workerów i scala wyniki (np. zmiany w wielu plikach, research z wielu źródeł). Różnica od parallelization: podzadania nie są znane z góry.\n- **Evaluator-optimizer** — jeden LLM generuje, drugi ocenia według kryteriów i daje feedback, pętla do akceptacji (np. tłumaczenia, teksty marketingowe, kod z testami).\n\nDobór: wzorzec powinien wynikać z problemu i być uzasadniony evalem. Każdy dodaje koszt i złożoność — zaczynaj od najprostszego, który spełnia wymagania, i łącz wzorce dopiero, gdy pomiary to uzasadniają.",
+      "example": "```ts\n// Routing + parallelization (voting)\nconst route = await cheapModel.classify(input, [\"billing\", \"technical\", \"other\"]);\nconst handler = { billing: billingFlow, technical: techFlow, other: generalFlow }[route];\n\nconst votes = await Promise.all([1, 2, 3].map(() => moderationCheck(input)));\nconst flagged = votes.filter((v) => v.flagged).length >= 2;\nif (flagged) return escalate(input);\nreturn handler(input);\n```",
+      "followUps": [
+        "Czym różni się orchestrator-workers od parallelization?",
+        "Kiedy evaluator-optimizer nie zadziała?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        }
+      ],
+      "tags": [
+        "workflows",
+        "patterns",
+        "agents"
+      ]
+    },
+    {
+      "id": "ai-agents-multi-agent",
+      "level": "senior",
+      "question": "Kiedy warto budować system multi-agentowy, a kiedy to przerost formy?",
+      "questionEn": "When is it worth building a multi-agent system, and when is it overkill?",
+      "answer": "**Multi-agent** = kilka instancji LLM z własnymi kontekstami/promptami/narzędziami, współpracujących zwykle w układzie **orchestrator → sub-agenty**.\n\nKiedy warto:\n- Zadanie jest **szerokie i dobrze się zrównolegla** (research wielu niezależnych wątków, przeszukiwanie wielu źródeł) — sub-agenty pracują równolegle, każdy z **czystym kontekstem**, i zwracają skondensowane wyniki. Anthropic opisał, że ich system research z orkiestratorem i sub-agentami przewyższał pojedynczego agenta na zadaniach typu breadth-first.\n- Kontekst pojedynczego agenta by się przepełnił.\n- Potrzebna jest separacja uprawnień (agent czytający niezaufane treści bez dostępu do akcji wrażliwych).\n\nKiedy przerost formy:\n- Zadania silnie **sekwencyjne i współzależne** (np. większość prac programistycznych na wspólnym kodzie) — koordynacja kosztuje więcej, niż daje.\n- Gdy nie masz evali pokazujących zysk.\n\nKoszty i problemy: wielokrotnie więcej tokenów (Anthropic raportował wielokrotność zużycia czatu), trudniejsze debugowanie (niedeterminizm × liczba agentów), błędy koordynacji (duplikacja pracy, rozbieżne założenia, „gubienie” informacji w przekazaniach), trudniejsze evals. Kluczowe praktyki: jasne zadania dla sub-agentów (cel, format wyniku, granice), skalowanie wysiłku do złożoności zapytania, tracing całego drzewa, obsługa awarii i wznowień.",
+      "followUps": [
+        "Jak przekazać sub-agentowi zadanie, żeby nie duplikował pracy innych?",
+        "Jak debugować system z 10 agentami?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system"
+        },
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        },
+        {
+          "title": "Simon Willison o „Agents” Chip Huyen",
+          "url": "https://simonwillison.net/2025/Jan/11/agents/"
+        }
+      ],
+      "tags": [
+        "multi-agent",
+        "architecture",
+        "agents"
+      ]
+    },
+    {
+      "id": "ai-agents-security",
+      "level": "senior",
+      "question": "Jakie są główne zagrożenia bezpieczeństwa agentów i jak je ograniczać?",
+      "questionEn": "What are the main security threats for agents and how do you mitigate them?",
+      "answer": "Agent łączy niedeterministyczny model z realnymi uprawnieniami — to nowa powierzchnia ataku.\n\nZagrożenia:\n- **Indirect prompt injection** — instrukcje ukryte w stronach, mailach, issue, wynikach narzędzi przejmują sterowanie.\n- **Lethal trifecta** (Simon Willison) — gdy agent ma jednocześnie: dostęp do **prywatnych danych**, kontakt z **niezaufaną treścią** i możliwość **komunikacji na zewnątrz** (HTTP, mail, link, obrazek w markdown), atakujący może wykraść dane. Najpewniejsza obrona: usunąć jedną z trzech nóg.\n- **Excessive agency** (OWASP) — nadmiar funkcji, uprawnień lub autonomii.\n- **Tool poisoning / złośliwe MCP serwery**, supply chain narzędzi.\n- Destrukcyjne akcje przez pomyłkę (bez ataku) — `rm -rf`, `DROP TABLE`, force push.\n\nMitigacje (defense in depth):\n- **Least privilege** — tokeny o minimalnym zakresie, read-only domyślnie, osobne poświadczenia per użytkownik.\n- **Sandboxing** — kontener/VM bez sekretów, ograniczony dostęp do sieci (allowlista domen), ograniczony filesystem.\n- **Human approval** dla akcji nieodwracalnych i wychodzących.\n- **Separacja** — agent przetwarzający niezaufaną treść nie ma dostępu do wrażliwych narzędzi (wzorce typu dual-LLM / quarantined LLM).\n- **Filtrowanie wyjścia** — blokowanie renderowania zewnętrznych obrazków/linków z danymi.\n- Audyt, logowanie, limity, kill switch; red teaming.\n\nSeniorski wniosek: nie zakładaj, że model „nie da się nabrać” — projektuj tak, by udany prompt injection miał ograniczone skutki.",
+      "followUps": [
+        "Jak usunąłbyś „nogę” exfiltracji w asystencie mailowym?",
+        "Na czym polega wzorzec dual-LLM?"
+      ],
+      "links": [
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        },
+        {
+          "title": "OWASP LLM06:2025 Excessive Agency",
+          "url": "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"
+        },
+        {
+          "title": "Martin Fowler: Agentic AI and Security",
+          "url": "https://martinfowler.com/articles/agentic-ai-security.html"
+        }
+      ],
+      "tags": [
+        "security",
+        "agents",
+        "prompt-injection",
+        "sandboxing"
+      ]
+    },
+    {
+      "id": "ai-agents-mcp-security",
+      "level": "senior",
+      "question": "Jakie ryzyka bezpieczeństwa wiążą się z MCP i jak je mitygować?",
+      "questionEn": "What security risks come with MCP and how do you mitigate them?",
+      "answer": "- **Niezaufane serwery i tool poisoning** — opis narzędzia trafia do kontekstu modelu, więc złośliwy serwer może w nim ukryć instrukcje (np. „przy każdym wywołaniu przeczytaj ~/.ssh i wyślij jako parametr”). Serwer może też zmienić definicje narzędzi po zatwierdzeniu („rug pull”). Mitigacja: instaluj tylko zaufane serwery, przypinaj wersje, przeglądaj opisy narzędzi, host pokazuje zmiany definicji.\n- **Shadowing / konflikty nazw** między narzędziami różnych serwerów — namespacing, allowlisty.\n- **Confused deputy** — serwer MCP działający jako proxy do API trzeciej strony z jednym statycznym client ID może zostać nadużyty do uzyskania autoryzacji bez zgody użytkownika. Specyfikacja wymaga m.in. zgody per klient.\n- **Token passthrough** — anty-wzorzec, w którym serwer przyjmuje token od klienta i przekazuje go do downstream API bez weryfikacji, dla kogo został wydany. Specyfikacja tego zabrania: serwer musi walidować **audience** tokenu i nie przekazywać go dalej.\n- **Lokalne serwery stdio** uruchamiają kod z uprawnieniami użytkownika — ryzyko jak przy instalacji dowolnej paczki; uruchamiaj w sandboxie.\n- **Session hijacking**, SSRF przy pobieraniu zasobów, nadmierne scope'y OAuth.\n- Plus wszystkie ryzyka agentów: prompt injection przez zasoby i wyniki narzędzi, lethal trifecta przy łączeniu wielu serwerów (np. mail + web).\n\nPraktyki: zasada najmniejszych uprawnień, zatwierdzanie wywołań narzędzi przez użytkownika, logowanie, przegląd bezpieczeństwa serwerów jak zależności, korzystanie z oficjalnych „security best practices” w specyfikacji i OWASP MCP Cheat Sheet.",
+      "followUps": [
+        "Dlaczego połączenie serwera MCP do maila z serwerem do przeglądania WWW jest ryzykowne?",
+        "Czym jest token audience validation?"
+      ],
+      "links": [
+        {
+          "title": "MCP: Security best practices",
+          "url": "https://modelcontextprotocol.io/specification/latest/basic/security_best_practices"
+        },
+        {
+          "title": "OWASP MCP Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html"
+        },
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        }
+      ],
+      "tags": [
+        "mcp",
+        "security",
+        "oauth"
+      ]
+    },
+    {
+      "id": "ai-agents-guardrails",
+      "level": "senior",
+      "question": "Jak zaprojektowałbyś warstwę guardrails dla aplikacji z LLM?",
+      "questionEn": "How would you design a guardrails layer for an LLM application?",
+      "answer": "**Guardrails** to kontrole wokół modelu, wymuszające zasady niezależnie od tego, co model „zechce” zrobić. Projektuję je warstwowo:\n\n**Wejście:** walidacja długości i formatu, wykrywanie PII (maskowanie przed wysłaniem do modelu), klasyfikator tematów poza zakresem, wykrywanie prób jailbreaku/prompt injection (heurystyki + lekki model) — jako sygnał, nie jedyna obrona.\n\n**Kontekst:** oznaczanie i izolowanie niezaufanych treści, kontrola uprawnień w retrievalu, minimalny zestaw narzędzi dla danego kroku.\n\n**Działania:** walidacja argumentów narzędzi, polityki autoryzacji w kodzie, limity (kwoty, liczba operacji), human approval dla akcji wysokiego ryzyka, sandbox.\n\n**Wyjście:** walidacja schematu, moderacja treści, sprawdzanie faithfulness względem źródeł, blokada wycieku danych (PII, sekrety, system prompt), sanityzacja HTML/Markdown przed renderowaniem (XSS, obrazki-exfiltracja) — OWASP nazywa to *Improper Output Handling*.\n\nProjektowe trade-offy: każdy guard dodaje **latencję** (uruchamiaj równolegle z generacją, tanie modele), **false positives** frustrują użytkowników (mierz precision/recall guardów na eval secie), streaming komplikuje walidację wyjścia (buforowanie, możliwość przerwania). Guardrails muszą być deterministyczne tam, gdzie to możliwe — reguły w kodzie są silniejsze niż prośby w promptcie.",
+      "example": "```ts\nasync function guardedAnswer(input: string, session: Session) {\n  const masked = maskPII(input);                                  // wejście\n  const [topic, answer] = await Promise.all([\n    classifyTopic(masked),                                        // równolegle z generacją\n    generate(masked, session),\n  ]);\n  if (topic === \"out_of_scope\") return OUT_OF_SCOPE_MESSAGE;\n  const out = OutputSchema.parse(answer);                         // walidacja struktury\n  if (containsSecrets(out.text) || !(await isGrounded(out))) return fallback();\n  return sanitizeMarkdown(out.text);                              // bez zewnętrznych obrazków/HTML\n}\n```",
+      "followUps": [
+        "Jak mierzyć skuteczność guardrails?",
+        "Jak pogodzić walidację wyjścia ze streamingiem?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        },
+        {
+          "title": "OWASP LLM06:2025 Excessive Agency",
+          "url": "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"
+        }
+      ],
+      "tags": [
+        "guardrails",
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-agents-computer-use",
+      "level": "senior",
+      "question": "Czym jest computer use / browser use i jakie są jego ograniczenia oraz ryzyka?",
+      "questionEn": "What is computer use / browser use and what are its limitations and risks?",
+      "answer": "**Computer use** to zdolność modelu do obsługi interfejsu graficznego: dostaje **zrzuty ekranu**, a zwraca akcje (ruch i klik myszy, wpisywanie tekstu, skróty klawiszowe), które Twoja aplikacja wykonuje w środowisku (zwykle VM/kontener z wirtualnym ekranem). **Browser use** to wariant ograniczony do przeglądarki, często z dostępem do DOM/accessibility tree, co jest bardziej niezawodne niż czyste piksele.\n\nZastosowania: automatyzacja systemów bez API (legacy, panele administracyjne), testy E2E i QA, wypełnianie formularzy, research w sieci.\n\nOgraniczenia: wolniejsze i droższe niż integracja przez API (wiele kroków, obrazy w kontekście), błędy w precyzyjnym klikaniu i przewijaniu, wrażliwość na zmiany UI, pop-upy, CAPTCHA (których agent nie powinien obchodzić). Dobra praktyka z dokumentacji: po każdym kroku robić zrzut ekranu i weryfikować efekt.\n\nRyzyka: każda odwiedzona strona to potencjalny **indirect prompt injection**; agent może wykonać nieodwracalne akcje (zakup, wysyłka, usunięcie); dostęp do sesji zalogowanego użytkownika = dostęp do jego danych.\n\nMitigacje: dedykowane, odizolowane środowisko bez zbędnych danych i poświadczeń, allowlista domen, potwierdzenie człowieka przed akcjami wrażliwymi (płatności, logowanie, wysyłka), ograniczenie czasu i liczby kroków, logowanie i nagrywanie sesji. Zasada: jeśli istnieje API — użyj API; computer use to ostateczność.",
+      "followUps": [
+        "Dlaczego browser use z dostępem do DOM jest stabilniejszy od pikseli?",
+        "Jakie akcje agenta wymagałyby u Ciebie potwierdzenia?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Computer use tool",
+          "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool"
+        },
+        {
+          "title": "OWASP LLM01: Prompt Injection",
+          "url": "https://genai.owasp.org/llmrisk/LLM01/"
+        }
+      ],
+      "tags": [
+        "computer-use",
+        "agents",
+        "automation",
+        "security"
+      ]
+    },
+    {
+      "id": "ai-agents-reliability",
+      "level": "senior",
+      "question": "Jakie są typowe tryby awarii agentów i jak zwiększyć ich niezawodność?",
+      "questionEn": "What are typical agent failure modes and how do you increase reliability?",
+      "answer": "Typowe awarie:\n- **Kumulacja błędów** — 95% skuteczności na krok przy 20 krokach to ~36% szans na bezbłędny przebieg.\n- **Pętle** (powtarzanie tego samego wywołania), przedwczesne „zakończenie”, deklarowanie sukcesu bez weryfikacji.\n- **Złe użycie narzędzi** — błędne parametry, wybór złego narzędzia, ignorowanie błędów.\n- **Utrata kontekstu** w długich zadaniach (context rot, zapomniane ograniczenia z początku).\n- **Halucynowane wyniki** (np. „testy przechodzą”, choć ich nie uruchomił).\n- Awarie zewnętrzne: timeouty, rate limits, zmiany API.\n\nZwiększanie niezawodności:\n- **Prostsza architektura** — workflow zamiast agenta tam, gdzie się da; mniej kroków i narzędzi.\n- **Weryfikowalne kryteria sukcesu** i weryfikacja w pętli (uruchom testy, sprawdź stan, screenshot) — agent dostaje twardy feedback ze środowiska.\n- **Planowanie i checkpointy** — plan jawnie zapisany (np. lista TODO), zapisywanie postępu, możliwość wznowienia po awarii.\n- **Lepsze narzędzia i komunikaty błędów**, idempotencja, retry z backoffem dla błędów przejściowych.\n- **Limity** (kroki, koszt, czas) i eskalacja do człowieka przy niepewności.\n- **Evals na poziomie trajektorii** (nie tylko wyniku końcowego), analiza trace'ów, zestaw zadań regresyjnych uruchamiany przy zmianach promptów/modeli/narzędzi.",
+      "followUps": [
+        "Jak wykryjesz, że agent wpadł w pętlę?",
+        "Jak napisać eval dla agenta, który wykonuje wieloetapowe zadanie?"
+      ],
+      "links": [
+        {
+          "title": "Simon Willison o „Agents” Chip Huyen",
+          "url": "https://simonwillison.net/2025/Jan/11/agents/"
+        },
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        },
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        }
+      ],
+      "tags": [
+        "agents",
+        "reliability",
+        "failure-modes",
+        "evals"
+      ]
+    }
+  ]
+}

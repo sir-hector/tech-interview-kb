@@ -1,0 +1,454 @@
+{
+  "domain": "ai",
+  "category": "RAG (Retrieval-Augmented Generation)",
+  "categorySlug": "rag",
+  "questions": [
+    {
+      "id": "ai-rag-what-is-rag",
+      "level": "junior",
+      "question": "Czym jest RAG (Retrieval-Augmented Generation) i jak wygląda typowy pipeline?",
+      "questionEn": "What is RAG (Retrieval-Augmented Generation) and what does a typical pipeline look like?",
+      "answer": "**RAG** łączy wyszukiwanie z generowaniem: zanim LLM odpowie, system wyszukuje w Twojej bazie wiedzy fragmenty istotne dla pytania i wstawia je do promptu. Model odpowiada na podstawie aktualnych, prywatnych danych zamiast polegać wyłącznie na wiedzy z wag (oryginalny paper Lewis et al. 2020 łączył „pamięć parametryczną” modelu z „nieparametryczną” — indeksem dokumentów).\n\nTypowy pipeline:\n1. **Ingestion (offline)**: wczytanie dokumentów → czyszczenie → **chunking** → **embedding** każdego fragmentu → zapis w **vector store** z metadanymi (źródło, data, uprawnienia).\n2. **Retrieval (online)**: embedding pytania → wyszukanie top-k najbliższych chunków (często + wyszukiwanie słów kluczowych i reranking).\n3. **Generation**: prompt = instrukcje + znalezione fragmenty + pytanie → LLM generuje odpowiedź, najlepiej z **cytatami** źródeł.\n\nZalety: aktualność (zmiana dokumentu = reindeks, nie retraining), mniej halucynacji, możliwość cytowania, kontrola dostępu. Typowe porażki: złe chunki, retrieval nie znajduje właściwego fragmentu, model ignoruje kontekst lub miesza źródła.",
+      "example": "```ts\nasync function answer(question: string) {\n  const qVec = await embed(question);\n  const chunks = await db.query(\n    `SELECT content, source FROM chunks ORDER BY embedding <=> $1 LIMIT 5`, [toSql(qVec)]);\n  const context = chunks.map((c, i) => `<doc id=\"${i + 1}\" source=\"${c.source}\">${c.content}</doc>`).join(\"\\n\");\n  return llm.generate({\n    system: \"Odpowiadaj tylko na podstawie dokumentów. Cytuj [id]. Jeśli brak informacji — powiedz to.\",\n    prompt: `${context}\\n\\nPytanie: ${question}`,\n  });\n}\n```",
+      "followUps": [
+        "Co zrobić, gdy retrieval nie znajduje żadnego dobrego fragmentu?",
+        "Dlaczego RAG ułatwia aktualizację wiedzy względem fine-tuningu?"
+      ],
+      "links": [
+        {
+          "title": "Lewis et al. — Retrieval-Augmented Generation (arXiv)",
+          "url": "https://arxiv.org/abs/2005.11401"
+        },
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        }
+      ],
+      "tags": [
+        "rag",
+        "retrieval",
+        "basics"
+      ]
+    },
+    {
+      "id": "ai-rag-vector-db",
+      "level": "junior",
+      "question": "Czym jest vector database i czy zawsze jest potrzebna?",
+      "questionEn": "What is a vector database and is it always necessary?",
+      "answer": "**Vector database** przechowuje embeddingi (wektory) razem z metadanymi i umożliwia szybkie **wyszukiwanie najbliższych sąsiadów** (nearest neighbor search) — „znajdź 10 wektorów najbardziej podobnych do tego”. Przy milionach wektorów używa indeksów **ANN** (approximate nearest neighbor, np. HNSW, IVF), które poświęcają odrobinę dokładności dla ogromnego przyspieszenia.\n\nOpcje: dedykowane bazy (Pinecone, Qdrant, Weaviate, Milvus), rozszerzenia istniejących baz (**pgvector** dla PostgreSQL, wyszukiwanie wektorowe w Elasticsearch/OpenSearch, Redis, MongoDB), biblioteki in-memory (FAISS).\n\nCzy zawsze potrzebna? Nie:\n- Przy kilku tysiącach chunków wystarczy brute-force w pamięci lub pgvector bez indeksu.\n- Jeśli masz już Postgresa, pgvector daje transakcje, JOIN-y z danymi biznesowymi i filtrowanie uprawnień w jednym miejscu.\n- Dla niektórych zastosowań wystarczy klasyczne wyszukiwanie pełnotekstowe (BM25), albo agent korzystający z narzędzi typu grep/search.\n\nWybór zależy od skali, wymagań filtrowania, latencji, operacyjnej złożoności i tego, co zespół już utrzymuje.",
+      "example": "```sql\nCREATE EXTENSION IF NOT EXISTS vector;\nCREATE TABLE chunks (\n  id bigserial PRIMARY KEY,\n  doc_id text NOT NULL,\n  tenant_id text NOT NULL,\n  content text NOT NULL,\n  embedding vector(1024)\n);\nCREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops);\n-- zapytanie: najbliższe chunki w obrębie tenanta\nSELECT content FROM chunks WHERE tenant_id = $2 ORDER BY embedding <=> $1 LIMIT 5;\n```",
+      "followUps": [
+        "Czym jest ANN i dlaczego „approximate”?",
+        "Kiedy wybrałbyś pgvector, a kiedy dedykowaną bazę wektorową?"
+      ],
+      "links": [
+        {
+          "title": "pgvector (GitHub)",
+          "url": "https://github.com/pgvector/pgvector"
+        },
+        {
+          "title": "Tiger Data: Vector database basics — HNSW",
+          "url": "https://www.tigerdata.com/blog/vector-database-basics-hnsw/"
+        }
+      ],
+      "tags": [
+        "vector-db",
+        "pgvector",
+        "embeddings"
+      ]
+    },
+    {
+      "id": "ai-rag-why-chunking",
+      "level": "junior",
+      "question": "Dlaczego w RAG dzielimy dokumenty na chunki zamiast embedować całe dokumenty?",
+      "questionEn": "Why do we split documents into chunks in RAG instead of embedding whole documents?",
+      "answer": "1. **Precyzja wyszukiwania** — embedding całego długiego dokumentu „uśrednia” wiele tematów, więc słabo pasuje do konkretnego pytania. Mniejszy fragment ma bardziej skupione znaczenie.\n2. **Limity** — modele embeddingów mają maksymalną długość wejścia; zbyt długi tekst zostanie ucięty.\n3. **Budżet kontekstu i koszt** — do promptu wstawiamy tylko istotne fragmenty, a nie całe dokumenty; mniej tokenów, mniej szumu.\n4. **Cytowanie** — łatwiej wskazać konkretny fragment jako źródło.\n\nTrade-off rozmiaru: **za małe chunki** gubią kontekst (zdanie „to dotyczy wyłącznie klientów premium” bez informacji, czego dotyczy „to”), **za duże** obniżają precyzję i marnują kontekst. Dlatego stosuje się **overlap** między chunkami, dzielenie wzdłuż struktury dokumentu (nagłówki, akapity) i dołączanie metadanych (tytuł dokumentu, sekcja). Rozmiar dobiera się eksperymentalnie na eval secie — popularny punkt startowy to kilkaset tokenów.",
+      "followUps": [
+        "Co to jest chunk overlap i po co?",
+        "Jak dzielić tabelę albo kod źródłowy?"
+      ],
+      "links": [
+        {
+          "title": "Pinecone: Chunking strategies for LLM applications",
+          "url": "https://www.pinecone.io/learn/chunking-strategies"
+        },
+        {
+          "title": "Stack Overflow Blog: Chunking in RAG applications",
+          "url": "https://stackoverflow.blog/2024/12/27/breaking-up-is-hard-to-do-chunking-in-rag-applications/"
+        }
+      ],
+      "tags": [
+        "chunking",
+        "rag"
+      ]
+    },
+    {
+      "id": "ai-rag-semantic-vs-keyword",
+      "level": "junior",
+      "question": "Czym różni się semantic search od klasycznego wyszukiwania słów kluczowych?",
+      "questionEn": "How does semantic search differ from classic keyword search?",
+      "answer": "**Keyword search** (pełnotekstowy, np. BM25 w Elasticsearch/Postgres FTS) dopasowuje słowa (po stemmingu/lematyzacji) i waży je częstością w dokumencie i rzadkością w korpusie. Świetnie radzi sobie z **dokładnymi terminami**: kody błędów (`ERR_SSL_PROTOCOL`), numery produktów, nazwy własne, skróty. Nie rozumie synonimów ani parafraz.\n\n**Semantic search** porównuje **embeddingi** — znajduje fragmenty o podobnym *znaczeniu*, nawet bez wspólnych słów („nie mogę się zalogować” ↔ „problem z uwierzytelnianiem”). Gorzej radzi sobie z rzadkimi identyfikatorami, dokładnymi frazami i negacjami; wyniki trudniej wyjaśnić.\n\nDlatego w produkcji często stosuje się **hybrid search** — łączy oba podejścia, np. przez Reciprocal Rank Fusion, a potem reranking. Dla języka polskiego warto pamiętać o odmianie słów: keyword search wymaga dobrej lematyzacji/stemmingu, a model embeddingów powinien dobrze obsługiwać polski.",
+      "followUps": [
+        "Podaj zapytanie, przy którym semantic search przegra z BM25.",
+        "Jak połączyć wyniki z dwóch wyszukiwarek?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        },
+        {
+          "title": "Google MLCC: Embeddings",
+          "url": "https://developers.google.com/machine-learning/crash-course/embeddings"
+        }
+      ],
+      "tags": [
+        "search",
+        "bm25",
+        "semantic-search"
+      ]
+    },
+    {
+      "id": "ai-rag-chunking-strategies",
+      "level": "mid",
+      "question": "Jakie znasz strategie chunkingu i jak wybrać odpowiednią?",
+      "questionEn": "What chunking strategies do you know and how do you pick one?",
+      "answer": "- **Fixed-size** (N tokenów + overlap) — proste i tanie, ale tnie w środku zdań/tabel.\n- **Recursive / structure-aware** — dzielenie po separatorach hierarchicznie (sekcje → akapity → zdania), z zachowaniem limitu długości. Dobry domyślny wybór.\n- **Document-specific** — Markdown/HTML po nagłówkach, kod po funkcjach/klasach (AST), PDF z zachowaniem tabel, FAQ jako pary pytanie–odpowiedź.\n- **Semantic chunking** — granice tam, gdzie zmienia się temat (spadek podobieństwa embeddingów między zdaniami); droższe.\n- **Parent-child / small-to-big** — wyszukujesz małe, precyzyjne chunki, ale do promptu wstawiasz większy fragment-rodzica (cała sekcja).\n- **Wzbogacanie chunków** — dodanie tytułu dokumentu, ścieżki nagłówków lub wygenerowanego przez LLM kontekstu (contextual retrieval).\n\nWybór: zależy od typu dokumentów, typowych pytań (krótkie fakty vs. szerokie podsumowania), modelu embeddingów i budżetu kontekstu. Rozstrzyga **eval retrievalu** (recall@k na zestawie pytań z oznaczonymi poprawnymi fragmentami) — porównaj 2–3 strategie i rozmiary. Nie zapominaj o czyszczeniu danych (stopki, nawigacja, duplikaty) — to często daje więcej niż wymyślny chunking.",
+      "example": "```ts\n// Markdown: dziel po nagłówkach, dołącz ścieżkę sekcji do treści chunka\nfunction chunkMarkdown(doc: { title: string; md: string }, maxChars = 2000) {\n  const sections = doc.md.split(/\\n(?=#{1,3} )/);\n  return sections.flatMap((sec) => {\n    const heading = sec.match(/^#{1,3} (.*)/)?.[1] ?? \"\";\n    const parts = sec.length <= maxChars ? [sec] : splitByParagraphs(sec, maxChars);\n    return parts.map((p) => `Dokument: ${doc.title}\\nSekcja: ${heading}\\n\\n${p}`);\n  });\n}\n```",
+      "followUps": [
+        "Czym jest strategia parent-child (small-to-big)?",
+        "Jak chunkowałbyś dokumentację API z przykładami kodu?"
+      ],
+      "links": [
+        {
+          "title": "Pinecone: Chunking strategies for LLM applications",
+          "url": "https://www.pinecone.io/learn/chunking-strategies"
+        },
+        {
+          "title": "Stack Overflow Blog: Chunking in RAG applications",
+          "url": "https://stackoverflow.blog/2024/12/27/breaking-up-is-hard-to-do-chunking-in-rag-applications/"
+        },
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        }
+      ],
+      "tags": [
+        "chunking",
+        "rag",
+        "ingestion"
+      ]
+    },
+    {
+      "id": "ai-rag-hybrid-search",
+      "level": "mid",
+      "question": "Czym jest hybrid search i jak połączyć wyniki BM25 z wyszukiwaniem wektorowym?",
+      "questionEn": "What is hybrid search and how do you combine BM25 results with vector search?",
+      "answer": "**Hybrid search** uruchamia równolegle wyszukiwanie leksykalne (**BM25**) i wektorowe, a potem łączy listy wyników. Pokrywa słabe strony obu: BM25 łapie dokładne terminy i identyfikatory, embeddingi — parafrazy i synonimy. Anthropic w artykule o Contextual Retrieval pokazał, że dodanie BM25 do embeddingów wyraźnie zmniejsza odsetek nieudanych wyszukiwań.\n\nMetody łączenia:\n- **Reciprocal Rank Fusion (RRF)** — score = Σ 1/(k + rank) po wszystkich listach (k ≈ 60). Nie wymaga normalizacji score'ów, które w obu systemach są w różnych skalach. Popularny, solidny domyślny wybór.\n- **Weighted score fusion** — normalizacja score'ów (min-max) i ważona suma; wymaga strojenia wag.\n\nPotem zwykle **reranking** połączonej listy (np. top-50 → top-5). Wiele baz ma hybrid search wbudowany (Elasticsearch/OpenSearch, Weaviate, Qdrant), a w Postgresie da się go zbudować z `tsvector` + pgvector.",
+      "example": "```ts\nfunction rrf(lists: string[][], k = 60): string[] {\n  const scores = new Map<string, number>();\n  for (const list of lists) {\n    list.forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + 1 / (k + rank + 1)));\n  }\n  return [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);\n}\n\nconst [bm25Ids, vectorIds] = await Promise.all([bm25Search(q, 50), vectorSearch(q, 50)]);\nconst fused = rrf([bm25Ids, vectorIds]).slice(0, 50);\n```",
+      "followUps": [
+        "Dlaczego nie można po prostu zsumować score'ów BM25 i cosine?",
+        "Jak zbudować hybrid search w samym Postgresie?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        },
+        {
+          "title": "pgvector (GitHub)",
+          "url": "https://github.com/pgvector/pgvector"
+        }
+      ],
+      "tags": [
+        "hybrid-search",
+        "bm25",
+        "rrf",
+        "retrieval"
+      ]
+    },
+    {
+      "id": "ai-rag-reranking",
+      "level": "mid",
+      "question": "Czym jest reranking i dlaczego poprawia jakość RAG?",
+      "questionEn": "What is reranking and why does it improve RAG quality?",
+      "answer": "Pierwszy etap retrievalu (bi-encoder / BM25) musi być szybki na całym korpusie, więc jest przybliżony. **Reranker** — zwykle **cross-encoder** — dostaje parę (zapytanie, kandydat) *razem* i ocenia trafność dokładniej, bo może modelować interakcje między słowami zapytania i dokumentu. Jest za wolny, by uruchamiać go na milionach dokumentów, ale idealny dla 20–150 kandydatów.\n\nTypowy układ: retrieve top-50/100 (hybrid) → rerank → do promptu top-3..10.\n\nZalety: wyższa precision w top-k, możliwość wstawienia mniejszej liczby chunków (mniej tokenów, mniej szumu, mniej „lost in the middle”). Koszt: dodatkowe wywołanie (latencja ~dziesiątki–setki ms, opłata per dokument). Opcje: hostowane API rerankerów (np. Cohere Rerank), open-source cross-encodery, albo LLM jako reranker (droższy, ale elastyczny — może uwzględnić złożone kryteria).\n\nWarto mierzyć eval retrievalu przed i po rerankingu oraz ustawić próg score'u — jeśli nawet najlepszy kandydat ma niski score, lepiej odpowiedzieć „nie znalazłem” niż generować na słabym kontekście.",
+      "followUps": [
+        "Czym różni się bi-encoder od cross-encodera?",
+        "Ile kandydatów przekazałbyś do rerankera i dlaczego?"
+      ],
+      "links": [
+        {
+          "title": "Cohere docs: Reranking",
+          "url": "https://docs.cohere.com/v1/docs/reranking"
+        },
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        }
+      ],
+      "tags": [
+        "reranking",
+        "retrieval",
+        "cross-encoder"
+      ]
+    },
+    {
+      "id": "ai-rag-ann-indexes",
+      "level": "mid",
+      "question": "Jak działają indeksy ANN (np. HNSW) i jakie mają trade-offy?",
+      "questionEn": "How do ANN indexes (e.g. HNSW) work and what are their trade-offs?",
+      "answer": "Dokładne wyszukiwanie najbliższych sąsiadów wymaga porównania zapytania z każdym wektorem — O(n). **ANN** (approximate nearest neighbor) przyspiesza to, akceptując, że czasem pominiemy prawdziwego sąsiada (mierzymy to jako **recall** indeksu).\n\n- **HNSW** (Hierarchical Navigable Small World) — wielowarstwowy graf: górne warstwy rzadkie („autostrady”), dolne gęste. Wyszukiwanie zaczyna od góry i zachłannie schodzi w dół. Bardzo dobra szybkość i recall, ale **duże zużycie pamięci** i wolniejsze budowanie; parametry: `m` (liczba połączeń), `ef_construction`, `ef_search` (większe = lepszy recall, wolniej).\n- **IVF** (inverted file) — klasteryzacja (k-means) i przeszukiwanie tylko najbliższych klastrów (`lists`, `probes`); szybciej się buduje, mniej pamięci, wymaga danych do treningu klastrów.\n- **Quantization** (PQ, binary) — kompresja wektorów, mniejsza pamięć kosztem dokładności; często z re-scoringiem pełnymi wektorami.\n\nPułapki praktyczne: **filtrowanie metadanych** + ANN (post-filtering może zwrócić za mało wyników przy restrykcyjnym filtrze; potrzebne iteracyjne skanowanie lub partycjonowanie), koszt aktualizacji/usuwania w grafie, monitorowanie recall po zmianach parametrów. W pgvector bez indeksu wyszukiwanie jest dokładne; po dodaniu HNSW/IVFFlat staje się przybliżone.",
+      "followUps": [
+        "Co się stanie, gdy filtr WHERE odrzuci większość wyników ANN?",
+        "Jak zmierzyć recall indeksu ANN?"
+      ],
+      "links": [
+        {
+          "title": "Tiger Data: Vector database basics — HNSW",
+          "url": "https://www.tigerdata.com/blog/vector-database-basics-hnsw/"
+        },
+        {
+          "title": "pgvector (GitHub)",
+          "url": "https://github.com/pgvector/pgvector"
+        }
+      ],
+      "tags": [
+        "ann",
+        "hnsw",
+        "vector-db",
+        "performance"
+      ]
+    },
+    {
+      "id": "ai-rag-retrieval-eval",
+      "level": "mid",
+      "question": "Jak ewaluować system RAG? Jakie metryki stosujesz dla retrievalu i generacji?",
+      "questionEn": "How do you evaluate a RAG system? Which metrics do you use for retrieval and generation?",
+      "answer": "Oceniaj **osobno retrieval i generację** — inaczej nie wiesz, który etap zawodzi.\n\n**Retrieval** (potrzebny zbiór pytań z oznaczonymi relewantnymi chunkami/dokumentami):\n- **Recall@k** — czy właściwy fragment jest w top-k (najważniejsza metryka dla RAG: czego nie znajdziesz, tego model nie użyje).\n- **Precision@k**, **MRR** (na której pozycji pierwszy trafny wynik), **nDCG** (ranking z gradacją trafności).\n\n**Generacja** (często LLM-as-judge, np. metryki w stylu Ragas):\n- **Faithfulness / groundedness** — czy każde twierdzenie odpowiedzi wynika z dostarczonego kontekstu (wykrywa halucynacje).\n- **Answer relevance** — czy odpowiedź odpowiada na pytanie.\n- **Context precision/recall** — czy kontekst był trafny i kompletny.\n- **Poprawność względem wzorcowej odpowiedzi** i poprawność cytatów.\n\nSkąd dane: prawdziwe pytania z logów + odpowiedzi ekspertów; uzupełniająco pytania syntetyczne generowane przez LLM z chunków (uważaj, by nie były zbyt „łatwe” — powtarzają słownictwo dokumentu). Uwzględnij pytania bez odpowiedzi w bazie — system powinien przyznać, że nie wie. Uruchamiaj eval przy każdej zmianie chunkingu, modelu embeddingów, promptu czy modelu LLM.",
+      "followUps": [
+        "Dlaczego syntetyczne pytania mogą zawyżać recall?",
+        "Jak sprawdzić poprawność cytatów automatycznie?"
+      ],
+      "links": [
+        {
+          "title": "NVIDIA NeMo docs: RAG evaluation metrics (Ragas)",
+          "url": "https://docs.nvidia.com/nemo-platform/latest/documentation/evaluate-models/metrics/rag-metrics"
+        },
+        {
+          "title": "Claude Docs: Define success criteria and build evaluations",
+          "url": "https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"
+        },
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        }
+      ],
+      "tags": [
+        "evals",
+        "rag",
+        "metrics"
+      ]
+    },
+    {
+      "id": "ai-rag-query-transformation",
+      "level": "mid",
+      "question": "Jakie techniki transformacji zapytania stosuje się w RAG (query rewriting, HyDE, multi-query)?",
+      "questionEn": "Which query transformation techniques are used in RAG (query rewriting, HyDE, multi-query)?",
+      "answer": "Pytanie użytkownika często źle nadaje się do wyszukiwania: jest krótkie, potoczne, zależne od kontekstu rozmowy („a ile to kosztuje?”).\n\n- **Query rewriting / condensation** — LLM przepisuje pytanie na samodzielne, z uwzględnieniem historii czatu („Ile kosztuje plan Business w abonamencie rocznym?”). Praktycznie obowiązkowe w chatbotach.\n- **Multi-query** — generowanie kilku wariantów/parafraz zapytania, wyszukiwanie każdym i scalenie (np. RRF). Zwiększa recall.\n- **Query decomposition** — rozbicie złożonego pytania na podpytania („porównaj X i Y” → osobno X, osobno Y).\n- **HyDE** (Hypothetical Document Embeddings) — LLM generuje hipotetyczną odpowiedź, a wyszukujemy po jej embeddingu, bo przypomina ona dokumenty bardziej niż krótkie pytanie.\n- **Ekstrakcja filtrów** — structured output z pytania: `{ query, year: 2025, product: \"X\" }` → filtr metadanych.\n- **Routing** — wybór źródła (dokumentacja, baza SQL, FAQ) albo decyzja, że retrieval nie jest potrzebny.\n\nKażda technika dodaje wywołanie LLM (latencja, koszt) — używaj tańszego modelu i sprawdzaj w evalu, czy faktycznie podnosi recall.",
+      "followUps": [
+        "Dlaczego w chatbocie RAG trzeba przepisywać pytania uzupełniające?",
+        "Kiedy HyDE może zaszkodzić?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "query-rewriting",
+        "hyde",
+        "retrieval"
+      ]
+    },
+    {
+      "id": "ai-rag-permissions",
+      "level": "mid",
+      "question": "Jak zapewnić kontrolę dostępu (uprawnienia, multi-tenancy) w systemie RAG?",
+      "questionEn": "How do you enforce access control (permissions, multi-tenancy) in a RAG system?",
+      "answer": "Podstawowa zasada: **LLM nie może być warstwą autoryzacji**. Instrukcja „nie pokazuj dokumentów działu HR” w promptcie prędzej czy później ktoś obejdzie. Dokument, którego użytkownik nie ma prawa zobaczyć, **nie może trafić do kontekstu**.\n\nRozwiązania:\n- **Metadane uprawnień przy każdym chunku** (tenant_id, ACL, grupy, poziom poufności) i **filtrowanie w zapytaniu do bazy** na podstawie tożsamości z sesji (nie z parametru, który model może wygenerować).\n- Osobne indeksy/kolekcje/namespace'y per tenant przy silnych wymaganiach izolacji; Row-Level Security w Postgresie przy pgvector.\n- **Synchronizacja uprawnień** ze źródłem (SharePoint, Google Drive, Confluence) — zmiana ACL czy usunięcie dokumentu musi szybko propagować się do indeksu.\n- Uwaga na **cache odpowiedzi** — klucz cache musi uwzględniać zakres uprawnień, inaczej odpowiedź z poufnymi danymi trafi do innego użytkownika.\n- Logi i trace też zawierają poufne fragmenty — zabezpiecz je i ogranicz retencję.\n- Pamiętaj o OWASP: *Vector and Embedding Weaknesses* i *Sensitive Information Disclosure* (embeddingi mogą zdradzać treść, możliwe ataki na odwrócenie embeddingów).",
+      "example": "```ts\nasync function retrieve(session: Session, query: string) {\n  const vec = await embed(query);\n  // Filtr z tożsamości sesji, NIE z argumentów generowanych przez model\n  return db.query(\n    `SELECT content, source FROM chunks\n     WHERE tenant_id = $1 AND acl_groups && $2::text[]\n     ORDER BY embedding <=> $3 LIMIT 8`,\n    [session.tenantId, session.groups, toSql(vec)]);\n}\n```",
+      "followUps": [
+        "Co się stanie, jeśli cache odpowiedzi nie uwzględnia uprawnień?",
+        "Jak obsłużyć usunięcie dokumentu w źródle?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "pgvector (GitHub)",
+          "url": "https://github.com/pgvector/pgvector"
+        }
+      ],
+      "tags": [
+        "security",
+        "rag",
+        "access-control",
+        "multi-tenancy"
+      ]
+    },
+    {
+      "id": "ai-rag-vs-finetune-vs-long-context",
+      "level": "senior",
+      "question": "RAG, fine-tuning czy długi kontekst? Jak podejmiesz decyzję?",
+      "questionEn": "RAG, fine-tuning or long context? How would you decide?",
+      "answer": "To nie są alternatywy wykluczające się — rozwiązują różne problemy:\n\n| Potrzeba | Najlepsze narzędzie |\n|---|---|\n| Wiedza faktograficzna, często zmienna, duży korpus, potrzeba cytowania i ACL | **RAG** |\n| Zmiana zachowania, formatu, stylu, specjalistycznego „języka”; tańszy mniejszy model | **Fine-tuning** |\n| Analiza jednego/kilku dużych dokumentów w całości (umowa, repozytorium, transkrypt) | **Długi kontekst** (+ prompt caching) |\n\nKryteria decyzji: **świeżość danych** (codzienne zmiany → RAG), **rozmiar korpusu** (nie mieści się → RAG), **wymóg cytowania/audytu** (RAG), **koszt per zapytanie** (długi kontekst płaci za wszystkie tokeny przy każdym zapytaniu; caching łagodzi), **latencja**, **jakość rozumowania nad całością** (długi kontekst lepszy przy pytaniach wymagających syntezy z wielu miejsc — choć „lost in the middle”), **dostępność danych treningowych** (fine-tuning potrzebuje setek/tysięcy przykładów), **koszt utrzymania** (pipeline ingestion vs. retraining).\n\nCzęsto wygrywa kombinacja: RAG dostarcza fakty, fine-tuning (lub dobry prompt) zapewnia format i ton, a dla małych baz wiedzy (kilkaset stron) czasem najprościej wkleić całość do cache'owanego promptu. Rozstrzygają evals na Twoich danych, nie intuicja.",
+      "followUps": [
+        "Przy jakiej wielkości bazy wiedzy rozważyłbyś rezygnację z RAG?",
+        "Dlaczego fine-tuning słabo „dodaje wiedzę”?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        },
+        {
+          "title": "Liu et al. — Lost in the Middle (arXiv)",
+          "url": "https://arxiv.org/abs/2307.03172"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "rag",
+        "fine-tuning",
+        "long-context"
+      ]
+    },
+    {
+      "id": "ai-rag-contextual-retrieval",
+      "level": "senior",
+      "question": "Na czym polega contextual retrieval i jakie problemy chunkingu rozwiązuje?",
+      "questionEn": "What is contextual retrieval and which chunking problems does it solve?",
+      "answer": "Problem: chunk wyrwany z dokumentu traci kontekst. Fragment „Przychody wzrosły o 3% względem poprzedniego kwartału” nie mówi, *której firmy* i *którego kwartału* dotyczy — ani embedding, ani BM25 nie dopasują go do pytania „przychody ACME w Q2 2025”.\n\n**Contextual retrieval** (opisany przez Anthropic): przed embeddingiem i indeksowaniem LLM generuje dla każdego chunka krótki kontekst (50–100 tokenów) na podstawie całego dokumentu, np. „Fragment raportu kwartalnego ACME za Q2 2025, sekcja o wynikach finansowych”. Ten opis dokleja się do chunka zarówno w indeksie wektorowym (**contextual embeddings**), jak i w indeksie BM25 (**contextual BM25**). W eksperymentach Anthropic połączenie obu znacząco zmniejszyło odsetek nieudanych wyszukiwań, a dodanie rerankingu poprawiło wynik jeszcze bardziej.\n\nKoszt: wywołanie LLM per chunk przy ingestion — dlatego technika jest praktyczna dzięki **prompt cachingowi** (cały dokument jest cache'owanym prefiksem, zmienia się tylko chunk) i tańszym modelom. Przy zmianach dokumentu kontekst trzeba wygenerować ponownie.\n\nAlternatywy/uzupełnienia: doklejanie tytułu i ścieżki nagłówków (tanie, często daje dużą część efektu), parent-child retrieval, generowanie streszczeń dokumentów i hipotetycznych pytań dla chunków.",
+      "example": "```ts\nconst CONTEXT_PROMPT = (doc: string, chunk: string) => `\n<document>${doc}</document>\nOto fragment, który chcemy umieścić w kontekście całego dokumentu:\n<chunk>${chunk}</chunk>\nPodaj krótki, zwięzły kontekst sytuujący ten fragment w dokumencie, aby poprawić wyszukiwanie.\nOdpowiedz wyłącznie tym kontekstem.`;\n\nfor (const chunk of chunks) {\n  const ctx = await cheapModel.generate(CONTEXT_PROMPT(fullDoc, chunk)); // fullDoc w cache'owanym prefiksie\n  await index.upsert({ text: `${ctx}\\n\\n${chunk}`, embedding: await embed(`${ctx}\\n\\n${chunk}`) });\n}\n```",
+      "followUps": [
+        "Ile kosztowałoby to dla 100 tys. dokumentów i jak to obniżyć?",
+        "Co jest tańszą alternatywą dającą część efektu?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Contextual Retrieval",
+          "url": "https://www.anthropic.com/engineering/contextual-retrieval"
+        },
+        {
+          "title": "Claude Cookbook: Contextual embeddings",
+          "url": "https://platform.claude.com/cookbook/capabilities-contextual-embeddings-guide"
+        },
+        {
+          "title": "Claude Docs: Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+        }
+      ],
+      "tags": [
+        "rag",
+        "contextual-retrieval",
+        "chunking"
+      ]
+    },
+    {
+      "id": "ai-rag-graphrag",
+      "level": "senior",
+      "question": "Czym jest GraphRAG i kiedy ma przewagę nad klasycznym RAG?",
+      "questionEn": "What is GraphRAG and when does it beat classic RAG?",
+      "answer": "Klasyczny RAG dobrze odpowiada na pytania, których odpowiedź leży w kilku konkretnych fragmentach. Słabo radzi sobie z pytaniami **globalnymi/agregującymi** („jakie są główne tematy skarg klientów w tym roku?”) i **wieloskokowymi** (relacje między encjami rozsianymi po wielu dokumentach).\n\n**GraphRAG** (m.in. projekt Microsoft) buduje z korpusu **graf wiedzy**: LLM ekstrahuje encje (osoby, firmy, produkty) i relacje, graf jest dzielony na **społeczności** (community detection), a dla społeczności generuje się hierarchiczne streszczenia. Zapytania:\n- **global search** — odpowiedź z map-reduce po streszczeniach społeczności (pytania o całość korpusu),\n- **local search** — start od encji z pytania i eksploracja sąsiedztwa w grafie + powiązane fragmenty tekstu.\n\nTrade-offy: **drogie indeksowanie** (wiele wywołań LLM na cały korpus — dokumentacja Microsoftu wprost ostrzega przed kosztem i zaleca zaczynać od małej skali), trudniejsze aktualizacje inkrementalne, jakość zależy od ekstrakcji encji (wymaga strojenia promptów pod domenę), większa złożoność operacyjna.\n\nKiedy warto: analityka nad dużym, względnie stabilnym korpusem (raporty, dochodzenia, badania), domeny z wyraźnymi encjami i relacjami. Kiedy nie: FAQ/dokumentacja produktowa z pytaniami punktowymi — tam hybrid search + reranking wystarczy. Lżejsza alternatywa: metadane i relacje w zwykłej bazie + agent z narzędziami do zapytań.",
+      "followUps": [
+        "Jak odpowiedziałbyś na pytanie „jakie są główne tematy w 10 tys. dokumentów” bez GraphRAG?",
+        "Jak aktualizować graf przy nowych dokumentach?"
+      ],
+      "links": [
+        {
+          "title": "Microsoft GraphRAG docs",
+          "url": "https://microsoft.github.io/graphrag/"
+        }
+      ],
+      "tags": [
+        "graphrag",
+        "knowledge-graph",
+        "rag",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-rag-agentic",
+      "level": "senior",
+      "question": "Czym jest agentic RAG i jakie niesie korzyści oraz ryzyka względem stałego pipeline'u?",
+      "questionEn": "What is agentic RAG and what are its benefits and risks compared to a fixed pipeline?",
+      "answer": "W klasycznym RAG retrieval jest **stałym krokiem**: zawsze jedno wyszukiwanie przed generacją. W **agentic RAG** model dostaje narzędzia (np. `search_docs`, `search_tickets`, `sql_query`, `read_document`) i sam decyduje, *czy*, *gdzie* i *ile razy* szukać — może przeformułować zapytanie po słabych wynikach, przejść po linkach, porównać źródła, a potem odpowiedzieć. Tak działają agenty kodujące (grep/read zamiast indeksu wektorowego) i systemy „deep research”.\n\nKorzyści: lepsze wyniki dla pytań złożonych i wieloetapowych, dynamiczny wybór źródeł, iteracyjne doprecyzowanie, mniej sztywnej inżynierii pipeline'u.\n\nRyzyka i koszty:\n- **Latencja i koszt** — wiele rund, rosnący kontekst; trudniej przewidzieć koszt zapytania.\n- **Mniejsza przewidywalność** — trudniej debugować i ewaluować (potrzebne trace'y i evals na trajektoriach).\n- **Pętle i rozjazdy** — limity iteracji, budżet tokenów.\n- **Bezpieczeństwo** — wyniki wyszukiwania mogą zawierać indirect prompt injection; narzędzia muszą respektować uprawnienia użytkownika.\n\nPragmatyczne podejście: zacznij od prostego pipeline'u (szybki, tani, mierzalny); dodaj routing lub agentowość dla klasy pytań, gdzie eval pokazuje niedostatki. Często dobrym kompromisem jest hybryda: zawsze wstępny retrieval + możliwość dodatkowego wyszukiwania przez narzędzie.",
+      "followUps": [
+        "Jak ograniczysz koszt agenta, który za dużo szuka?",
+        "Jak ewaluować trajektorię agenta, a nie tylko odpowiedź?"
+      ],
+      "links": [
+        {
+          "title": "Anthropic: Building effective agents",
+          "url": "https://www.anthropic.com/engineering/building-effective-agents"
+        },
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        },
+        {
+          "title": "Anthropic: How we built our multi-agent research system",
+          "url": "https://www.anthropic.com/engineering/multi-agent-research-system"
+        }
+      ],
+      "tags": [
+        "agentic-rag",
+        "agents",
+        "rag"
+      ]
+    },
+    {
+      "id": "ai-rag-production-debugging",
+      "level": "senior",
+      "question": "Użytkownicy zgłaszają, że chatbot RAG odpowiada źle. Jak zdiagnozujesz problem?",
+      "questionEn": "Users report that the RAG chatbot gives wrong answers. How do you diagnose the problem?",
+      "answer": "Systematycznie, etap po etapie, na podstawie **trace'ów** (zapisane: pytanie, przepisane zapytanie, wyniki retrievalu ze score'ami, prompt, odpowiedź, wersje):\n\n1. **Zbierz i sklasyfikuj przypadki** — zgłoszenia, negatywny feedback; przejrzyj ręcznie kilkadziesiąt i pogrupuj błędy.\n2. **Czy odpowiedź jest w bazie?** Jeśli nie — luka w treści/ingestion (dokument nie zaindeksowany, nieaktualny, błąd parsowania PDF, tabela zgubiona).\n3. **Czy retrieval ją znalazł?** Jeśli fragment istnieje, ale nie ma go w top-k — problem z chunkingiem, embeddingami (język, żargon, kody), brak BM25, złe przepisanie zapytania, zbyt restrykcyjny filtr metadanych.\n4. **Czy był w kontekście, a model go nie użył?** — za dużo szumu, sprzeczne fragmenty (stara i nowa wersja polityki!), „lost in the middle”, słaby prompt, brak instrukcji cytowania.\n5. **Czy model dodał coś od siebie?** — halucynacja ponad kontekst → wymuś cytaty, faithfulness check.\n6. **Czy pytanie było poza zakresem?** — system powinien odmówić lub eskalować.\n\nNaprawa: dla każdej kategorii dodaj przypadki do **eval setu**, popraw najczęstszą przyczynę, sprawdź brak regresji. Długofalowo: dashboard (odsetek „nie wiem”, feedback, recall na evalu), wersjonowanie indeksu, deduplikacja i daty ważności dokumentów, właściciele treści po stronie biznesu.",
+      "followUps": [
+        "Jak obsłużysz sprzeczne wersje tego samego dokumentu w indeksie?",
+        "Jakie dane musi zawierać trace, by dało się to zdiagnozować?"
+      ],
+      "links": [
+        {
+          "title": "Hamel Husain: Your AI Product Needs Evals",
+          "url": "https://hamel.dev/blog/posts/evals/"
+        },
+        {
+          "title": "Husain & Shankar: Building eval systems that improve your AI product",
+          "url": "https://www.lennysnewsletter.com/p/building-eval-systems-that-improve-your-ai-product"
+        },
+        {
+          "title": "NVIDIA NeMo docs: RAG evaluation metrics (Ragas)",
+          "url": "https://docs.nvidia.com/nemo-platform/latest/documentation/evaluate-models/metrics/rag-metrics"
+        }
+      ],
+      "tags": [
+        "debugging",
+        "rag",
+        "production",
+        "observability"
+      ]
+    }
+  ]
+}

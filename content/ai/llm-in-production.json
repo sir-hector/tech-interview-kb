@@ -1,0 +1,455 @@
+{
+  "domain": "ai",
+  "category": "LLM w produkcji",
+  "categorySlug": "llm-in-production",
+  "questions": [
+    {
+      "id": "ai-prod-api-key-frontend",
+      "level": "junior",
+      "question": "Dlaczego nie powinno się wywoływać API LLM bezpośrednio z przeglądarki z kluczem API?",
+      "questionEn": "Why shouldn't you call an LLM API directly from the browser with an API key?",
+      "answer": "Wszystko, co trafia do bundla JS lub jest wysyłane z przeglądarki, jest **publiczne** — klucz można odczytać w DevTools w kilka sekund. Konsekwencje: ktoś użyje Twojego klucza na własne potrzeby (rachunek na tysiące dolarów), wyczerpie limity, wykorzysta konto do nadużyć, za które odpowiadasz.\n\nPrawidłowa architektura: frontend → **Twój backend / route handler / edge function** → API dostawcy. Backend:\n- trzyma klucz w zmiennych środowiskowych / secret managerze,\n- **uwierzytelnia użytkownika** i egzekwuje limity (rate limit per user, budżet),\n- buduje prompt po stronie serwera (system prompt, narzędzia, dane z bazy) — klient wysyła tylko wiadomość użytkownika,\n- waliduje wejście, loguje, filtruje wyjście,\n- streamuje odpowiedź do klienta (SSE/stream).\n\nWyjątki: modele uruchamiane lokalnie w przeglądarce (WebGPU) albo krótkotrwałe, ograniczone tokeny (ephemeral tokens) wydawane przez backend dla niektórych API realtime — wciąż wydawane po autoryzacji użytkownika.",
+      "example": "```ts\n// app/api/chat/route.ts (Next.js) — klucz tylko na serwerze\nexport async function POST(req: Request) {\n  const user = await requireUser(req);                 // auth\n  await rateLimit(user.id, { perMinute: 10 });         // limity\n  const { message } = ChatInput.parse(await req.json());\n  const stream = await llm.stream({ system: SYSTEM_PROMPT, messages: await history(user.id, message) });\n  return new Response(stream.toReadableStream(), { headers: { \"Content-Type\": \"text/event-stream\" } });\n}\n```",
+      "followUps": [
+        "Czy „ukrycie” klucza w zmiennej środowiskowej Vite/Next z prefiksem public pomaga?",
+        "Czym są ephemeral tokens?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "Claude Docs: API errors",
+          "url": "https://platform.claude.com/docs/en/api/errors"
+        }
+      ],
+      "tags": [
+        "security",
+        "api-keys",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-prod-why-streaming",
+      "level": "junior",
+      "question": "Dlaczego odpowiedzi LLM streamuje się do użytkownika i jak to działa technicznie?",
+      "questionEn": "Why are LLM responses streamed to the user and how does it work technically?",
+      "answer": "Generowanie długiej odpowiedzi może trwać kilka–kilkadziesiąt sekund. Bez streamingu użytkownik patrzy na spinner; ze streamingiem widzi pierwsze słowa po czasie **TTFT** (zwykle poniżej sekundy–dwóch), a reszta „dopisuje się” na bieżąco. Całkowity czas jest podobny, ale **odczuwalna latencja** dużo mniejsza; można też wcześniej przerwać złą odpowiedź.\n\nTechnicznie: API dostawców zwracają strumień zdarzeń, najczęściej w formacie **Server-Sent Events** (`text/event-stream`) — każde zdarzenie to fragment tekstu (delta), wywołanie narzędzia, informacja o zużyciu tokenów, zakończenie. Twój backend czyta ten strumień i przekazuje go dalej do przeglądarki (SSE, `fetch` + `ReadableStream`, WebSocket). Na froncie dopisujesz delty do stanu.\n\nNa co uważać: błąd może przyjść **w trakcie** strumienia (po statusie 200), proxy/load balancery mogą buforować odpowiedź (wyłącz buforowanie, odpowiednie nagłówki), timeouty serverless, obsługa anulowania przez użytkownika (`AbortController`), walidacja/moderacja wyjścia jest trudniejsza, gdy treść już trafiła do użytkownika.",
+      "followUps": [
+        "Co się stanie, jeśli nginx buforuje odpowiedź?",
+        "Jak obsłużyć błąd, który pojawił się w połowie strumienia?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using server-sent events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+        },
+        {
+          "title": "MDN: Using readable streams",
+          "url": "https://developer.mozilla.org/docs/Web/API/Streams_API/Using_readable_streams"
+        }
+      ],
+      "tags": [
+        "streaming",
+        "sse",
+        "ux",
+        "latency"
+      ]
+    },
+    {
+      "id": "ai-prod-errors-basics",
+      "level": "junior",
+      "question": "Jakie błędy możesz dostać od API LLM i jak je obsłużyć?",
+      "questionEn": "What errors can you get from an LLM API and how do you handle them?",
+      "answer": "Typowe kategorie:\n- **400 / invalid request** — zły format, przekroczony context window, nieprawidłowy schemat narzędzia. Nie ponawiaj bez zmiany requestu.\n- **401/403** — zły klucz, brak uprawnień. Alert, nie retry.\n- **413** — za duży request.\n- **429 rate limit** — przekroczone limity (requesty/tokeny na minutę, czasem limity wydatków). Ponów po czasie, respektując nagłówek `retry-after`.\n- **500/502/503/529 overloaded** — błędy przejściowe po stronie dostawcy. Retry z backoffem, ewentualnie fallback.\n- **Timeouty i zerwane połączenia**, błędy w trakcie streamu.\n- „Logiczne” problemy przy statusie 200: `stop_reason` = max_tokens (ucięta odpowiedź), odmowa modelu, niepoprawny JSON.\n\nOficjalne SDK często same ponawiają błędy przejściowe z wykładniczym backoffem (np. kilka prób, z respektowaniem `retry-after`) — warto wiedzieć, jak skonfigurowane są domyślnie, by nie dublować retry w swoim kodzie. W UI: czytelny komunikat, przycisk „spróbuj ponownie”, zachowanie wpisanej wiadomości.",
+      "followUps": [
+        "Które błędy warto ponawiać, a których nie?",
+        "Jak wykryć, że odpowiedź została ucięta?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: API errors",
+          "url": "https://platform.claude.com/docs/en/api/errors"
+        }
+      ],
+      "tags": [
+        "errors",
+        "reliability",
+        "api"
+      ]
+    },
+    {
+      "id": "ai-prod-retries-backoff",
+      "level": "mid",
+      "question": "Jak poprawnie zaimplementować retry dla wywołań LLM (backoff, jitter, timeouty, idempotencja)?",
+      "questionEn": "How do you correctly implement retries for LLM calls (backoff, jitter, timeouts, idempotency)?",
+      "answer": "- **Ponawiaj tylko błędy przejściowe** (429, 5xx/overloaded, timeouty sieci), nie 4xx wynikające z błędnego requestu.\n- **Exponential backoff + jitter** — opóźnienie rośnie wykładniczo (np. 0.5s, 1s, 2s, 4s), a losowy jitter zapobiega „thundering herd”, gdy tysiące klientów ponawia w tym samym momencie.\n- **Respektuj `retry-after`**, jeśli serwer go podaje.\n- **Limit prób i całkowity deadline** — użytkownik nie będzie czekał 2 minut; po przekroczeniu fallback lub błąd.\n- **Timeouty** dopasowane do długości generacji (długie odpowiedzi/reasoning trwają) — osobno timeout na pierwszy token i na całość.\n- **Idempotencja efektów ubocznych** — retry wywołania LLM jest zwykle bezpieczny (tylko koszt), ale retry *akcji* wykonanych przez narzędzia (wysłanie maila, płatność) już nie: używaj kluczy idempotencji i zapisuj, co zostało wykonane.\n- **Nie duplikuj retry** w wielu warstwach (SDK + Twój wrapper + kolejka = lawina żądań).\n- Przy streamingu: jeśli błąd przyjdzie w połowie, zdecyduj, czy ponawiasz całość (i czyścisz UI), czy prosisz model o kontynuację.\n- **Circuit breaker** — przy serii awarii przestań na chwilę wysyłać ruch do dostawcy i przełącz na fallback.",
+      "example": "```ts\nasync function withRetry<T>(fn: (signal: AbortSignal) => Promise<T>, opts = { retries: 4, deadlineMs: 30_000 }) {\n  const start = Date.now();\n  for (let attempt = 0; ; attempt++) {\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), opts.deadlineMs - (Date.now() - start));\n    try {\n      return await fn(ctrl.signal);\n    } catch (e: any) {\n      const retriable = e.status === 429 || e.status >= 500 || e.name === \"AbortError\";\n      if (!retriable || attempt >= opts.retries) throw e;\n      const retryAfter = Number(e.headers?.[\"retry-after\"]) * 1000;\n      const backoff = Math.min(8000, 500 * 2 ** attempt) * (0.5 + Math.random()); // jitter\n      await new Promise((r) => setTimeout(r, retryAfter || backoff));\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n}\n```",
+      "followUps": [
+        "Czym jest thundering herd i jak jitter mu zapobiega?",
+        "Dlaczego retry narzędzia wysyłającego maila jest niebezpieczny?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: API errors",
+          "url": "https://platform.claude.com/docs/en/api/errors"
+        }
+      ],
+      "tags": [
+        "retries",
+        "backoff",
+        "reliability",
+        "typescript"
+      ]
+    },
+    {
+      "id": "ai-prod-rate-limits",
+      "level": "mid",
+      "question": "Jak radzić sobie z rate limitami dostawcy LLM przy rosnącym ruchu?",
+      "questionEn": "How do you handle LLM provider rate limits as traffic grows?",
+      "answer": "Dostawcy limitują zwykle **requests per minute**, **input/output tokens per minute** i czasem wydatki; limity zależą od poziomu konta i modelu. Strategie:\n\n- **Kolejkowanie i kontrola współbieżności** po swojej stronie (np. kolejka z limitem równoległych zadań, token bucket liczony w tokenach, nie tylko requestach) — lepiej kontrolowanie spowolnić niż dostawać lawinę 429.\n- **Priorytety** — ruch interaktywny (użytkownik czeka) przed zadaniami w tle; zadania offline przez **batch API** (tańsze, osobne limity, wynik w ciągu godzin).\n- **Redukcja tokenów** — krótsze prompty, prompt caching (u części dostawców cache'owane tokeny inaczej liczą się do limitów), ograniczenie `max_tokens` (bywa wliczane do estymacji limitu).\n- **Rozkład ruchu** — kilka modeli/regionów/dostawców (np. przez chmury: Bedrock, Vertex), routing tańszych zadań do mniejszych modeli.\n- **Limity per użytkownik/tenant** w Twojej aplikacji, by jeden klient nie zjadł limitu wszystkim.\n- **Monitoring** nagłówków z pozostałym limitem, alerty przed wyczerpaniem, plan zwiększenia limitów z wyprzedzeniem (przed kampanią marketingową!).\n- Graceful degradation w UI: komunikat o obciążeniu, kolejka, odpowiedź uproszczona.",
+      "followUps": [
+        "Dlaczego token bucket powinien liczyć tokeny, a nie tylko requesty?",
+        "Kiedy użyjesz batch API?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: API errors",
+          "url": "https://platform.claude.com/docs/en/api/errors"
+        },
+        {
+          "title": "Simon Willison o „Building LLM applications for production” (Chip Huyen)",
+          "url": "https://www.simonwillison.net/2023/Apr/14/building-llm-applications-for-production"
+        }
+      ],
+      "tags": [
+        "rate-limits",
+        "scalability",
+        "queues"
+      ]
+    },
+    {
+      "id": "ai-prod-fallbacks",
+      "level": "mid",
+      "question": "Jak zaprojektować fallbacki dla funkcji opartej o LLM?",
+      "questionEn": "How do you design fallbacks for an LLM-based feature?",
+      "answer": "Fallback to plan B, gdy podstawowy model/dostawca zawodzi (awaria, timeout, rate limit) albo wynik jest niepoprawny.\n\nPoziomy:\n1. **Retry** tego samego modelu (błędy przejściowe).\n2. **Inny model tego samego dostawcy** lub ten sam model w innym regionie/chmurze.\n3. **Inny dostawca** — wymaga warstwy abstrakcji i, co ważniejsze, **osobno przetestowanych promptów** (ten sam prompt może dawać inne wyniki); evale dla każdego wariantu.\n4. **Degradacja funkcji** — prostsza odpowiedź (np. wyniki wyszukiwania bez syntezy LLM), odpowiedź z cache, szablon, przekazanie do człowieka, komunikat „funkcja chwilowo niedostępna” z zachowaniem reszty aplikacji.\n5. **Fallback jakościowy** — gdy walidacja wyniku zawiedzie (zły JSON, guard odrzucił): ponowienie z informacją o błędzie, mocniejszy model, eskalacja.\n\nProjektowo: **circuit breaker** (nie bombarduj padniętego dostawcy), budżet czasu na cały łańcuch, logowanie, który wariant obsłużył request (jakość i koszt mogą się różnić), testy fallbacków (chaos testing — fallback, który nigdy nie był uruchomiony, prawdopodobnie nie działa). Uwzględnij aspekty prawne: inny dostawca = inne warunki przetwarzania danych (DPA, region).",
+      "example": "```ts\nconst chain = [\n  () => callModel(\"primary\", prompt),\n  () => callModel(\"secondary-same-vendor\", prompt),\n  () => callModel(\"other-vendor\", promptVariantForOtherVendor),\n];\nfor (const attempt of chain) {\n  if (breaker.isOpen(attempt)) continue;\n  try {\n    const out = await withTimeout(attempt(), 20_000);\n    if (Schema.safeParse(out).success) return out;\n  } catch (e) { breaker.recordFailure(attempt, e); }\n}\nreturn degradedResponse(); // np. wyniki wyszukiwania bez syntezy\n```",
+      "followUps": [
+        "Dlaczego ten sam prompt może nie działać u innego dostawcy?",
+        "Jak przetestujesz fallback, który rzadko się uruchamia?"
+      ],
+      "links": [
+        {
+          "title": "Simon Willison o „Building LLM applications for production” (Chip Huyen)",
+          "url": "https://www.simonwillison.net/2023/Apr/14/building-llm-applications-for-production"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "fallbacks",
+        "reliability",
+        "resilience"
+      ]
+    },
+    {
+      "id": "ai-prod-caching",
+      "level": "mid",
+      "question": "Jakie strategie cache'owania stosuje się w aplikacjach LLM? Na co uważać przy semantic cache?",
+      "questionEn": "Which caching strategies are used in LLM applications? What should you watch out for with semantic caching?",
+      "answer": "- **Prompt caching (po stronie dostawcy)** — tańszy i szybszy prefill dla powtarzalnego prefiksu (system prompt, dokumenty, historia). Nie zwraca gotowej odpowiedzi, tylko przyspiesza jej wyliczenie.\n- **Exact-match cache odpowiedzi** — klucz = hash (model, wersja prompta, parametry, wejście). Bezpieczny, ale trafia rzadko przy swobodnym tekście; świetny dla deterministycznych zadań (np. klasyfikacja tego samego produktu, streszczenie tego samego dokumentu).\n- **Semantic cache** — embedding zapytania i zwrot zapisanej odpowiedzi, jeśli podobne pytanie padło wcześniej (similarity > próg). Wyższy hit rate, ale ryzyka:\n  - **fałszywe trafienia** — „Jak anulować zamówienie?” vs „Jak nie anulować zamówienia?” mogą być blisko w przestrzeni embeddingów; próg trzeba stroić na danych i mierzyć błędne trafienia;\n  - **personalizacja i uprawnienia** — odpowiedź zależna od użytkownika/tenanta nie może trafić do innego (klucz musi uwzględniać kontekst i ACL);\n  - **świeżość** — TTL i unieważnianie przy zmianie danych źródłowych lub wersji prompta/modelu;\n  - **kontekst rozmowy** — pytanie uzupełniające bez historii ma inne znaczenie.\n- **Cache wyników pośrednich** — embeddingi dokumentów, wyniki retrievalu, wyniki narzędzi.\n\nMierz hit rate, oszczędności i — przy semantic cache — jakość trafień (eval).",
+      "followUps": [
+        "Jak dobrać próg podobieństwa dla semantic cache?",
+        "Co musi zawierać klucz cache w aplikacji multi-tenant?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "caching",
+        "semantic-cache",
+        "cost"
+      ]
+    },
+    {
+      "id": "ai-prod-cost-control",
+      "level": "mid",
+      "question": "Jak kontrolować i optymalizować koszty LLM w produkcji?",
+      "questionEn": "How do you control and optimize LLM costs in production?",
+      "answer": "**Widoczność**: loguj tokeny i koszt per request, funkcję, użytkownika, tenanta i wersję prompta; dashboard + alerty anomalii (nagły skok kosztu często oznacza pętlę agenta lub nadużycie).\n\n**Limity**: budżety i rate limity per użytkownik/plan cenowy, `max_tokens`, limit kroków agenta, twarde limity wydatków u dostawcy.\n\n**Optymalizacje** (od najtańszych do wdrożenia):\n- **Prompt caching** i ułożenie promptu pod cache.\n- **Krótsze prompty** i kontekst: mniej chunków RAG (reranking), przycinanie historii i wyników narzędzi, zwięźlejsze odpowiedzi.\n- **Model routing** — tani, szybki model do prostych zadań (klasyfikacja, ekstrakcja, przepisywanie zapytań), mocny tylko tam, gdzie eval pokazuje potrzebę.\n- **Batch API** dla zadań offline (zwykle znaczący rabat).\n- **Cache odpowiedzi** (exact/semantic) dla powtarzalnych zapytań.\n- **Mniej wywołań** — łączenie kroków, rezygnacja z niepotrzebnego CoT/reasoning przy prostych zadaniach.\n- Przy dużym wolumenie: **distillation/fine-tuning** mniejszego modelu lub self-hosting open-weights.\n\nKażdą optymalizację weryfikuj evalem — oszczędność, która obniża jakość, może kosztować więcej (churn, eskalacje do ludzi).",
+      "followUps": [
+        "Jak wykryjesz, że jeden klient generuje 40% kosztów?",
+        "Kiedy model routing może pogorszyć doświadczenie użytkownika?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+        },
+        {
+          "title": "Simon Willison o „Building LLM applications for production” (Chip Huyen)",
+          "url": "https://www.simonwillison.net/2023/Apr/14/building-llm-applications-for-production"
+        },
+        {
+          "title": "Eugene Yan: Patterns for Building LLM-based Systems & Products",
+          "url": "https://eugeneyan.com/writing/llm-patterns/"
+        }
+      ],
+      "tags": [
+        "cost",
+        "optimization",
+        "finops"
+      ]
+    },
+    {
+      "id": "ai-prod-owasp-llm-top10",
+      "level": "mid",
+      "question": "Omów OWASP Top 10 dla aplikacji LLM. Które ryzyka są najważniejsze dla typowej aplikacji webowej?",
+      "questionEn": "Discuss the OWASP Top 10 for LLM applications. Which risks matter most for a typical web app?",
+      "answer": "OWASP Top 10 for LLM Applications (edycja 2025) obejmuje m.in.: **Prompt Injection**, **Sensitive Information Disclosure**, **Supply Chain** (modele, paczki, wtyczki), **Data and Model Poisoning**, **Improper Output Handling**, **Excessive Agency**, **System Prompt Leakage**, **Vector and Embedding Weaknesses**, **Misinformation** oraz **Unbounded Consumption** (koszty, DoS). Projekt rozwinął się w szerszy OWASP GenAI Security Project i publikuje nowsze edycje, w których kolejność i nazwy części pozycji się zmieniają — warto sprawdzić aktualną wersję.\n\nDla typowej aplikacji webowej z czatem/RAG najważniejsze:\n- **Prompt injection** (bezpośredni i pośredni przez dokumenty) → ograniczanie skutków, nie „idealny prompt”.\n- **Improper output handling** — wyjście modelu to niezaufane dane: XSS przy renderowaniu HTML/Markdown, SQL/command injection, gdy wyjście trafia do zapytań lub shella, SSRF przy URL-ach.\n- **Sensitive information disclosure** — PII w promptach, logach, odpowiedziach; dane innych tenantów przez RAG.\n- **Excessive agency** — narzędzia z nadmiernymi uprawnieniami.\n- **Unbounded consumption** — brak limitów = rachunek lub DoS.\n- **System prompt leakage** — nie trzymaj w nim sekretów.\n\nWspólny mianownik: traktuj model jak niezaufanego użytkownika z dostępem do tego, co mu dasz — kontrole bezpieczeństwa muszą być w kodzie.",
+      "followUps": [
+        "Podaj przykład improper output handling prowadzącego do XSS.",
+        "Czym jest unbounded consumption i jak się bronić?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "OWASP GenAI: Top 10 for LLM & GenAI (najnowsza edycja)",
+          "url": "https://genai.owasp.org/initiatives/top-10-for-llm-and-genai/"
+        },
+        {
+          "title": "OWASP LLM01: Prompt Injection",
+          "url": "https://genai.owasp.org/llmrisk/LLM01/"
+        }
+      ],
+      "tags": [
+        "security",
+        "owasp",
+        "llm"
+      ]
+    },
+    {
+      "id": "ai-prod-pii-data-leakage",
+      "level": "mid",
+      "question": "Jak chronić dane osobowe (PII) i zapobiegać wyciekom danych w aplikacji korzystającej z LLM?",
+      "questionEn": "How do you protect personal data (PII) and prevent data leakage in an app that uses an LLM?",
+      "answer": "Ścieżki wycieku: dane wysyłane do zewnętrznego dostawcy, logi i trace'y z pełnymi promptami, odpowiedzi zawierające dane innych użytkowników (RAG bez ACL, cache), pamięć agenta, prompt injection prowadzący do exfiltracji, dane użyte do trenowania/fine-tuningu.\n\nŚrodki:\n- **Minimalizacja** — wysyłaj do modelu tylko to, co niezbędne; pseudonimizuj/maskuj PII (np. zamiana na placeholdery `[EMAIL_1]` i podmiana z powrotem po odpowiedzi), szczególnie dane wrażliwe (zdrowie, finanse).\n- **Warunki dostawcy** — umowa powierzenia (DPA), brak trenowania na danych z API, retencja (opcje zero data retention), region przetwarzania (UE), certyfikacje. Sprawdź, czy dane nie trafiają do kraju trzeciego bez podstawy prawnej.\n- **Kontrola dostępu w RAG i cache** na podstawie tożsamości użytkownika.\n- **Logi** — maskowanie, ograniczona retencja, kontrola dostępu, możliwość usunięcia danych osoby (prawo do bycia zapomnianym).\n- **Filtrowanie wyjścia** — wykrywanie PII/sekretów w odpowiedziach, blokada renderowania zewnętrznych obrazków/linków (exfiltracja).\n- **Przejrzystość** — informacja dla użytkowników, że korzystają z AI i jak dane są przetwarzane; DPIA przy przetwarzaniu wysokiego ryzyka.\n- Nie wklejaj sekretów i kluczy do promptów (również w narzędziach developerskich).",
+      "example": "```ts\nfunction maskPII(text: string) {\n  const map = new Map<string, string>();\n  let i = 0;\n  const masked = text.replace(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/g, (m) => {\n    const key = `[EMAIL_${++i}]`; map.set(key, m); return key;\n  });\n  return { masked, unmask: (s: string) => s.replace(/\\[EMAIL_\\d+\\]/g, (k) => map.get(k) ?? k) };\n}\n// Uwaga: regexy to tylko pierwsza linia obrony — rozważ dedykowane narzędzia do wykrywania PII.\n```",
+      "followUps": [
+        "Czym jest DPA i dlaczego jest potrzebna przy korzystaniu z API LLM?",
+        "Jak obsłużysz żądanie usunięcia danych, które są w logach trace'ów?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "EDPB: Opinion on AI models and GDPR",
+          "url": "https://www.edpb.europa.eu/news/edpb-opinion-on-ai-models-gdpr-principles-support-responsible-ai_en"
+        }
+      ],
+      "tags": [
+        "privacy",
+        "pii",
+        "gdpr",
+        "security"
+      ]
+    },
+    {
+      "id": "ai-prod-llm-gateway",
+      "level": "senior",
+      "question": "Zaprojektuj wewnętrzny „LLM gateway” dla firmy, w której wiele zespołów korzysta z modeli.",
+      "questionEn": "Design an internal \"LLM gateway\" for a company where many teams use models.",
+      "answer": "Cel: jeden punkt dostępu do modeli, zamiast każdego zespołu z własnymi kluczami i integracjami.\n\nFunkcje:\n- **Ujednolicone API** (często kompatybilne z popularnym formatem) nad wieloma dostawcami i modelami (w tym self-hosted); routing po aliasach (`support-default` → konkretny model), co ułatwia migracje.\n- **Auth i multi-tenancy** — klucze/tożsamość per zespół/usługa, allowlisty modeli, polityki danych (np. dane klasy „poufne” tylko do modeli w UE lub self-hosted).\n- **Rate limiting i budżety** per zespół, kolejkowanie, priorytety.\n- **Niezawodność** — retry, fallbacki między dostawcami/regionami, circuit breakery, timeouty.\n- **Observability** — trace'y, tokeny, koszt (chargeback per zespół), latencja; integracja z OpenTelemetry.\n- **Bezpieczeństwo i compliance** — maskowanie PII, guardy wejścia/wyjścia, audyt, retencja logów, zarządzanie kluczami dostawców w jednym miejscu.\n- **Caching** (prompt/response), wsparcie streamingu i batch.\n\nTrade-offy: gateway to **single point of failure** i dodatkowy hop latencji (wysoka dostępność, wdrożenie blisko usług, minimalna logika w hot path); ryzyko „najniższego wspólnego mianownika” — nowe funkcje dostawców (np. specyficzne narzędzia) muszą dać się przepuścić (passthrough). Build vs buy: istnieją gotowe rozwiązania (open-source proxy, chmurowe gatewaye) — wybór zależy od wymagań compliance i skali. Zespół platformowy powinien też dostarczać biblioteki evali i wzorce.",
+      "followUps": [
+        "Jak zapewnisz, że gateway nie zablokuje użycia nowych funkcji dostawcy?",
+        "Jak rozliczysz koszty między zespołami?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "OpenTelemetry: Semantic conventions for GenAI",
+          "url": "https://github.com/open-telemetry/semantic-conventions-genai"
+        },
+        {
+          "title": "Simon Willison o „Building LLM applications for production” (Chip Huyen)",
+          "url": "https://www.simonwillison.net/2023/Apr/14/building-llm-applications-for-production"
+        }
+      ],
+      "tags": [
+        "architecture",
+        "gateway",
+        "platform"
+      ]
+    },
+    {
+      "id": "ai-prod-prompt-injection-defense",
+      "level": "senior",
+      "question": "Jak zaprojektujesz obronę przed prompt injection w asystencie, który czyta maile użytkownika i może na nie odpowiadać?",
+      "questionEn": "How would you design prompt injection defenses for an assistant that reads the user's emails and can reply to them?",
+      "answer": "To klasyczny przypadek **lethal trifecta**: prywatne dane (skrzynka), niezaufana treść (dowolny nadawca może wysłać mail z instrukcjami), komunikacja na zewnątrz (wysyłanie maili, linki). Zakładam, że injection *kiedyś się uda* — projektuję tak, by skutki były ograniczone.\n\nWarstwy:\n1. **Przerwanie exfiltracji**: wysyłka maila wymaga **zatwierdzenia przez użytkownika** z pełnym podglądem (odbiorcy, treść, załączniki); agent nie może sam dodawać odbiorców spoza wątku/kontaktów; brak renderowania zdalnych obrazków i auto-otwierania linków w odpowiedziach modelu; brak dowolnych żądań HTTP.\n2. **Least privilege**: osobne narzędzia read vs send; zakres danych do bieżącego wątku zamiast całej skrzynki; brak dostępu do innych systemów (pliki, kalendarz) w tym samym kontekście.\n3. **Izolacja niezaufanych treści**: treść maili oznaczana jako dane; wzorzec typu **dual LLM / quarantined LLM** — model czytający maile nie ma narzędzi, zwraca tylko ustrukturyzowane dane (np. streszczenie w schemacie), a model z narzędziami nie widzi surowego tekstu.\n4. **Detekcja jako sygnał**: klasyfikator podejrzanych instrukcji w treści, ostrzeżenie dla użytkownika — nie jako jedyna obrona.\n5. **Monitoring i audyt**: logi akcji, alerty na nietypowe wzorce (masowa wysyłka, nowe domeny), limity.\n6. **Red teaming i evals adversarialne** w CI.\n\nKomunikat do biznesu: pełna autonomia (auto-wysyłka) przy obecnym stanie techniki to akceptacja realnego ryzyka wycieku danych.",
+      "followUps": [
+        "Dlaczego klasyfikator wykrywający injection nie wystarczy?",
+        "Jak działa wzorzec dual LLM?"
+      ],
+      "links": [
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        },
+        {
+          "title": "OWASP LLM01: Prompt Injection",
+          "url": "https://genai.owasp.org/llmrisk/LLM01/"
+        },
+        {
+          "title": "Greshake et al. — Indirect Prompt Injection (arXiv)",
+          "url": "https://arxiv.org/abs/2302.12173"
+        }
+      ],
+      "tags": [
+        "security",
+        "prompt-injection",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-prod-output-handling",
+      "level": "senior",
+      "question": "Model generuje SQL/HTML/komendy, które aplikacja wykonuje lub renderuje. Jak to zabezpieczyć?",
+      "questionEn": "The model generates SQL/HTML/commands that the application executes or renders. How do you secure it?",
+      "answer": "Zasada: **wyjście modelu to niezaufane dane wejściowe** (OWASP: *Improper Output Handling*). Może być złośliwe przez prompt injection albo po prostu błędne.\n\n**HTML/Markdown w UI**: nie używaj `dangerouslySetInnerHTML` z surową odpowiedzią; renderuj Markdown bezpiecznym rendererem z sanitizacją (allowlista tagów i atrybutów), blokuj `javascript:` URL-e, zdalne obrazki (exfiltracja danych w query stringu), auto-ładowanie iframe'ów; CSP jako dodatkowa warstwa.\n\n**SQL (text-to-SQL)**: połączenie z kontem **read-only** z dostępem tylko do potrzebnych widoków; Row-Level Security / filtr tenanta wymuszany przez bazę, nie przez prompt; parser SQL i allowlista (tylko `SELECT`, bez wielu statementów); limit czasu i liczby wierszy; najlepiej zamiast dowolnego SQL — narzędzia z parametrami lub warstwa semantyczna (zdefiniowane metryki).\n\n**Komendy/kod**: wykonanie tylko w **sandboxie** (kontener/VM bez sekretów, bez sieci lub z allowlistą, limity CPU/pamięci/czasu), allowlista komend, potwierdzenie człowieka dla operacji destrukcyjnych.\n\n**URL-e i pliki**: ochrona przed SSRF (blokada adresów wewnętrznych), walidacja ścieżek (path traversal).\n\n**Dane strukturalne**: walidacja schematu i reguł biznesowych przed zapisem.",
+      "example": "```tsx\nimport ReactMarkdown from \"react-markdown\";\nimport rehypeSanitize, { defaultSchema } from \"rehype-sanitize\";\n\nconst schema = { ...defaultSchema, tagNames: defaultSchema.tagNames?.filter((t) => t !== \"img\") };\n\nexport function AssistantMessage({ text }: { text: string }) {\n  return (\n    <ReactMarkdown\n      rehypePlugins={[[rehypeSanitize, schema]]}\n      components={{ a: ({ href, children }) => <SafeLink href={href}>{children}</SafeLink> }}\n    >\n      {text}\n    </ReactMarkdown>\n  );\n}\n```",
+      "followUps": [
+        "Dlaczego obrazek w Markdown może posłużyć do wycieku danych?",
+        "Jak ograniczysz szkody z text-to-SQL na produkcyjnej bazie?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "OWASP LLM06:2025 Excessive Agency",
+          "url": "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"
+        }
+      ],
+      "tags": [
+        "security",
+        "output-handling",
+        "xss",
+        "sql-injection"
+      ]
+    },
+    {
+      "id": "ai-prod-cost-latency-at-scale",
+      "level": "senior",
+      "question": "Funkcja AI jest zbyt droga i wolna przy rosnącym ruchu. Jaką strategię optymalizacji zaproponujesz?",
+      "questionEn": "An AI feature is too expensive and slow as traffic grows. What optimization strategy would you propose?",
+      "answer": "1. **Pomiar przed optymalizacją** — rozbicie kosztu i latencji na kroki (trace'y): które wywołania, ile tokenów in/out, TTFT vs decode, czas narzędzi i retrievalu, cache hit rate. Często 80% kosztu to 1–2 kroki.\n2. **Szybkie wygrane**: prompt caching (stały prefiks), skrócenie kontekstu (mniej chunków dzięki rerankingowi, przycinanie historii), krótsze wyjścia (format, `max_tokens`), usunięcie zbędnego reasoningu dla prostych kroków, równoległe wywołania niezależnych kroków, streaming dla percepcji.\n3. **Model routing / cascade** — mały model obsługuje większość ruchu, eskalacja do dużego przy niskiej pewności lub dla trudnych kategorii (klasyfikator trudności). Weryfikacja evalem per segment.\n4. **Przeniesienie pracy offline** — prekomputacja (streszczenia, embeddingi, odpowiedzi na częste pytania) przez batch API; cache odpowiedzi.\n5. **Zmiana architektury** — workflow zamiast agenta, mniej rund narzędzi, deterministyczny kod tam, gdzie LLM nie jest potrzebny.\n6. **Przy bardzo dużym wolumenie** — distillation do mniejszego modelu (fine-tuning na wyjściach dużego), self-hosting open-weights z optymalizacjami serwowania (continuous batching, kwantyzacja) — uwzględniając koszt zespołu i operacji.\n7. **Produktowo** — limity per plan, funkcje premium, ograniczenie kosztownych trybów.\n\nKażdą zmianę oceniaj na trzech osiach: **jakość (eval), koszt, latencja (p95)** — i komunikuj trade-offy biznesowi liczbami.",
+      "followUps": [
+        "Jak zbudowałbyś kaskadę modeli z eskalacją?",
+        "Kiedy self-hosting przestaje się opłacać?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt caching",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+        },
+        {
+          "title": "Kwon et al. — PagedAttention / vLLM (arXiv)",
+          "url": "https://arxiv.org/abs/2309.06180"
+        },
+        {
+          "title": "Simon Willison o „Building LLM applications for production” (Chip Huyen)",
+          "url": "https://www.simonwillison.net/2023/Apr/14/building-llm-applications-for-production"
+        }
+      ],
+      "tags": [
+        "cost",
+        "latency",
+        "optimization",
+        "architecture"
+      ]
+    },
+    {
+      "id": "ai-prod-streaming-infra",
+      "level": "senior",
+      "question": "Jakie wyzwania infrastrukturalne niesie streaming odpowiedzi LLM na dużą skalę i jak je rozwiązać?",
+      "questionEn": "What infrastructure challenges does streaming LLM responses at scale bring and how do you solve them?",
+      "answer": "- **Długie połączenia** — odpowiedzi trwają sekundy–minuty; limity czasu w serverless, load balancerach i proxy (idle timeout) zrywają strumień. Rozwiązania: konfiguracja timeoutów, heartbeat/keep-alive w SSE, runtime wspierający streaming.\n- **Buforowanie przez pośredników** — nginx/CDN/kompresja potrafią buforować i „zabić” streaming; wyłączenie buforowania dla tych tras, odpowiednie nagłówki.\n- **Anulowanie** — użytkownik zamyka kartę lub klika „Stop”: propaguj `AbortSignal` do wywołania dostawcy, by nie płacić za niepotrzebne tokeny.\n- **Zerwanie połączenia i wznawianie** — mobilne sieci; rozwiązanie: generacja niezależna od połączenia klienta (background job zapisujący tokeny do store'a, np. Redis stream), klient może się ponownie podłączyć i dociągnąć od ostatniego offsetu (`Last-Event-ID` w SSE).\n- **Skalowanie** — wiele otwartych połączeń na instancję (event loop, limity file descriptors), sticky sessions lub pub/sub, gdy generacja działa na innym węźle niż połączenie.\n- **Backpressure** — wolny klient nie powinien blokować workera; bufor z limitem.\n- **Błędy w trakcie** — protokół musi przenosić zdarzenia błędu i finalne metadane (usage, stop reason), a UI — umieć oznaczyć odpowiedź jako niekompletną.\n- **Walidacja i moderacja** treści, która już została wysłana — buforowanie fragmentów, możliwość „wycofania” odpowiedzi.\n- **Persistencja** — zapis pełnej odpowiedzi do historii po zakończeniu (również przerwanej).",
+      "followUps": [
+        "Jak pozwolić użytkownikowi odświeżyć stronę bez utraty generowanej odpowiedzi?",
+        "Dlaczego anulowanie po stronie klienta nie zawsze zatrzymuje koszty?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using server-sent events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+        },
+        {
+          "title": "web.dev: Streams — the definitive guide",
+          "url": "https://web.dev/articles/streams"
+        },
+        {
+          "title": "AI SDK UI docs",
+          "url": "https://ai-sdk.dev/docs/ai-sdk-ui"
+        }
+      ],
+      "tags": [
+        "streaming",
+        "infrastructure",
+        "scalability",
+        "sse"
+      ]
+    },
+    {
+      "id": "ai-prod-vendor-data-governance",
+      "level": "senior",
+      "question": "Jakie kwestie prawne i governance rozważasz przy wyborze dostawcy LLM dla firmy z UE?",
+      "questionEn": "Which legal and governance issues do you consider when choosing an LLM provider for an EU company?",
+      "answer": "- **Ochrona danych (RODO)**: umowa powierzenia (DPA), rola dostawcy (procesor), podstawa prawna przetwarzania, transfery do państw trzecich (mechanizmy transferu, region przetwarzania i przechowywania — dostępność regionów UE, także przez chmury typu Bedrock/Vertex/Azure), **retencja** danych z API i opcje zero data retention, czy dane z API są używane do trenowania (domyślnie i w umowie).\n- **Bezpieczeństwo**: certyfikacje (SOC 2, ISO 27001), szyfrowanie, kontrola dostępu, logi audytowe, zarządzanie kluczami, SSO.\n- **EU AI Act**: rola firmy (zwykle **deployer** systemu korzystającego z modelu ogólnego przeznaczenia, czasem **provider**, jeśli budujecie system i wprowadzacie go na rynek), klasyfikacja ryzyka przypadku użycia (np. HR/rekrutacja = wysokie ryzyko), obowiązki przejrzystości (informowanie, że użytkownik rozmawia z AI, oznaczanie treści syntetycznych), dokumentacja od dostawcy GPAI.\n- **Własność intelektualna**: prawa do wyników, indemnifikacja dostawcy w razie roszczeń dot. praw autorskich, warunki dot. danych wejściowych.\n- **Ciągłość działania**: SLA, polityka wycofywania modeli (deprecations), stabilność wersji, plan wyjścia (vendor lock-in — warstwa abstrakcji, evale dla alternatyw).\n- **Wewnętrzna polityka AI**: jakie dane wolno wysyłać do jakich modeli, rejestr przypadków użycia, DPIA, szkolenia z AI literacy (art. 4 AI Act — zakres tego obowiązku modyfikował Digital Omnibus, więc sprawdź aktualny tekst).\n\nDobrze jest pokazać, że to decyzja wspólna z działem prawnym/IOD i security, a rola inżyniera to dostarczyć techniczne fakty i kontrole.",
+      "followUps": [
+        "Czym różni się provider od deployera w AI Act?",
+        "Co oznacza zero data retention i kiedy jest potrzebne?"
+      ],
+      "links": [
+        {
+          "title": "EUR-Lex: Regulation (EU) 2024/1689 (AI Act)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/en"
+        },
+        {
+          "title": "EDPB: Opinion on AI models and GDPR",
+          "url": "https://www.edpb.europa.eu/news/edpb-opinion-on-ai-models-gdpr-principles-support-responsible-ai_en"
+        },
+        {
+          "title": "NIST AI Risk Management Framework",
+          "url": "https://www.nist.gov/itl/ai-risk-management-framework"
+        }
+      ],
+      "tags": [
+        "governance",
+        "gdpr",
+        "ai-act",
+        "vendor"
+      ]
+    }
+  ]
+}

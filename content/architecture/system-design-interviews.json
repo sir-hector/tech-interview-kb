@@ -1,0 +1,512 @@
+{
+  "domain": "architecture",
+  "category": "Rozmowy system design i klasyczne problemy",
+  "categorySlug": "system-design-interviews",
+  "questions": [
+    {
+      "id": "arch-sdi-framework",
+      "level": "junior",
+      "question": "Jak przebiega rozmowa system design krok po kroku?",
+      "questionEn": "How does a system design interview run step by step?",
+      "answer": "Typowe 45–60 minut warto podzielić na etapy (i mówić głośno, co robisz):\n1. **Wymagania (5–10 min)** — funkcjonalne (co system robi: \"użytkownik skraca URL, przekierowanie działa\") i niefunkcjonalne (skala, latencja, dostępność vs spójność, trwałość danych). Ustal, co jest **poza zakresem**.\n2. **Szacunki (2–5 min)** — DAU, RPS (średnio i peak), stosunek odczytów do zapisów, storage, bandwidth. Tylko tyle, ile wpływa na decyzje.\n3. **API i model danych** — główne endpointy (`POST /urls`, `GET /{code}`), encje i kluczowe pola, wybór bazy z uzasadnieniem.\n4. **High-level design** — klient, load balancer, serwisy, baza, cache, kolejka, CDN; przejdź przez główny przepływ żądania.\n5. **Deep dive (15–20 min)** — 1–3 najtrudniejsze elementy: skalowanie wąskiego gardła, spójność, generowanie ID, hot keys, awarie. Często prowadzi rekruter.\n6. **Podsumowanie** — trade-offy, ryzyka, co byś zrobił z większym czasem (monitoring, bezpieczeństwo, koszty).\n\nCo jest oceniane: umiejętność zadawania pytań, strukturyzowania problemu, uzasadniania decyzji **trade-offami**, znajomość klocków (cache, kolejki, sharding, replikacja) i komunikacja. Nie ma jednej poprawnej odpowiedzi — błędem jest skakanie od razu do rysowania mikroserwisów bez wymagań.",
+      "followUps": [
+        "Jakie pytania zadasz na początku, projektując Twittera?",
+        "Jak zarządzasz czasem, gdy rekruter ciągnie cię w szczegóły za wcześnie?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: How to Prepare for System Design Interviews",
+          "url": "https://www.hellointerview.com/learn/system-design/in-a-hurry/how-to-prepare"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "Hello Interview: System Design Problem Breakdowns",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/overview"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "framework",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-sdi-nfr-questions",
+      "level": "junior",
+      "question": "Jakie wymagania niefunkcjonalne doprecyzować na początku rozmowy system design?",
+      "questionEn": "Which non-functional requirements should you clarify at the start of a system design interview?",
+      "answer": "- **Skala**: liczba użytkowników (DAU/MAU), RPS, wzrost w czasie, rozmiar danych.\n- **Wzorzec ruchu**: read-heavy czy write-heavy, skoki (wydarzenia, sprzedaże), rozkład geograficzny.\n- **Latencja**: np. przekierowanie < 50 ms p99, feed < 200 ms.\n- **Dostępność**: 99.9% (≈ 8.7 h przestoju/rok) vs 99.99% (≈ 52 min/rok).\n- **Spójność**: czy dopuszczalne jest eventual consistency (polubienia) czy wymagana silna (saldo, rezerwacja miejsca)?\n- **Trwałość**: czy można stracić dane (metryki) czy nigdy (płatności, wiadomości)?\n- **Bezpieczeństwo i prywatność**: auth, szyfrowanie, RODO, data residency.\n- **Koszt i ograniczenia**: budżet, istniejąca infrastruktura, zespół.\n\nDobra praktyka: zapisz 3–5 najważniejszych NFR na tablicy i odwołuj się do nich przy każdej decyzji (\"wybieram Cassandrę, bo zapisy są dominujące i akceptujemy eventual consistency\"). To pokazuje, że architektura wynika z wymagań, a nie z ulubionych technologii.",
+      "followUps": [
+        "Ile minut przestoju rocznie oznacza 99.95%?",
+        "Jak NFR zmieniają projekt czatu vs systemu płatności?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: How to Prepare for System Design Interviews",
+          "url": "https://www.hellointerview.com/learn/system-design/in-a-hurry/how-to-prepare"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "non-functional-requirements"
+      ]
+    },
+    {
+      "id": "arch-sdi-url-shortener",
+      "level": "mid",
+      "question": "Zaprojektuj skracacz URL (np. bit.ly).",
+      "questionEn": "Design a URL shortener (e.g. bit.ly).",
+      "answer": "**Wymagania**: skracanie URL (opcjonalnie własny alias, czas wygaśnięcia), przekierowanie, opcjonalnie statystyki kliknięć. Read-heavy (np. 100:1), przekierowanie z niską latencją, wysoka dostępność.\n\n**Szacunki**: 100 mln nowych URL/miesiąc ≈ 40 zapisów/s; 10 mld przekierowań/miesiąc ≈ 4 000 RPS (peak więcej). 5 lat × 100 mln × 12 × ~500 B ≈ 3 TB.\n\n**Generowanie kodu** (kluczowy deep dive):\n- **licznik + Base62**: 7 znaków Base62 = 62^7 ≈ 3.5 bln kombinacji. Globalny licznik (np. zakresy ID przydzielane serwerom przez ZooKeeper/bazę — każdy serwer dostaje blok 1 000 ID) → brak kolizji. Wada: przewidywalne kody (można dodać permutację/szyfrowanie ID).\n- **hash (MD5/SHA) URL-a, pierwsze 7 znaków** — wymaga obsługi kolizji (sprawdzenie w bazie, ponowienie z solą).\n- **wstępnie wygenerowane klucze** (Key Generation Service) w puli.\n\n**Architektura**: LB → stateless API → **KV store** (DynamoDB/Cassandra lub PostgreSQL — proste wyszukiwanie po kluczu) + **cache** (Redis) dla gorących kodów, CDN/edge dla najpopularniejszych.\n\n**Przekierowanie**: **301** (permanent — przeglądarki cache'ują, mniej ruchu, ale tracisz statystyki) vs **302** (każde kliknięcie przechodzi przez serwis — analityka). Statystyki: kliknięcia publikowane asynchronicznie do kolejki/Kafki → agregacja → OLAP, nie blokuj przekierowania.\n\nDodatkowo: rate limiting tworzenia (spam), skanowanie złośliwych URL, wygasanie (TTL), custom aliasy (unikalność).",
+      "followUps": [
+        "Jak zapewnisz unikalność kodów przy wielu instancjach serwisu?",
+        "301 czy 302 — co wybierzesz i dlaczego?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: Design Bitly",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/bitly"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "url-shortener",
+        "base62",
+        "caching"
+      ]
+    },
+    {
+      "id": "arch-sdi-rate-limiter",
+      "level": "mid",
+      "question": "Zaprojektuj rozproszony rate limiter dla API.",
+      "questionEn": "Design a distributed rate limiter for an API.",
+      "answer": "**Wymagania**: limit np. 100 req/min na użytkownika/klucz API/IP, niski narzut (< kilka ms), działanie na wielu instancjach, informacja zwrotna (429 + nagłówki `Retry-After`, `RateLimit-Remaining`), odporność (awaria limitera nie może położyć API — fail open).\n\n**Algorytmy**:\n- **Token bucket** — tokeny dosypywane ze stałą prędkością do pojemności B; żądanie zużywa token. Pozwala na burst, prosty, najpopularniejszy (Stripe, AWS).\n- **Leaky bucket** — kolejka o stałym tempie wypływu; wygładza ruch.\n- **Fixed window counter** — licznik per okno (minuta); prosty, ale burst na granicy okien (2× limit).\n- **Sliding window log** — znaczniki czasu wszystkich żądań; dokładny, kosztowny pamięciowo.\n- **Sliding window counter** — ważona kombinacja bieżącego i poprzedniego okna; dobry kompromis.\n\n**Architektura**: limiter jako middleware w **API gateway** lub w serwisie, stan w **Redisie** (atomowość przez skrypt Lua lub `INCR` + `EXPIRE`), klucz np. `rl:{userId}:{window}`. Redis Cluster shardowany po kluczu.\n\n**Deep dive**: wyścigi (atomowe operacje), latencja (lokalny limiter w pamięci + asynchroniczna synchronizacja z Redisem, akceptując lekkie przekroczenia — tak robi np. Databricks), wiele reguł (per user, per endpoint, globalne), multi-region (limity lokalne per region), zachowanie przy awarii Redisa (fail open + lokalny limit awaryjny), różne limity per plan cenowy. Stripe opisuje też concurrent request limiter i load shedding jako kolejne warstwy.",
+      "example": "```lua\n-- token bucket w Redis (KEYS[1]=klucz, ARGV: capacity, refill_per_sec, now_ms)\nlocal b = redis.call('HMGET', KEYS[1], 'tokens', 'ts')\nlocal cap, rate, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])\nlocal tokens = tonumber(b[1]) or cap\nlocal ts = tonumber(b[2]) or now\ntokens = math.min(cap, tokens + (now - ts) / 1000 * rate)\nlocal allowed = tokens >= 1\nif allowed then tokens = tokens - 1 end\nredis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)\nredis.call('PEXPIRE', KEYS[1], math.ceil(cap / rate * 1000))\nreturn allowed and 1 or 0\n```",
+      "followUps": [
+        "Dlaczego fixed window pozwala na 2× limit na granicy okien?",
+        "Fail open czy fail closed przy awarii Redisa?"
+      ],
+      "links": [
+        {
+          "title": "Stripe: Scaling your API with rate limiters",
+          "url": "https://stripe.com/blog/rate-limiters"
+        },
+        {
+          "title": "ByteByteGo: High Performance Rate Limiting at Databricks",
+          "url": "https://blog.bytebytego.com/p/high-performance-rate-limiting-at"
+        },
+        {
+          "title": "Hello Interview: Rate Limiter (low-level design)",
+          "url": "https://www.hellointerview.com/learn/low-level-design/problem-breakdowns/rate-limiter"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "rate-limiter",
+        "token-bucket",
+        "redis"
+      ]
+    },
+    {
+      "id": "arch-sdi-notification-system",
+      "level": "mid",
+      "question": "Zaprojektuj system powiadomień (push, SMS, e-mail).",
+      "questionEn": "Design a notification system (push, SMS, email).",
+      "answer": "**Wymagania**: wysyłka powiadomień różnymi kanałami (iOS APNs, Android FCM, SMS przez Twilio, e-mail przez SES/SendGrid), powiadomienia transakcyjne (reset hasła — szybko) i marketingowe (masowe, mogą poczekać), preferencje użytkownika (opt-out, ciche godziny), szablony, śledzenie statusu (wysłane/dostarczone/otwarte), brak duplikatów, skala np. 10 mln/dzień z pikami kampanii.\n\n**Architektura**:\n1. Serwisy wywołujące → **Notification API** (walidacja, idempotency key, zapis żądania).\n2. Wzbogacenie: pobranie preferencji, kontaktów (tokeny urządzeń, e-mail), renderowanie szablonu, sprawdzenie opt-out i rate limitów per użytkownik.\n3. **Kolejki per kanał** (i per priorytet) → **workery** kanałowe wołające zewnętrznych providerów.\n4. Retry z backoffem, **DLQ**, fallback na drugiego providera, circuit breaker per provider.\n5. Statusy i webhooki od providerów → baza statusów/analityka.\n\n**Deep dive**: oddzielenie priorytetów (transakcyjne nie mogą czekać za kampanią na 5 mln odbiorców — osobne kolejki/workery), deduplikacja (at-least-once kolejek → idempotency key per powiadomienie i kanał), rate limiting (limity providerów, nie spamuj użytkownika), planowanie (scheduled notifications), unieważnione tokeny urządzeń (czyszczenie po błędzie APNs/FCM), bezpieczeństwo (nie wysyłaj wrażliwych danych w push). Fan-out kampanii: batch job generujący wiadomości partiami.",
+      "followUps": [
+        "Jak zagwarantujesz, że użytkownik nie dostanie tego samego SMS-a dwa razy?",
+        "Jak obsłużysz kampanię do 10 mln użytkowników bez blokowania powiadomień transakcyjnych?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "ByteByteGo: System Design Interview Books Vol 1 vs Vol 2",
+          "url": "https://blog.bytebytego.com/p/system-design-interview-books-volume"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "notifications",
+        "queues"
+      ]
+    },
+    {
+      "id": "arch-sdi-chat",
+      "level": "mid",
+      "question": "Zaprojektuj system czatu (1:1 i grupowego) jak WhatsApp/Messenger.",
+      "questionEn": "Design a chat system (1:1 and group) like WhatsApp/Messenger.",
+      "answer": "**Wymagania**: wiadomości 1:1 i w grupach (np. do 500 osób), dostarczanie w czasie rzeczywistym, historia, status online/presence, potwierdzenia (wysłane/dostarczone/przeczytane), wiele urządzeń, wiadomości do offline'owych użytkowników (push). Niska latencja, wiadomości nie mogą ginąć, kolejność w obrębie konwersacji.\n\n**Komunikacja**: **WebSocket** (lub MQTT na mobile) — trwałe, dwukierunkowe połączenie z **chat/gateway serverem**. Serwery są stateful (trzymają połączenia), więc potrzebny jest **rejestr sesji** (user → serwer, w Redisie) lub pub/sub między serwerami.\n\n**Przepływ**: nadawca → gateway → chat service: nadaje ID (sortowalne, np. Snowflake/sekwencja per konwersacja), **zapisuje** wiadomość (trwałość przed potwierdzeniem) → ack do nadawcy → routing do serwerów odbiorców → push do online, a dla offline — push notification; przy ponownym połączeniu klient **synchronizuje** od ostatniego znanego ID (cursor).\n\n**Storage**: wiadomości to ogromny wolumen zapisów, dostęp \"ostatnie N w konwersacji\" → wide-column (Cassandra/ScyllaDB, HBase) z partycją = `conversation_id`, clustering = `message_id`. Metadane (użytkownicy, grupy) — relacyjna baza.\n\n**Deep dive**: grupy (fan-out na zapisie do skrzynek członków vs odczyt z jednej partycji konwersacji), presence (heartbeaty, TTL w Redisie, ograniczanie fan-outu statusów), kolejność i deduplikacja (client-generated message ID), multi-device sync, szyfrowanie end-to-end (protokół Signal — serwer nie widzi treści), skalowanie połączeń (miliony WebSocketów — event-driven serwery, LB z obsługą długich połączeń).",
+      "followUps": [
+        "Jak zapewnisz kolejność wiadomości w konwersacji?",
+        "Jak zaprojektujesz status 'przeczytane' w grupie 500 osób?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: System Design Problem Breakdowns",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/overview"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "chat",
+        "websocket",
+        "cassandra"
+      ]
+    },
+    {
+      "id": "arch-sdi-news-feed",
+      "level": "mid",
+      "question": "Zaprojektuj news feed (np. Facebook/Twitter timeline).",
+      "questionEn": "Design a news feed (e.g. Facebook/Twitter timeline).",
+      "answer": "**Wymagania**: publikowanie postów, feed z postami obserwowanych osób (chronologiczny lub rankowany), paginacja, niska latencja odczytu (< 200 ms), bardzo read-heavy. Eventual consistency akceptowalna (post może pojawić się po kilku sekundach).\n\n**Kluczowy problem — fan-out**:\n- **Fan-out on write (push)**: przy publikacji post ID jest dopisywany do precomputed feedu każdego followera (np. lista w Redisie, ostatnie ~800 ID). Odczyt jest bardzo szybki. Problem: **celebryci** z milionami followerów → miliony zapisów na jeden post, opóźnienia; marnowanie pracy dla nieaktywnych użytkowników.\n- **Fan-out on read (pull)**: feed składany przy odczycie z postów obserwowanych osób. Brak kosztu zapisu, ale wolny odczyt (scatter-gather).\n- **Hybryda** (praktyka): push dla zwykłych użytkowników, **pull dla celebrytów** (ich posty dociągane przy odczycie i scalane), push tylko do aktywnych użytkowników.\n\n**Architektura**: Post Service (zapis posta do bazy + obiekt mediów do S3/CDN) → zdarzenie do kolejki → **Fan-out workers** → Feed cache (Redis listy/sorted sets per user). Feed Service: pobiera ID z cache, **hydratuje** posty i autorów (cache obiektów), łączy z postami celebrytów, ranking, paginacja **cursorem** (nie offset).\n\n**Deep dive**: ranking (ML, cechy zaangażowania — osobny serwis), usuwanie/edycja posta (feedy trzymają ID, hydratacja pokaże aktualny stan lub odfiltruje), cold start feedu po długiej nieobecności (odbuduj pullem), liczniki polubień (sharded counters).",
+      "followUps": [
+        "Jak obsłużysz użytkownika obserwującego 5 000 kont?",
+        "Jak zrealizujesz paginację feedu, gdy w międzyczasie pojawiają się nowe posty?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: System Design Problem Breakdowns",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/overview"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "ByteByteGo: System Design Interview Books Vol 1 vs Vol 2",
+          "url": "https://blog.bytebytego.com/p/system-design-interview-books-volume"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "news-feed",
+        "fan-out",
+        "caching"
+      ]
+    },
+    {
+      "id": "arch-sdi-autocomplete",
+      "level": "mid",
+      "question": "Zaprojektuj autouzupełnianie wyszukiwania (search autocomplete / typeahead).",
+      "questionEn": "Design search autocomplete (typeahead).",
+      "answer": "**Wymagania**: dla wpisanego prefiksu zwrócić top-K (np. 5–10) podpowiedzi rankowanych popularnością, **bardzo niska latencja** (< 100 ms, bo odpala się przy każdym znaku), ogromny ruch odczytów, dane mogą być nieco nieaktualne (aktualizacje co godzinę/dzień są OK).\n\n**Struktura danych**: **trie** (drzewo prefiksowe), w którym każdy węzeł przechowuje **zprekomputowaną listę top-K** podpowiedzi dla danego prefiksu — odczyt to O(długość prefiksu), bez przeszukiwania poddrzewa. Alternatywy: tabela `prefix → top-K` w KV store (Redis), Elasticsearch completion suggester (FST).\n\n**Architektura**:\n- **Ścieżka odczytu**: klient (debounce ~100–300 ms, cache w przeglądarce, anulowanie poprzednich żądań) → CDN/cache dla popularnych prefiksów → Autocomplete Service z trie w pamięci (replikowany; shardowany po zakresach prefiksów, gdy nie mieści się w RAM).\n- **Ścieżka zapisu/agregacji** (offline): logi zapytań → Kafka → agregacja częstotliwości (batch Spark lub stream z oknami czasowymi, z wygaszaniem starych trendów) → budowa nowego trie → atomowa podmiana (blue/green).\n\n**Deep dive**: trendy w czasie rzeczywistym (osobna szybka ścieżka strumieniowa), personalizacja (mieszanie globalnych z historią użytkownika), filtrowanie treści niepożądanych, wielojęzyczność i literówki (fuzzy matching), sharding nierównomierny (prefiks \"a\" vs \"zx\").",
+      "followUps": [
+        "Jak zapobiegniesz zalewaniu backendu żądaniami przy szybkim pisaniu?",
+        "Jak sharding trie poradzi sobie z nierównym rozkładem prefiksów?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "ByteByteGo: System Design Interview Books Vol 1 vs Vol 2",
+          "url": "https://blog.bytebytego.com/p/system-design-interview-books-volume"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "autocomplete",
+        "trie",
+        "search"
+      ]
+    },
+    {
+      "id": "arch-sdi-file-storage",
+      "level": "mid",
+      "question": "Zaprojektuj system przechowywania i synchronizacji plików (Dropbox/Google Drive).",
+      "questionEn": "Design a file storage and sync system (Dropbox/Google Drive).",
+      "answer": "**Wymagania**: upload/download plików (do kilku GB), synchronizacja między urządzeniami, wersjonowanie, udostępnianie, praca offline. Trwałość danych krytyczna, duży storage, nierówne łącza.\n\n**Kluczowe decyzje**:\n- **Rozdzielenie metadanych i treści**: metadane (pliki, foldery, wersje, uprawnienia, lista chunków) w bazie relacyjnej (spójność, transakcje); treść w **object storage** (S3/GCS).\n- **Chunking**: plik dzielony na bloki (np. 4 MB), każdy identyfikowany **hashem treści** (content-addressable). Zalety: wznawialny i równoległy upload, **delta sync** (po edycji wysyłasz tylko zmienione chunki), **deduplikacja** (ten sam chunk przechowywany raz).\n- **Presigned URLs**: klient uploaduje/downloaduje bezpośrednio do S3, z pominięciem serwerów aplikacji (multipart upload).\n\n**Przepływ uploadu**: klient liczy hashe chunków → pyta serwer, których brakuje → uploaduje brakujące przez presigned URL → commit nowej wersji metadanych (transakcja) → zdarzenie zmiany.\n\n**Synchronizacja**: inne urządzenia dostają powiadomienie (WebSocket/long polling) lub pytają o zmiany od kursora (`changes since version X`) → pobierają metadane → ściągają brakujące chunki.\n\n**Deep dive**: konflikty przy edycji offline na dwóch urządzeniach (tworzenie \"conflicted copy\" lub wersjonowanie, nie cicha nadpisówka), garbage collection nieużywanych chunków (reference counting), szyfrowanie, CDN dla popularnych udostępnionych plików, limity i quota.",
+      "followUps": [
+        "Jak zrealizujesz wznowienie przerwanego uploadu 5 GB pliku?",
+        "Jak bezpiecznie usuwać chunki współdzielone przez wiele plików?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: System Design Problem Breakdowns",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/overview"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "file-storage",
+        "chunking",
+        "object-storage"
+      ]
+    },
+    {
+      "id": "arch-sdi-web-crawler",
+      "level": "mid",
+      "question": "Zaprojektuj web crawler.",
+      "questionEn": "Design a web crawler.",
+      "answer": "**Wymagania**: pobranie np. 1 mld stron/miesiąc (≈ 400 stron/s), ekstrakcja linków, przechowywanie treści, **uprzejmość** (robots.txt, limit żądań na domenę), odporność na pułapki, deduplikacja, priorytetyzacja, rozszerzalność.\n\n**Komponenty**:\n1. **Seed URLs** → **URL Frontier** — kolejka do odwiedzenia z dwoma wymiarami: **priorytet** (PageRank, świeżość) i **politeness** (osobne podkolejki per host, jeden worker na host naraz, opóźnienia między żądaniami).\n2. **Fetchery** (rozproszone workery) z cache DNS i cache robots.txt.\n3. **Parser** — ekstrakcja treści i linków, normalizacja URL.\n4. **Deduplikacja**: URL seen (Bloom filter/zbiór hashy URL), treść seen (hash lub **SimHash** dla near-duplicates).\n5. **Storage**: treść do object storage/HDFS, metadane do KV/bazy.\n6. Nowe URL-e wracają do frontiera.\n\n**Deep dive**: pułapki (nieskończone kalendarze, generowane URL-e — limity głębokości i liczby stron per domena), recrawl (strony zmieniają się z różną częstotliwością — adaptacyjne harmonogramy), renderowanie JS (headless browser — drogie, selektywnie), partycjonowanie frontiera po hoście (consistent hashing), checkpointing stanu, awarie workerów.",
+      "followUps": [
+        "Jak zapewnisz, że crawler nie przeciąży małego serwisu?",
+        "Jak wykryjesz strony prawie identyczne?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "ByteByteGo: System Design Interview Books Vol 1 vs Vol 2",
+          "url": "https://blog.bytebytego.com/p/system-design-interview-books-volume"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "web-crawler",
+        "bloom-filter"
+      ]
+    },
+    {
+      "id": "arch-sdi-payment-system",
+      "level": "senior",
+      "question": "Zaprojektuj system płatności (np. checkout e-commerce integrujący się z PSP).",
+      "questionEn": "Design a payment system (e.g. e-commerce checkout integrating with a PSP).",
+      "answer": "**Wymagania**: przyjęcie płatności za zamówienie przez zewnętrznego PSP (Stripe, Adyen, PayU), zwroty, wypłaty dla sprzedawców, **nigdy podwójne obciążenie**, **nigdy utrata pieniędzy**, pełny audyt, zgodność (PCI DSS — nie przechowuj numerów kart; tokenizacja/hosted fields po stronie PSP). Poprawność > latencja; wolumen zwykle umiarkowany.\n\n**Komponenty**:\n- **Payment Service** — tworzy `PaymentIntent`/payment order ze stanem (`CREATED → PENDING → SUCCEEDED/FAILED`), wywołuje PSP z **idempotency key**,\n- **Payment Executor / PSP adapter** — integracja, mapowanie błędów,\n- **Ledger** — **double-entry bookkeeping**: każda operacja to zbalansowane wpisy debet/kredyt, append-only (niezmienne; korekty to nowe wpisy),\n- **Wallet/balance** sprzedawców, **Reconciliation** — porównanie wewnętrznego ledgera z raportami rozliczeniowymi PSP/banku (codzienny batch), wykrywanie rozbieżności.\n\n**Deep dive**:\n- **Idempotencja end-to-end**: od kliknięcia klienta (klucz per checkout), przez Payment Service, po PSP (przekazany idempotency key).\n- **Niepewny wynik** (timeout przy wywołaniu PSP): nie zakładaj porażki — status `UNKNOWN`, odpytanie PSP o status/oczekiwanie na **webhook**, retry z tym samym kluczem.\n- **Webhooki**: weryfikacja podpisu, idempotentna obsługa, mogą przyjść poza kolejnością (maszyna stanów odrzuca nielegalne przejścia).\n- Spójność z zamówieniem: saga (zamówienie ↔ płatność ↔ magazyn) + outbox; kompensacja = zwrot.\n- Silna spójność i transakcje ACID w bazie relacyjnej dla ledgera; kwoty jako integer w najmniejszej jednostce + waluta (nigdy float).\n- Bezpieczeństwo, fraud detection, 3-D Secure (asynchroniczny przepływ z przekierowaniem).",
+      "followUps": [
+        "Co zrobisz, gdy PSP odpowie timeoutem na żądanie obciążenia?",
+        "Dlaczego ledger powinien być append-only?"
+      ],
+      "links": [
+        {
+          "title": "Stripe: Designing robust and predictable APIs with idempotency",
+          "url": "https://stripe.com/blog/idempotency"
+        },
+        {
+          "title": "microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        },
+        {
+          "title": "microservices.io: Transactional outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "payments",
+        "idempotency",
+        "ledger"
+      ]
+    },
+    {
+      "id": "arch-sdi-ride-sharing",
+      "level": "senior",
+      "question": "Zaprojektuj system przejazdów (Uber/Bolt): lokalizacja kierowców i dopasowanie.",
+      "questionEn": "Design a ride-sharing system (Uber/Bolt): driver location and matching.",
+      "answer": "**Wymagania**: pasażer zamawia przejazd i widzi kierowców w pobliżu, system dopasowuje najbliższego dostępnego kierowcę, śledzenie przejazdu na żywo, wycena (ETA, cena dynamiczna), płatność. Skala: np. milion aktywnych kierowców wysyłających lokalizację co 4 s → **~250k aktualizacji/s**.\n\n**Lokalizacja**: aktualizacje lokalizacji to strumień efemerycznych danych o wysokim wolumenie — **nie do relacyjnej bazy** z indeksem przy każdym zapisie. Przechowuj w pamięci w indeksie przestrzennym: **geohash** (prefiks = komórka), **H3** (heksagony Ubera) lub **quadtree**; np. Redis GEO (`GEOADD`/`GEOSEARCH`) shardowany po regionie/komórce. Historia tras asynchronicznie do Kafki → storage do analityki.\n\n**Matching**: zapytanie \"dostępni kierowcy w promieniu R\" → kandydaci z komórki i sąsiednich → ranking po **ETA** (routing po grafie dróg, nie odległość w linii prostej) → oferta dla kierowcy z timeoutem (np. 10 s) → przy odrzuceniu kolejny kandydat.\n\n**Deep dive**:\n- **Zapobieganie podwójnemu przypisaniu**: kierowca może dostać tylko jedną ofertę naraz — rozproszony lock/lease z TTL na kierowcę lub warunkowa aktualizacja stanu (`AVAILABLE → OFFERED` atomowo), analogicznie jak rezerwacja miejsc w Ticketmaster.\n- Komunikacja w czasie rzeczywistym z aplikacjami (WebSocket/push), obsługa słabego zasięgu.\n- Maszyna stanów przejazdu, trwała i audytowalna (spory, płatności).\n- Partycjonowanie po geografii (miasta są w dużej mierze niezależne), hot spots (lotnisko, koncert), surge pricing liczony strumieniowo per komórka.",
+      "followUps": [
+        "Dlaczego nie zapisywać każdej aktualizacji lokalizacji do PostgreSQL z PostGIS?",
+        "Jak zagwarantujesz, że kierowca nie dostanie dwóch przejazdów jednocześnie?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: Design Uber",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/uber"
+        },
+        {
+          "title": "Hello Interview: Design Ticketmaster",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/ticketmaster"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "ride-sharing",
+        "geospatial",
+        "geohash"
+      ]
+    },
+    {
+      "id": "arch-sdi-ticket-booking",
+      "level": "senior",
+      "question": "Zaprojektuj system rezerwacji biletów (Ticketmaster) odporny na ogromny ruch przy starcie sprzedaży.",
+      "questionEn": "Design a ticket booking system (Ticketmaster) that handles huge traffic spikes at sale start.",
+      "answer": "**Wymagania**: przeglądanie wydarzeń i mapy miejsc, rezerwacja konkretnego miejsca na czas płatności (np. 10 min), **żadne miejsce nie może być sprzedane dwa razy**, ogromny pik przy starcie popularnej sprzedaży (miliony użytkowników na ~50k miejsc), uczciwość.\n\n**Rezerwacja (kluczowy deep dive)**:\n- Złe: zwykły `SELECT` + `UPDATE` bez blokady (race condition); długie trzymanie locka w bazie przez czas płatności.\n- Dobre: stan miejsca `AVAILABLE → RESERVED(until) → SOLD`; **atomowa warunkowa zmiana** (`UPDATE seats SET status='RESERVED', reserved_until=now()+10min, user_id=$u WHERE id=$s AND (status='AVAILABLE' OR reserved_until < now())`) lub optimistic locking z wersją. Alternatywnie lock z TTL w Redisie (wygasa sam po upływie czasu) + źródło prawdy w bazie przy finalizacji sprzedaży.\n- Finalizacja po potwierdzeniu płatności (webhook PSP) — idempotentna; wygasła rezerwacja wraca do puli.\n\n**Obsługa piku**:\n- **Virtual waiting room** — kolejka wpuszczająca użytkowników partiami (token dostępu), chroni backend i daje sprawiedliwość.\n- Statyczne dane (opis wydarzenia, mapa) przez CDN/cache; dostępność miejsc w cache z krótkim TTL lub push przez SSE/WebSocket.\n- Rate limiting, ochrona przed botami.\n- Skalowanie zapisów: partycjonowanie po wydarzeniu/sekcji; jedno wydarzenie to hot partition — kolejka zapisów per wydarzenie lub sekcje rozdzielone na shardy.\n\nSenior podkreśla: silna spójność dla rezerwacji miejsca (CP), eventual consistency dla przeglądania dostępności; i projektuje degradację (lepsza kolejka niż awaria).",
+      "followUps": [
+        "Lock w Redisie czy warunkowy UPDATE w bazie — trade-offy?",
+        "Jak zaprojektujesz uczciwy waiting room?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: Design Ticketmaster",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/ticketmaster"
+        },
+        {
+          "title": "Martin Kleppmann: How to do distributed locking",
+          "url": "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "booking",
+        "concurrency",
+        "waiting-room"
+      ]
+    },
+    {
+      "id": "arch-sdi-video-streaming",
+      "level": "senior",
+      "question": "Zaprojektuj platformę wideo (YouTube/Netflix): upload, transkodowanie, streaming.",
+      "questionEn": "Design a video platform (YouTube/Netflix): upload, transcoding, streaming.",
+      "answer": "**Wymagania**: upload dużych plików, przetwarzanie do wielu rozdzielczości/kodeków, płynne odtwarzanie na różnych urządzeniach i łączach, globalny zasięg, ogromny egress (dominujący koszt), metadane, wyszukiwanie, liczniki wyświetleń.\n\n**Upload**: resumable multipart upload bezpośrednio do object storage (presigned URL) → zdarzenie → pipeline przetwarzania.\n\n**Transkodowanie**: plik dzielony na segmenty (np. GOP-y), przetwarzane **równolegle** przez workery (DAG zadań: walidacja → podział → transkodowanie do drabinki bitrate'ów, np. 240p–4K, H.264/VP9/AV1 → miniaturki → napisy → pakowanie) — orkiestracja (Step Functions/Temporal/własny scheduler z kolejką), retry per zadanie, idempotentne kroki.\n\n**Streaming**: **adaptive bitrate (HLS/DASH)** — wideo w segmentach 2–10 s + manifest; odtwarzacz wybiera jakość na podstawie przepustowości. Segmenty serwowane przez **CDN** (dla największych platform — własne CDN w sieciach ISP, np. Netflix Open Connect). Popularne treści pre-pozycjonowane na brzegu, długi ogon z originu.\n\n**Metadane i reszta**: metadane w bazie (sharding po video_id), cache; wyszukiwanie w Elasticsearch; liczniki wyświetleń przez strumień zdarzeń z agregacją (nie `UPDATE views = views + 1` na każde wyświetlenie); DRM i signed URLs dla treści płatnych.\n\n**Live streaming** (wariant): ingest RTMP/SRT → transkodowanie w czasie rzeczywistym → krótkie segmenty (LL-HLS) → CDN; kompromis opóźnienie vs stabilność.",
+      "followUps": [
+        "Jak obniżyć koszt egressu przy rosnącej oglądalności?",
+        "Czym różni się architektura live streamingu od VOD?"
+      ],
+      "links": [
+        {
+          "title": "ByteByteGo: Design a Live Streaming System",
+          "url": "https://blog.bytebytego.com/p/ep139-design-a-live-streaming-system"
+        },
+        {
+          "title": "Cloudflare: What is a CDN?",
+          "url": "https://cloudflare.com/learning/cdn"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "video",
+        "cdn",
+        "transcoding"
+      ]
+    },
+    {
+      "id": "arch-sdi-leaderboard-topk",
+      "level": "senior",
+      "question": "Zaprojektuj ranking/leaderboard w czasie rzeczywistym oraz system 'top-K' (np. najpopularniejsze hashtagi).",
+      "questionEn": "Design a real-time leaderboard and a 'top-K' system (e.g. trending hashtags).",
+      "answer": "**Leaderboard (gra, miliony graczy)**: **Redis Sorted Set** (`ZADD`, `ZINCRBY`, `ZREVRANK`, `ZREVRANGE`) — operacje O(log N), ranking gracza i top-100 w milisekundach. Trwałość: źródło prawdy w bazie (historia wyników), Redis jako indeks rankingowy odbudowywalny. Skala ponad jeden węzeł: shardowanie po zakresach wyniku (top-K = scalenie z najwyższych shardów) lub osobne leaderboardy per region/sezon/liga; dokładny globalny rank dla gracza z miejsca 3 mln rzadko jest potrzebny — można przybliżać (histogram wyników → percentyl).\n\n**Top-K trending (strumień milionów zdarzeń/s)**:\n- dokładne liczenie wszystkich kluczy jest zbyt drogie → **algorytmy aproksymacyjne**: **Count-Min Sketch** (szacunek częstotliwości w stałej pamięci) + min-heap top-K, albo Space-Saving / Misra-Gries (heavy hitters),\n- **okna czasowe** (tumbling/sliding, np. ostatnie 5 min, 1 h) — stream processing (Flink, Kafka Streams): lokalna agregacja per partycja → globalne scalenie top-K,\n- architektura **Lambda/Kappa**: szybka ścieżka przybliżona + wolna ścieżka batch z dokładnymi wynikami,\n- \"trending\" ≠ \"najczęstsze\" — porównanie z bazową częstotliwością (wzrost względny).\n\nSenior powinien jawnie przyjąć kompromis dokładność vs koszt i uzasadnić, gdzie przybliżenie jest akceptowalne biznesowo.",
+      "followUps": [
+        "Jak działa Count-Min Sketch i dlaczego zawyża, a nie zaniża wyniki?",
+        "Jak liczyć top-K w przesuwnym oknie 1 h?"
+      ],
+      "links": [
+        {
+          "title": "ByteByteGo: 12 Algorithms for System Design Interviews",
+          "url": "https://blog.bytebytego.com/p/ep150-12-algorithms-for-system-design"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "leaderboard",
+        "top-k",
+        "streaming",
+        "redis"
+      ]
+    },
+    {
+      "id": "arch-sdi-distributed-cache-design",
+      "level": "senior",
+      "question": "Zaprojektuj rozproszony cache klucz-wartość (jak Redis Cluster/Memcached).",
+      "questionEn": "Design a distributed key-value cache (like Redis Cluster/Memcached).",
+      "answer": "**Wymagania**: `get/set/delete` z TTL, latencja sub-ms, skalowanie poziome do setek GB–TB, wysoka dostępność, eviction przy braku pamięci.\n\n**Węzeł**: hashmapa w pamięci + polityka **eviction** (LRU/LFU — np. przybliżone LRU przez próbkowanie jak w Redisie), TTL (lazy expiration przy odczycie + okresowe aktywne czyszczenie), wydajny model wątkowy (event loop/epoll lub wątki per rdzeń z partycjonowaniem), zarządzanie fragmentacją pamięci (slab allocator w Memcached).\n\n**Dystrybucja**: **consistent hashing z vnodes** lub stałe **hash slots** (Redis Cluster: 16 384 sloty przypisane do węzłów). Routing: klient zna mapę (smart client), proxy (Twemproxy, Envoy) lub przekierowania (`MOVED`).\n\n**Dostępność**: replikacja primary → replica per shard (asynchroniczna — możliwa utrata ostatnich zapisów przy failoverze, akceptowalne dla cache), detekcja awarii (gossip lub zewnętrzny koordynator), automatyczny failover z kworum.\n\n**Deep dive**: rebalancing przy dodaniu węzła (migracja slotów bez przestoju), hot keys (replikacja kluczy, cache L1 u klienta), duże wartości (limit rozmiaru), thundering herd po restarcie (warming), multi-get rozproszony po shardach (pipelining), spójność z bazą (cache-aside + invalidacja). Cache to nie baza — klienci muszą tolerować miss i utratę danych.",
+      "followUps": [
+        "Jak Redis implementuje przybliżone LRU?",
+        "Co się stanie z danymi przy failoverze z asynchroniczną replikacją?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Consistent hashing",
+          "url": "https://en.wikipedia.org/wiki/Consistent_hashing"
+        },
+        {
+          "title": "Azure: Caching guidance",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "distributed-cache",
+        "consistent-hashing",
+        "redis"
+      ]
+    },
+    {
+      "id": "arch-sdi-senior-expectations",
+      "level": "senior",
+      "question": "Czym różni się oczekiwanie wobec seniora na rozmowie system design od oczekiwań wobec mida?",
+      "questionEn": "How do expectations for a senior differ from a mid-level engineer in a system design interview?",
+      "answer": "**Mid**: potrafi samodzielnie przejść przez framework, zaprojektować działający high-level design, poprawnie użyć podstawowych klocków (cache, kolejka, replika, load balancer) i wyjaśnić podstawowe trade-offy, gdy rekruter o nie zapyta.\n\n**Senior** dodatkowo:\n- **prowadzi rozmowę** — sam proponuje, które obszary są najbardziej ryzykowne i warte deep dive, zarządza czasem,\n- **proaktywnie identyfikuje problemy**: wąskie gardła, single points of failure, hot keys, wyścigi, przypadki brzegowe (co jeśli płatność timeoutuje?), zanim rekruter o nie zapyta,\n- mówi o **trade-offach z liczbami** i alternatywach (\"mógłbym użyć X, ale przy naszym stosunku odczytów do zapisów Y jest lepsze, bo...\"),\n- zna **mechanikę pod spodem** (jak działa replikacja, dlaczego Kafka gwarantuje kolejność tylko w partycji, co daje izolacja w bazie),\n- uwzględnia **operacje**: monitoring, alerting, deployment, migracje danych, wersjonowanie, koszty, bezpieczeństwo, ewolucję systemu w czasie,\n- **upraszcza** — zaczyna od najprostszego rozwiązania spełniającego wymagania i dokłada złożoność tylko z uzasadnieniem (anty-wzorzec: rysowanie Kafki, Kubernetesa i 12 mikroserwisów dla 100 RPS).\n\nNa poziomie staff dochodzi wpływ organizacyjny: dopasowanie do zespołów, etapowanie dostarczania, ryzyka migracji.",
+      "followUps": [
+        "Jakie są najczęstsze czerwone flagi na rozmowie system design?",
+        "Jak przyznać się, że nie znasz danej technologii, nie tracąc punktów?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: How to Prepare for System Design Interviews",
+          "url": "https://www.hellointerview.com/learn/system-design/in-a-hurry/how-to-prepare"
+        },
+        {
+          "title": "Hello Interview: System Design Problem Breakdowns",
+          "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/overview"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "seniority",
+        "communication"
+      ]
+    },
+    {
+      "id": "arch-sdi-common-mistakes",
+      "level": "mid",
+      "question": "Jakie są najczęstsze błędy kandydatów na rozmowach system design?",
+      "questionEn": "What are the most common candidate mistakes in system design interviews?",
+      "answer": "- **Brak wymagań** — rysowanie od razu, bez ustalenia skali, priorytetów i zakresu.\n- **Buzzword-driven design** — mikroserwisy, Kafka, Kubernetes, sharding bez uzasadnienia w liczbach.\n- **Brak trade-offów** — \"użyję MongoDB\" bez \"dlaczego\" i \"co tracę\".\n- **Zbyt szczegółowo za wcześnie** — 20 minut o schemacie tabeli, a brak high-level designu.\n- **Ignorowanie awarii** — co jeśli cache/baza/zewnętrzne API padnie? Brak timeoutów, retry, idempotentności.\n- **Pojedyncze punkty awarii** i brak replikacji.\n- **Złe szacunki** lub szacunki, które nie wpływają na żaden wybór.\n- **Milczenie** — rekruter ocenia proces myślowy; myśl na głos, sprawdzaj, czy idziesz w kierunku, który go interesuje.\n- **Upieranie się** przy pierwszym pomyśle mimo wskazówek rekrutera.\n- **Pomijanie modelu danych i API** — to fundament, który ujawnia luki w zrozumieniu.\n- **Udawanie wiedzy** o technologii — lepiej opisać wymagane właściwości (\"potrzebuję trwałego logu z kolejnością w partycji\") niż błędnie twierdzić coś o konkretnym produkcie.",
+      "followUps": [
+        "Jak zareagujesz, gdy rekruter podważy twój wybór bazy?",
+        "Jak przygotowujesz się do rozmów system design?"
+      ],
+      "links": [
+        {
+          "title": "Hello Interview: How to Prepare for System Design Interviews",
+          "url": "https://www.hellointerview.com/learn/system-design/in-a-hurry/how-to-prepare"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "system-design-interview",
+        "mistakes",
+        "communication"
+      ]
+    }
+  ]
+}

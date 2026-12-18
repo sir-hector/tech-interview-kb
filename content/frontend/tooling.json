@@ -1,0 +1,424 @@
+{
+  "domain": "frontend",
+  "category": "Tooling, bundlery i build",
+  "categorySlug": "tooling",
+  "questions": [
+    {
+      "id": "fe-tooling-what-bundler-does",
+      "level": "junior",
+      "question": "Po co nam bundler i co robi podczas builda?",
+      "questionEn": "Why do we need a bundler and what does it do during a build?",
+      "answer": "Bundler (Vite/Rollup, webpack, esbuild, Rspack, Parcel, Turbopack) zaczyna od **punktów wejścia**, rozwiązuje importy i buduje **graf zależności** wszystkich modułów (JS/TS, CSS, obrazy, JSON). Następnie: **transformuje** pliki (TS/JSX → JS, Sass → CSS, przez loadery/pluginy), usuwa nieużywany kod (**tree shaking**), dzieli kod na **chunki** (code splitting), **minifikuje**, dodaje **content hash** do nazw plików (cache busting), generuje **source mapy** i manifest assetów.\n\nDlaczego nadal potrzebny, skoro przeglądarki wspierają ES modules: setki/tysiące modułów jako osobne requesty to wolne ładowanie (waterfall importów), paczki npm często są w CommonJS, potrzebujemy transpilacji, optymalizacji i obsługi nie-JS assetów. W dev Vite serwuje natywne ESM (bez bundlowania kodu aplikacji – szybki start), a na produkcję bundluje.",
+      "followUps": [
+        "Czym jest content hash i po co?",
+        "Dlaczego Vite w dev nie bundluje kodu aplikacji?"
+      ],
+      "links": [
+        {
+          "title": "Vite: Why Vite (v7 docs)",
+          "url": "https://v7.vite.dev/guide/why"
+        },
+        {
+          "title": "MDN: JavaScript modules",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "bundlers"
+      ]
+    },
+    {
+      "id": "fe-tooling-esm-vs-cjs",
+      "level": "junior",
+      "question": "Czym różnią się ES modules od CommonJS?",
+      "questionEn": "What is the difference between ES modules and CommonJS?",
+      "answer": "**CommonJS** (Node historycznie): `require()`/`module.exports`, ładowanie **synchroniczne** i **dynamiczne** (require może być w if-ie, ścieżka może być wyliczana), eksport to **kopia wartości** obiektu exports w chwili wymagania, `this`/`__dirname` dostępne.\n\n**ES modules** (standard języka): `import`/`export`, **statyczna struktura** – importy na najwyższym poziomie, znane przed wykonaniem (umożliwia **tree shaking** i analizę), **live bindings** (import widzi aktualną wartość eksportu), ładowanie asynchroniczne, strict mode domyślnie, top-level `await`, dynamiczne `import()` zwracające Promise. W przeglądarce `<script type=\"module\">` (defer domyślnie).\n\nW Node typ modułu określa `\"type\": \"module\"` w `package.json` lub rozszerzenie `.mjs`/`.cjs`. Interop: ESM może importować CJS; CJS historycznie nie mógł synchronicznie `require()` ESM (nowsze Node pozwalają `require(esm)` dla modułów bez top-level await). Paczki biblioteczne publikują często oba formaty przez warunkowe `exports` (`import`/`require`), co niesie ryzyko *dual package hazard* (dwie instancje modułu).",
+      "example": "```json\n{\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": { \"import\": \"./dist/index.js\", \"require\": \"./dist/index.cjs\" }\n  },\n  \"sideEffects\": false\n}\n```",
+      "followUps": [
+        "Co to są live bindings?",
+        "Co to jest dual package hazard?"
+      ],
+      "links": [
+        {
+          "title": "MDN: JavaScript modules",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules"
+        },
+        {
+          "title": "Node.js Learn: Publishing a package (ESM/CJS)",
+          "url": "https://nodejs.org/learn/modules/publishing-a-package"
+        },
+        {
+          "title": "TypeScript: ESM/CJS Interoperability",
+          "url": "https://www.typescriptlang.org/docs/handbook/modules/appendices/esm-cjs-interop.html"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "modules",
+        "esm"
+      ]
+    },
+    {
+      "id": "fe-tooling-transpilation",
+      "level": "junior",
+      "question": "Czym jest transpilacja i czym różni się od polyfilli? Co to jest browserslist?",
+      "questionEn": "What is transpilation and how does it differ from polyfills? What is browserslist?",
+      "answer": "**Transpilacja** zamienia składnię nowszą/inną na starszą lub standardową JS: TS → JS (usunięcie typów), JSX → wywołania `jsx()`, optional chaining/klasy → odpowiedniki ES5 dla starych przeglądarek. Narzędzia: Babel, SWC (Rust), esbuild (Go), tsc. Uwaga: esbuild/SWC przy TS tylko **usuwają typy**, nie sprawdzają ich – type-check robi osobno `tsc --noEmit` (np. w CI).\n\n**Polyfill** dodaje brakujące **API w runtime** (`Array.prototype.at`, `Promise.withResolvers`, `structuredClone`) – składni nie da się polyfillować, API nie da się transpilować. Narzędzia: core-js (Babel `useBuiltIns: 'usage'`), polyfill-on-demand.\n\n**Browserslist** (`.browserslistrc` / pole w package.json, np. `> 0.5%, last 2 versions, not dead` lub baseline) to wspólna konfiguracja docelowych przeglądarek dla Babel, Autoprefixer, Lightning CSS, esbuild/Vite `build.target`. Im nowsze cele, tym mniej transpilacji i mniejszy bundle. Trend: **Baseline** (widely available) jako cel.",
+      "followUps": [
+        "Dlaczego esbuild nie sprawdza typów?",
+        "Jak cel przeglądarek wpływa na rozmiar bundla?"
+      ],
+      "links": [
+        {
+          "title": "Vite: Features",
+          "url": "https://vite.dev/guide/features"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "babel",
+        "transpilation"
+      ]
+    },
+    {
+      "id": "fe-tooling-linting-formatting",
+      "level": "junior",
+      "question": "Jak skonfigurować linting i formatowanie w projekcie (ESLint, Prettier, TypeScript) i jak wymusić je w zespole?",
+      "questionEn": "How do you set up linting and formatting (ESLint, Prettier, TypeScript) and enforce them in a team?",
+      "answer": "Role: **Prettier** (lub Biome) – formatowanie (styl kodu, bez dyskusji w code review); **ESLint** – jakość i potencjalne błędy (flat config `eslint.config.js`; `typescript-eslint` z regułami świadomymi typów, `eslint-plugin-react-hooks`, `jsx-a11y`, `import`/boundaries); **TypeScript** w trybie `strict` – typy jako najtańsza warstwa testów. Nie dubluj: wyłącz reguły stylistyczne ESLinta (`eslint-config-prettier`).\n\nEgzekwowanie: integracja z edytorem (format on save), **pre-commit hook** (husky/lefthook + lint-staged – tylko zmienione pliki), **CI** jako ostateczna bramka (`eslint .`, `prettier --check`, `tsc --noEmit`) blokująca merge, wspólna konfiguracja jako paczka w monorepo. Alternatywy szybsze: Biome (lint + format w Rust), oxlint.",
+      "followUps": [
+        "Dlaczego hook pre-commit nie wystarczy bez CI?",
+        "Jakie reguły ESLint uważasz za najważniejsze w React?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Rules of Hooks",
+          "url": "https://react.dev/reference/rules/rules-of-hooks"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "eslint",
+        "dx"
+      ]
+    },
+    {
+      "id": "fe-tooling-ci-pipeline",
+      "level": "junior",
+      "question": "Jak wygląda typowy pipeline CI dla aplikacji frontendowej?",
+      "questionEn": "What does a typical CI pipeline for a frontend app look like?",
+      "answer": "Kroki (zwykle równolegle, gdzie się da): (1) **install** z lockfile (`npm ci`/`pnpm install --frozen-lockfile`) z cache zależności; (2) **lint + format check**; (3) **type-check** (`tsc --noEmit`, `vue-tsc`); (4) **unit/integration tests** z raportem; (5) **build** produkcyjny (wykrywa błędy builda, mierzy rozmiar bundla – budżety); (6) **E2E** (Playwright) na preview deploymencie lub zbudowanej aplikacji, z shardingiem; (7) visual regression / a11y scan; (8) **preview deploy** per PR (Vercel, Netlify, własne środowiska) do review; (9) po merge – deploy na staging/produkcję, smoke testy, upload source map do Sentry.\n\nDobre praktyki: szybki feedback (najtańsze kroki najpierw, fail fast), cache (zależności, Turborepo/Nx remote cache, przeglądarki Playwright), uruchamianie tylko dotkniętych projektów w monorepo, zabezpieczenie sekretów, wymagane checki przed merge, Renovate/Dependabot do aktualizacji.",
+      "followUps": [
+        "Jak skrócić czas pipeline'u?",
+        "Co powinno blokować merge?"
+      ],
+      "links": [
+        {
+          "title": "Turborepo: Monorepo Handbook",
+          "url": "https://turborepo.dev/docs/handbook"
+        },
+        {
+          "title": "Playwright: Best Practices",
+          "url": "https://playwright.dev/docs/best-practices"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "ci"
+      ]
+    },
+    {
+      "id": "fe-tooling-tree-shaking-internals",
+      "level": "mid",
+      "question": "Jak działa tree shaking od środka i dlaczego czasem nie działa?",
+      "questionEn": "How does tree shaking work internally and why does it sometimes fail?",
+      "answer": "Tree shaking to eliminacja martwego kodu oparta na **statycznej analizie importów/eksportów ES modules**. Etapy (np. Rollup/webpack): (1) zbudowanie grafu modułów i ustalenie, które **eksporty są używane** (webpack: `usedExports` oznacza nieużywane eksporty, Rollup: analiza AST z śledzeniem powiązań między modułami – „mark live statements, shake the rest”); (2) pominięcie nieużywanych eksportów i całych modułów; (3) **minifier** (Terser, esbuild, SWC) usuwa resztę martwego kodu wewnątrz modułów (dead code elimination).\n\nKluczowy problem: **efekty uboczne**. Bundler nie może usunąć modułu/wyrażenia, którego wykonanie może mieć efekt uboczny (modyfikacja globali, polyfill, import CSS, rejestracja). Dlatego: pole **`\"sideEffects\": false`** (lub lista plików z efektami, np. `[\"*.css\"]`) w `package.json` biblioteki pozwala pomijać całe moduły, z których nic nie użyto; adnotacja **`/*#__PURE__*/`** przed wywołaniem informuje, że wywołanie jest bezpieczne do usunięcia, jeśli wynik nieużywany (stąd React.createElement/`jsx()` są tak oznaczane).\n\nDlaczego nie działa: **CommonJS** (dynamiczny – bundler nie wie, co jest używane), transpilacja ESM → CJS przez Babel (`modules: false` potrzebne), **barrel files** (`index.ts` re-eksportujące setki modułów bez `sideEffects: false` – wszystko się wciąga i spowalnia build), import całego obiektu (`import _ from 'lodash'` vs `lodash-es`/importy nazwane), dynamiczny dostęp do właściwości (`obj[key]`), klasy z efektami w static blocks, kod z top-level efektami. Weryfikacja: analizator bundla.",
+      "example": "```js\n// biblioteka: package.json\n{ \"sideEffects\": [\"*.css\"] }\n// kod: oznaczenie czystego wywołania\nexport const Button = /*#__PURE__*/ createComponent(\"button\");\n```",
+      "followUps": [
+        "Dlaczego barrel files szkodzą tree shakingowi i wydajności builda?",
+        "Co oznacza adnotacja __PURE__?"
+      ],
+      "links": [
+        {
+          "title": "webpack: Tree Shaking",
+          "url": "https://webpack.js.org/guides/tree-shaking/"
+        },
+        {
+          "title": "Rollup: FAQ",
+          "url": "https://rollupjs.org/faqs/"
+        },
+        {
+          "title": "Smashing Magazine: Tree-Shaking: A Reference Guide",
+          "url": "https://www.smashingmagazine.com/2021/05/tree-shaking-reference-guide"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "tree-shaking",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-tooling-code-splitting-strategies",
+      "level": "mid",
+      "question": "Jakie są strategie code splittingu i jak je dobrać?",
+      "questionEn": "What code splitting strategies exist and how do you choose them?",
+      "answer": "Cel: wysłać przy starcie **tylko JS potrzebny do pierwszego widoku**, resztę doładować później.\n\n1. **Route-based** – osobny chunk na trasę (`React.lazy`/`defineAsyncComponent`, automatycznie w Next.js/Nuxt). Największy zysk przy najmniejszym ryzyku – pierwszy wybór.\n2. **Component-based** – ciężkie komponenty pokazywane warunkowo: modal, edytor rich-text, wykresy, mapa, panel admina, emoji picker.\n3. **Interaction-based** – kod ładowany przy interakcji (klik „Eksportuj PDF” → `import('jspdf')`), lub przy hover/fokusie jako prefetch.\n4. **Viewport-based** – komponenty poniżej linii zgięcia ładowane przy pojawieniu się (`IntersectionObserver`, `client:visible` w Astro).\n5. **Vendor splitting** – wydzielenie rzadko zmieniających się zależności (react, router) do osobnego chunka dla lepszego cache między deployami (`splitChunks` w webpacku, `manualChunks`/`advancedChunks` w Rollup/Rolldown).\n6. **Feature flags / warianty** – kod nieaktywnych wariantów nie trafia do bundla startowego.\n\nTrade-offy: za drobne chunki = dużo requestów i waterfalli (chunk → jego zależności → dane), za duże = zbędny kod. Łagodzenie: **prefetch/preload** (`<link rel=\"modulepreload\">`, magic comments `webpackPrefetch`, prefetch linków w routerze), ładowanie kodu i danych równolegle, fallback z Suspense i obsługa `ChunkLoadError`. Mierz: coverage w DevTools (nieużyty JS), analizator bundla, Lighthouse „Reduce unused JavaScript”.",
+      "followUps": [
+        "Prefetch vs preload – różnica?",
+        "Jak uniknąć waterfalla chunk → dane?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Reduce JavaScript payloads with code splitting",
+          "url": "https://web.dev/articles/reduce-javascript-payloads-with-code-splitting"
+        },
+        {
+          "title": "web.dev Learn Performance: Code-split JavaScript",
+          "url": "https://web.dev/learn/performance/code-split-javascript"
+        },
+        {
+          "title": "webpack: import() and magic comments",
+          "url": "https://docs.webpack.js.org/api/module-methods/import"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "code-splitting",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-tooling-dynamic-import-chunking",
+      "level": "mid",
+      "question": "Jak bundler tworzy chunki z dynamicznego `import()` i jak można nimi sterować?",
+      "questionEn": "How does a bundler create chunks from dynamic `import()` and how can you control them?",
+      "answer": "Każde `import('./x')` to **punkt podziału**: bundler tworzy osobny **async chunk** z modułem `x` i jego zależnościami, które nie są już w chunku nadrzędnym. W runtime `import()` zwraca Promise; runtime bundlera (lub natywny ESM w Vite/Rollup) pobiera plik i wykonuje moduł. Zależności **współdzielone** przez kilka async chunków są wydzielane do wspólnych chunków (webpack `SplitChunksPlugin` wg reguł rozmiaru/liczby użyć; Rollup automatycznie tworzy shared chunki z modułów importowanych w wielu miejscach), żeby nie duplikować kodu.\n\nSterowanie:\n- **webpack magic comments**: `import(/* webpackChunkName: \"editor\" */ /* webpackPrefetch: true */ './Editor')` – nazwa chunka, `<link rel=\"prefetch\">` (idle, na przyszłą nawigację) lub `webpackPreload` (równolegle z rodzicem, ten sam widok); `webpackMode: \"lazy-once\"`, `webpackExports` do ograniczenia eksportów.\n- **Vite/Rollup**: `build.rollupOptions.output.manualChunks` (grupowanie modułów), Vite automatycznie dodaje **modulepreload** dla zależności async chunka, by uniknąć waterfalla.\n- **Dynamiczne ścieżki z szablonem** (`import(`./locales/${lang}.json`)`) – bundler tworzy chunk dla **każdego pasującego pliku** w katalogu (context module / glob) – uwaga na rozmiar; Vite: `import.meta.glob`.\n\nPułapki: magic comments usunięte przez transpilator, zbyt wiele małych chunków, zmiana kolejności chunków psuje cache, ten sam moduł importowany statycznie i dynamicznie (Vite ostrzega – dynamic import nic nie daje), `ChunkLoadError` po deployu (version skew).",
+      "example": "```ts\nconst Editor = lazy(() => import(/* webpackChunkName: \"editor\", webpackPrefetch: true */ \"./Editor\"));\n// Vite\nexport default defineConfig({\n  build: { rollupOptions: { output: { manualChunks: { react: [\"react\", \"react-dom\"] } } } },\n});\n```",
+      "followUps": [
+        "Co się stanie, gdy moduł jest importowany statycznie i dynamicznie?",
+        "Jak zaimportować dynamicznie tłumaczenia dla języka?"
+      ],
+      "links": [
+        {
+          "title": "webpack: import() and magic comments",
+          "url": "https://docs.webpack.js.org/api/module-methods/import"
+        },
+        {
+          "title": "webpack blog: <link rel=prefetch/preload> in webpack",
+          "url": "https://medium.com/webpack/link-rel-prefetch-preload-in-webpack-51a52358f84c"
+        },
+        {
+          "title": "web.dev: Reduce JavaScript payloads with code splitting",
+          "url": "https://web.dev/articles/reduce-javascript-payloads-with-code-splitting"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "code-splitting",
+        "webpack",
+        "vite"
+      ]
+    },
+    {
+      "id": "fe-tooling-vite-vs-webpack",
+      "level": "mid",
+      "question": "Czym Vite różni się od webpacka? Dlaczego dev server Vite jest szybki?",
+      "questionEn": "How does Vite differ from webpack? Why is Vite's dev server fast?",
+      "answer": "**webpack** w dev **bundluje całą aplikację** przed startem serwera i przy zmianach przebudowuje dotknięte części; przy dużych projektach start i HMR bywają wolne. Bardzo elastyczny (loadery, pluginy, Module Federation), dojrzały ekosystem; konfiguracja złożona. Rspack to kompatybilny zamiennik w Rust.\n\n**Vite** w dev: (1) **kod aplikacji serwowany jako natywne ES modules** – przeglądarka sama żąda modułów, Vite transformuje je *on demand* (tylko to, co aktualnie importowane na stronie), więc start nie zależy od rozmiaru aplikacji; (2) **pre-bundling zależności** (historycznie esbuild, w nowych wersjach Rolldown) – paczki z `node_modules` są raz konwertowane z CJS do ESM i łączone (np. `lodash-es` z setek plików w jeden), cache w `node_modules/.vite`; (3) **HMR po ESM** – po zmianie invaliduje tylko łańcuch do granicy HMR, czas niezależny od wielkości projektu; (4) zależności cache'owane mocno przez HTTP.\n\nNa produkcję Vite **bundluje** (Rollup, a docelowo **Rolldown** – Rust, kompatybilny z API Rollupa, zastępujący też esbuild), bo niebundlowane ESM w produkcji to waterfall importów. Historyczna niespójność dev (esbuild) vs prod (Rollup) to argument za Rolldown. Vite to też fundament wielu frameworków (Nuxt, SvelteKit, Astro, Remix/React Router, Vitest).",
+      "followUps": [
+        "Dlaczego Vite pre-bundluje zależności?",
+        "Czym jest Rolldown?"
+      ],
+      "links": [
+        {
+          "title": "Vite: Why Vite (v7 docs)",
+          "url": "https://v7.vite.dev/guide/why"
+        },
+        {
+          "title": "Vite: Dependency Pre-Bundling",
+          "url": "https://vite.dev/guide/dep-pre-bundling"
+        },
+        {
+          "title": "Vite: Features",
+          "url": "https://vite.dev/guide/features"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "vite",
+        "webpack"
+      ]
+    },
+    {
+      "id": "fe-tooling-source-maps",
+      "level": "mid",
+      "question": "Jak działają source mapy i jak bezpiecznie używać ich na produkcji?",
+      "questionEn": "How do source maps work and how do you use them safely in production?",
+      "answer": "Source mapa to plik JSON (format standaryzowany jako **ECMA-426**), który mapuje pozycje w kodzie wynikowym (zminifikowanym, transpilowanym, zbundlowanym) na pozycje w plikach źródłowych. Zawiera m.in. `sources`, opcjonalnie `sourcesContent`, `names` i pole **`mappings`** – zakodowane w **Base64 VLQ** segmenty (kolumna wynikowa, indeks źródła, linia i kolumna źródła, indeks nazwy), z delta-encodingiem, dzięki czemu plik jest zwarty. Przeglądarka znajduje mapę przez komentarz `//# sourceMappingURL=app.js.map` lub nagłówek HTTP `SourceMap`. DevTools i narzędzia błędów odtwarzają oryginalny stack trace i pozwalają debugować TS/JSX.\n\nProdukcja – opcje: (1) publiczne mapy (łatwy debug, ale ujawniasz kod źródłowy, komentarze, czasem ścieżki/sekrety wklejone w kodzie); (2) **hidden source maps** – generowane bez komentarza `sourceMappingURL` i **wysyłane tylko do Sentry/Datadog** (upload w CI, powiązanie z release), a nie serwowane publicznie; (3) mapy dostępne tylko z sieci wewnętrznej. W dev wybór typu mapy to trade-off szybkość vs dokładność (`eval-cheap-module-source-map` w webpacku). Pamiętaj: łańcuch transformacji (TS → Babel → minifier) musi przekazywać mapy dalej, inaczej mapowanie jest błędne.",
+      "followUps": [
+        "Czym są hidden source maps?",
+        "Dlaczego stack trace w Sentry bywa źle zmapowany?"
+      ],
+      "links": [
+        {
+          "title": "MDN Glossary: Source map",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Source_map"
+        },
+        {
+          "title": "web.dev: What are source maps?",
+          "url": "https://web.dev/articles/source-maps"
+        },
+        {
+          "title": "ECMA-426: Source map format specification",
+          "url": "https://tc39.es/ecma426/"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "source-maps",
+        "debugging"
+      ]
+    },
+    {
+      "id": "fe-tooling-esbuild-swc-rust-tooling",
+      "level": "mid",
+      "question": "Dlaczego narzędzia frontendowe przechodzą na Go/Rust (esbuild, SWC, Rolldown, Biome, oxc)?",
+      "questionEn": "Why is frontend tooling moving to Go/Rust (esbuild, SWC, Rolldown, Biome, oxc)?",
+      "answer": "Narzędzia w JS (Babel, webpack, Terser, ESLint) są ograniczone przez jednowątkowość Node, koszt GC i parsowania wielokrotnie tego samego kodu przez różne narzędzia. Narzędzia natywne są **10–100× szybsze** dzięki: kompilacji do kodu maszynowego, **równoległości** na wielu rdzeniach, efektywnemu zarządzaniu pamięcią, współdzielonemu AST w jednym przebiegu (parse raz, transform + minify).\n\nPrzykłady: **esbuild** (Go) – bundler/transpiler/minifier, używany przez Vite do transformacji TS/JSX; **SWC** (Rust) – zamiennik Babel w Next.js, Rspack; **Rspack** – webpack w Rust; **Turbopack** – bundler Next.js; **Rolldown** – Rollup w Rust (oparty o **oxc**) dla Vite; **Biome**/**oxlint** – lint + format; Lightning CSS – parsowanie/transformacja CSS.\n\nTrade-offy: trudniej pisać pluginy (pluginy w JS przez granicę FFI tracą część zysku), mniejsza elastyczność niż Babel (brak części eksperymentalnych transformacji, np. React Compiler wciąż jest pluginem Babel), nie wykonują type-checkingu TS (tylko usuwają typy – potrzebny `tsc`, który sam jest portowany do Go jako TypeScript 7 „Corsa”).",
+      "followUps": [
+        "Dlaczego esbuild nie robi type-checkingu?",
+        "Jaki jest koszt pluginów JS w bundlerze Rust?"
+      ],
+      "links": [
+        {
+          "title": "Vite: Why Vite (v7 docs)",
+          "url": "https://v7.vite.dev/guide/why"
+        },
+        {
+          "title": "Vite: Dependency Pre-Bundling",
+          "url": "https://vite.dev/guide/dep-pre-bundling"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "performance",
+        "rust"
+      ]
+    },
+    {
+      "id": "fe-tooling-hmr",
+      "level": "mid",
+      "question": "Jak działa Hot Module Replacement (HMR) i Fast Refresh?",
+      "questionEn": "How do Hot Module Replacement (HMR) and Fast Refresh work?",
+      "answer": "**HMR**: dev server obserwuje pliki; po zmianie przebudowuje/transformuje zmieniony moduł i przez WebSocket informuje klienta. Runtime HMR w przeglądarce pobiera nową wersję modułu i szuka **granicy HMR** – modułu, który zadeklarował, że umie przyjąć aktualizację (`import.meta.hot.accept()` w Vite, `module.hot.accept` w webpacku). Zmiana propaguje w górę grafu importów do najbliższej granicy; jeśli jej nie ma – pełne przeładowanie strony. Stan modułów niezmienionych zostaje zachowany.\n\n**React Fast Refresh** to granica HMR dla komponentów: plugin (Babel/SWC) rejestruje komponenty i sygnatury hooków; po edycji pliku zawierającego tylko komponenty React podmienia implementacje i **zachowuje state** (`useState`), jeśli sygnatura hooków się nie zmieniła (inaczej remount). Plik eksportujący także nie-komponenty powoduje propagację wyżej. Vue ma analogiczne HMR dla SFC (zmiana template = re-render bez utraty state).\n\nPułapki: efekty uboczne na poziomie modułu (subskrypcje, singletony) duplikują się przy HMR – trzeba `import.meta.hot.dispose`; klasy i anonimowe komponenty mogą tracić state.",
+      "followUps": [
+        "Dlaczego eksport stałej z pliku komponentu psuje Fast Refresh?",
+        "Co to jest granica HMR?"
+      ],
+      "links": [
+        {
+          "title": "Vite: Features",
+          "url": "https://vite.dev/guide/features"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "hmr",
+        "dx"
+      ]
+    },
+    {
+      "id": "fe-tooling-bundle-analysis",
+      "level": "senior",
+      "question": "Bundle aplikacji urósł o 300 KB po ostatnich zmianach. Jak to zdiagnozujesz i naprawisz?",
+      "questionEn": "Your app bundle grew by 300 KB after recent changes. How do you diagnose and fix it?",
+      "answer": "**Diagnoza**: (1) porównanie buildów przed/po (raport rozmiaru per chunk w CI – size-limit, statoscope, relative-ci); (2) **analizator bundla** (rollup-plugin-visualizer / `vite-bundle-visualizer`, webpack-bundle-analyzer, source-map-explorer) – treemap pokazuje, który moduł zajmuje miejsce i w którym chunku; (3) **dlaczego moduł trafił do bundla** – `whybundled`, statoscope, łańcuch importów; (4) Chrome DevTools Coverage – ile JS jest nieużywane przy starcie.\n\nTypowe przyczyny i naprawy: **nowa ciężka zależność** (moment z locale, lodash całość, ikony całego pakietu, chart.js) → lżejsza alternatywa (date-fns/Temporal, lodash-es z importami nazwanymi, import pojedynczych ikon), lazy import; **barrel file** wciągający cały pakiet/katalog → import bezpośredni, `sideEffects: false`, `optimizePackageImports` w Next.js; **duplikaty wersji** tej samej biblioteki (np. dwie wersje React Query przez zależność tranzytywną) → `npm ls`, dedupe, overrides/resolutions; **CJS zamiast ESM** w paczce → tree shaking nie działa, poszukaj wariantu ESM; **statyczny import zamiast dynamicznego** dla rzadko używanego komponentu → code splitting; **polyfille** dla zbyt starego browserslist; **przypadkowy import kodu serwerowego/dużych danych JSON** do klienta (np. przez `'use client'` w RSC); źle skonfigurowane `manualChunks` przenoszące moduły do chunka startowego.\n\nZapobieganie: budżety w CI blokujące PR, przegląd nowych zależności (bundlephobia/pkg-size), lint zakazujący importu całych bibliotek.",
+      "followUps": [
+        "Jak wykryć zduplikowane wersje biblioteki w bundlu?",
+        "Jak ustawić budżet rozmiaru w CI?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Reduce JavaScript payloads with tree shaking",
+          "url": "https://web.dev/articles/reduce-javascript-payloads-with-tree-shaking"
+        },
+        {
+          "title": "webpack: Tree Shaking",
+          "url": "https://webpack.js.org/guides/tree-shaking/"
+        },
+        {
+          "title": "web.dev Learn Performance: Code-split JavaScript",
+          "url": "https://web.dev/learn/performance/code-split-javascript"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "performance",
+        "bundle-size"
+      ]
+    },
+    {
+      "id": "fe-tooling-library-publishing",
+      "level": "senior",
+      "question": "Jak poprawnie zbudować i opublikować bibliotekę komponentów (formaty, typy, tree shaking, CSS)?",
+      "questionEn": "How do you correctly build and publish a component library (formats, types, tree shaking, CSS)?",
+      "answer": "1. **Format**: ESM jako główny (tree shaking), CJS tylko jeśli konsumenci go potrzebują (dual package hazard – unikaj stanu w module lub publikuj tylko ESM). Pole **`exports`** z warunkami (`types`, `import`, `require`, `default`) i podścieżkami (`./button`), `\"type\": \"module\"`.\n2. **Zachowanie struktury modułów** (`preserveModules` w Rollup / bundle-less build przez tsup/unbuild/Vite library mode) zamiast jednego wielkiego pliku – lepszy tree shaking i code splitting po stronie konsumenta.\n3. **`\"sideEffects\"`** – `false` lub lista (`[\"*.css\"]`), adnotacje `/*#__PURE__*/`.\n4. **Peer dependencies** dla `react`/`react-dom`/`vue` (nie bundluj frameworka – dwie instancje Reacta psują hooki), external w konfiguracji builda.\n5. **Typy** – `.d.ts` generowane przez `tsc`/`vite-plugin-dts`, pole `types` w `exports`, sprawdzenie przez `arethetypeswrong` i `publint`.\n6. **CSS** – osobny plik do importu przez konsumenta, CSS Modules skompilowane, CSS custom properties dla theming; unikanie runtime CSS-in-JS (problemy z RSC i wydajnością); dla RSC oznaczanie komponentów klienckich `'use client'` z zachowaniem dyrektyw w buildzie.\n7. **Target** – nowoczesny ES (nie transpiluj do ES5 – to decyzja aplikacji), bez polyfilli.\n8. **Wersjonowanie** semver z changesets, changelog, codemody dla breaking changes, testy na przykładowej aplikacji konsumenta (Vite, Next.js, SSR).",
+      "example": "```json\n{\n  \"name\": \"@acme/ui\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": { \"types\": \"./dist/index.d.ts\", \"import\": \"./dist/index.js\" },\n    \"./styles.css\": \"./dist/styles.css\"\n  },\n  \"sideEffects\": [\"*.css\"],\n  \"peerDependencies\": { \"react\": \">=18\", \"react-dom\": \">=18\" }\n}\n```",
+      "followUps": [
+        "Dlaczego react powinien być peerDependency?",
+        "Jak zachować dyrektywę 'use client' w zbundlowanej bibliotece?"
+      ],
+      "links": [
+        {
+          "title": "Node.js Learn: Publishing a package (ESM/CJS)",
+          "url": "https://nodejs.org/learn/modules/publishing-a-package"
+        },
+        {
+          "title": "Rollup: Introduction",
+          "url": "https://rollupjs.org/introduction/"
+        },
+        {
+          "title": "webpack: Tree Shaking",
+          "url": "https://webpack.js.org/guides/tree-shaking/"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "libraries",
+        "npm"
+      ]
+    },
+    {
+      "id": "fe-tooling-module-resolution-ts",
+      "level": "senior",
+      "question": "Jak działa rozwiązywanie modułów (module resolution) w TS/bundlerach i skąd biorą się problemy z importami?",
+      "questionEn": "How does module resolution work in TS/bundlers and where do import problems come from?",
+      "answer": "Rozwiązywanie modułu to zamiana specyfikatora (`'react'`, `'./utils'`, `'@/components/Button'`) na plik. Node/bundler: specyfikatory względne → ścieżka plikowa (w ESM Node wymaga **pełnego rozszerzenia**, bundlery nie); *bare specifiers* → szukanie w `node_modules` w górę drzewa, następnie pole **`exports`** paczki (ma pierwszeństwo nad `main`/`module`, blokuje głębokie importy niewymienione w mapie, wybiera wariant wg **warunków**: `import`, `require`, `browser`, `node`, `development`, `types`, `react-server`), aliasy (`paths` w tsconfig muszą być też skonfigurowane w bundlerze – `vite-tsconfig-paths`).\n\nTypeScript ma osobne ustawienie `moduleResolution`: **`bundler`** (dla aplikacji budowanych Vite/webpackiem – rozumie `exports`, nie wymaga rozszerzeń), **`node16`/`nodenext`** (dla kodu uruchamianego w Node/publikowanych bibliotek – dokładnie odwzorowuje Node ESM/CJS), przestarzałe `node10`. Niezgodność ustawień TS z rzeczywistym runtime'em = typy się zgadzają, a runtime wybucha (lub odwrotnie).\n\nTypowe problemy: „Cannot find module or its type declarations” przy paczkach z `exports` bez warunku `types`; dual package hazard (różne instancje przy `import` i `require`); warunek `browser` vs `node` w SSR (inny build biblioteki na serwerze); aliasy działające w TS, ale nie w testach (Vitest/Jest wymagają konfiguracji); ESM-only paczki w środowisku CJS (Jest). Diagnostyka: `tsc --traceResolution`, `publint`, `arethetypeswrong`.",
+      "followUps": [
+        "Kiedy moduleResolution bundler, a kiedy nodenext?",
+        "Co robi warunek react-server w exports?"
+      ],
+      "links": [
+        {
+          "title": "TypeScript: ESM/CJS Interoperability",
+          "url": "https://www.typescriptlang.org/docs/handbook/modules/appendices/esm-cjs-interop.html"
+        },
+        {
+          "title": "Node.js Learn: Publishing a package (ESM/CJS)",
+          "url": "https://nodejs.org/learn/modules/publishing-a-package"
+        },
+        {
+          "title": "MDN: JavaScript modules",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules"
+        }
+      ],
+      "tags": [
+        "tooling",
+        "typescript",
+        "modules"
+      ]
+    }
+  ]
+}

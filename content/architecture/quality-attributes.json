@@ -1,0 +1,476 @@
+{
+  "domain": "architecture",
+  "category": "Atrybuty jakościowe, dokumentacja i organizacja",
+  "categorySlug": "quality-attributes",
+  "questions": [
+    {
+      "id": "arch-qa-nfr",
+      "level": "junior",
+      "question": "Czym są wymagania niefunkcjonalne (quality attributes)? Podaj przykłady.",
+      "questionEn": "What are non-functional requirements (quality attributes)? Give examples.",
+      "answer": "**Wymagania funkcjonalne** opisują, **co** system robi (\"użytkownik może złożyć zamówienie\"). **Wymagania niefunkcjonalne (NFR)**, czyli **atrybuty jakościowe**, opisują, **jak dobrze** to robi i w jakich ograniczeniach. To one najczęściej kształtują architekturę.\n\nPrzykłady:\n- **Performance** — \"p95 czasu odpowiedzi API < 300 ms przy 1 000 RPS\",\n- **Scalability** — obsługa 10× ruchu w Black Friday,\n- **Availability / reliability** — 99.9% dostępności miesięcznie, RPO/RTO,\n- **Security** — uwierzytelnianie, szyfrowanie, zgodność (RODO, PCI DSS),\n- **Maintainability / modifiability** — nowy dostawca płatności w < 2 tygodnie,\n- **Testability, deployability** (deploy wielokrotnie dziennie bez przestoju),\n- **Observability**, **usability**, **accessibility** (WCAG), **cost efficiency**, **portability**, **compliance**.\n\nKluczowe: NFR muszą być **mierzalne** (\"szybki\" to nie wymaganie, \"p95 < 300 ms\" — tak). Często są ze sobą w konflikcie (bezpieczeństwo vs wygoda, spójność vs dostępność, wydajność vs koszt), więc architekt musi je **priorytetyzować** z biznesem.",
+      "followUps": [
+        "Jak zamienić 'system ma być szybki' na mierzalne wymaganie?",
+        "Podaj przykład konfliktu dwóch atrybutów jakościowych."
+      ],
+      "links": [
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        },
+        {
+          "title": "AWS Well-Architected Framework: Definitions",
+          "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/definitions.html"
+        }
+      ],
+      "tags": [
+        "non-functional-requirements",
+        "quality-attributes",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-qa-tech-debt-basics",
+      "level": "junior",
+      "question": "Czym jest dług techniczny i skąd się bierze?",
+      "questionEn": "What is technical debt and where does it come from?",
+      "answer": "**Dług techniczny** (metafora Warda Cunninghama) to skumulowany koszt przyszłych zmian wynikający z kompromisów i niedoskonałości w kodzie i architekturze. Jak dług finansowy: pozwala dostarczyć szybciej teraz, ale płacisz **odsetki** — każda kolejna zmiana w zadłużonym obszarze trwa dłużej i jest bardziej ryzykowna. Spłata to refaktoryzacja.\n\nŹródła:\n- świadome skróty pod presją terminu (\"zrobimy porządnie po release'ie\"),\n- brak wiedzy/doświadczenia w momencie tworzenia,\n- zmiana wymagań — projekt dobry wczoraj nie pasuje do dzisiejszej domeny,\n- brak testów, dokumentacji, nieaktualne zależności (bit rot),\n- \"drift\" architektury — stopniowe łamanie zasad bez ich egzekwowania.\n\nWażne rozróżnienie: nie każdy \"brzydki kod\" jest długiem wartym spłaty — liczy się, **czy obszar jest często zmieniany**. Dług w kodzie, którego nikt nie dotyka, ma niskie odsetki. Dobra odpowiedź pokazuje, że dług to narzędzie biznesowe (czasem rozsądne), którym trzeba świadomie zarządzać — a nie wymówka.",
+      "followUps": [
+        "Jak przekonałbyś product ownera do czasu na spłatę długu?",
+        "Czy kod bez testów to dług techniczny?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Technical Debt",
+          "url": "https://martinfowler.com/bliki/TechnicalDebt.html"
+        },
+        {
+          "title": "Martin Fowler: Technical Debt Quadrant",
+          "url": "https://martinfowler.com/bliki/TechnicalDebtQuadrant.html"
+        },
+        {
+          "title": "Martin Fowler: Design Stamina Hypothesis",
+          "url": "https://martinfowler.com/bliki/DesignStaminaHypothesis.html"
+        }
+      ],
+      "tags": [
+        "technical-debt",
+        "fundamentals",
+        "maintainability"
+      ]
+    },
+    {
+      "id": "arch-qa-coupling-cohesion",
+      "level": "junior",
+      "question": "Czym są coupling i cohesion i dlaczego dążymy do low coupling, high cohesion?",
+      "questionEn": "What are coupling and cohesion and why do we aim for low coupling, high cohesion?",
+      "answer": "**Cohesion (spójność)** — jak bardzo elementy wewnątrz modułu są ze sobą powiązane i służą jednemu celowi. Wysoka kohezja: moduł `billing` zawiera wszystko o fakturach i nic o wysyłce. Niska: klasa `Utils` z formatowaniem dat, wysyłką maili i walidacją NIP.\n\n**Coupling (sprzężenie)** — jak bardzo moduły zależą od siebie nawzajem. Wysokie sprzężenie: zmiana w module A wymusza zmiany w B, C, D; moduły znają wewnętrzne szczegóły innych (wspólne tabele, publiczne pola, globalny stan).\n\nDlaczego **low coupling, high cohesion**:\n- zmiany są **lokalne** — jedna zmiana biznesowa dotyka jednego modułu,\n- łatwiej zrozumieć, testować i wymieniać moduły,\n- zespoły mogą pracować równolegle bez kolizji,\n- w mikroserwisach: niezależne wdrożenia.\n\nRodzaje sprzężenia (od gorszego): przez wspólne dane/bazę, przez wewnętrzną implementację, czasowe (temporal — musi działać jednocześnie), przez kontrakt (najlepsze — stabilny interfejs). Zero sprzężenia jest niemożliwe — chodzi o sprzężenie **przez stabilne, wąskie interfejsy**. Narzędzia: zasady SOLID, granice modułów, enkapsulacja, zdarzenia, analiza zależności (dependency-cruiser, metryki afferent/efferent coupling).",
+      "followUps": [
+        "Czym jest temporal coupling?",
+        "Jak zmierzyć sprzężenie w codebase?"
+      ],
+      "links": [
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        },
+        {
+          "title": "microservices.io: How modular can your monolith go? Part 1",
+          "url": "https://microservices.io/post/architecture/2023/07/31/how-modular-can-your-monolith-go-part-1.html"
+        }
+      ],
+      "tags": [
+        "coupling",
+        "cohesion",
+        "modularity",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-qa-sla-slo-sli",
+      "level": "junior",
+      "question": "Czym różnią się SLA, SLO i SLI? Czym jest error budget?",
+      "questionEn": "What is the difference between SLA, SLO and SLI? What is an error budget?",
+      "answer": "- **SLI (Service Level Indicator)** — **metryka** mierząca jakość usługi z perspektywy użytkownika, np. odsetek udanych żądań, odsetek żądań szybszych niż 300 ms.\n- **SLO (Service Level Objective)** — **cel** dla SLI w oknie czasowym, np. \"99.9% żądań kończy się sukcesem w ciągu 30 dni\". Wewnętrzne zobowiązanie zespołu.\n- **SLA (Service Level Agreement)** — **umowa** z klientem z konsekwencjami (kary, zwrot kosztów) za niedotrzymanie; zwykle luźniejsza niż SLO, by mieć margines.\n\n**Error budget** = 100% − SLO. Przy SLO 99.9% w 30 dniach budżet to ~43 minuty niedostępności (0.1%). Dopóki budżet nie jest wyczerpany, zespół może wdrażać szybciej i ryzykowniej; gdy się wyczerpuje — priorytet ma niezawodność (zamrożenie feature'ów, prace nad stabilnością). To narzędzie do obiektywnego balansowania szybkości i stabilności między produktem a SRE.\n\nPułapki: SLO 100% (nieosiągalne i paraliżujące), SLI mierzone po stronie serwera zamiast użytkownika, zbyt wiele SLO, alerty na wszystko zamiast na tempo spalania budżetu (burn rate).",
+      "followUps": [
+        "Ile wynosi miesięczny error budget dla SLO 99.95%?",
+        "Czym jest alerting na burn rate?"
+      ],
+      "links": [
+        {
+          "title": "Google SRE Book: Best Practices for Production Services",
+          "url": "https://sre.google/sre-book/service-best-practices/"
+        },
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        }
+      ],
+      "tags": [
+        "sla",
+        "slo",
+        "sli",
+        "reliability",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-qa-adr",
+      "level": "mid",
+      "question": "Czym jest Architecture Decision Record (ADR) i jak wygląda dobry ADR?",
+      "questionEn": "What is an Architecture Decision Record (ADR) and what does a good ADR look like?",
+      "answer": "**ADR** to krótki dokument opisujący **jedną istotną decyzję architektoniczną**: jej kontekst, decyzję i konsekwencje. Format spopularyzował Michael Nygard (2011). ADR-y trzyma się zwykle **w repozytorium** obok kodu (`docs/adr/0007-use-postgresql-for-orders.md`), numerowane, niezmienne — zmiana decyzji to nowy ADR, który **zastępuje** (supersedes) poprzedni.\n\nStruktura (Nygard / MADR):\n- **Tytuł** i **status** (proposed, accepted, deprecated, superseded by ADR-0012),\n- **Kontekst** — problem, siły, ograniczenia, wymagania (dlaczego w ogóle decydujemy),\n- **Rozważane opcje** z zaletami i wadami,\n- **Decyzja** — co wybraliśmy,\n- **Konsekwencje** — pozytywne i negatywne, co staje się łatwiejsze, a co trudniejsze, ryzyka, kiedy decyzję zrewidować.\n\nPo co: nowi członkowie zespołu rozumieją, **dlaczego** system wygląda tak, a nie inaczej (kod pokazuje \"co\", nie \"dlaczego\"); unika się powtarzania tych samych dyskusji; decyzje są przeglądane przed podjęciem (PR z ADR-em).\n\nDobre praktyki: krótko (1–2 strony), zapisywać decyzje **istotne** (trudne do odwrócenia, wpływające na wiele zespołów lub atrybuty jakościowe), pisać w momencie decyzji, linkować do ADR-ów z kodu/dokumentacji.",
+      "example": "```markdown\n# ADR-0007: PostgreSQL jako baza dla modułu Orders\nStatus: Accepted (2026-03-02)\n## Kontekst\nPotrzebujemy transakcji obejmujących zamówienie i pozycje, raportów ad-hoc; zespół zna SQL.\n## Opcje\n1. PostgreSQL  2. MongoDB  3. DynamoDB\n## Decyzja\nPostgreSQL (managed, RDS) z JSONB dla atrybutów produktu.\n## Konsekwencje\n+ ACID, elastyczne zapytania  - skalowanie zapisów ponad 1 węzeł wymaga shardingu (rewizja przy >5k WPS)\n```",
+      "followUps": [
+        "Które decyzje zasługują na ADR, a które nie?",
+        "Jak zarządzać ADR-ami w organizacji z wieloma repozytoriami?"
+      ],
+      "links": [
+        {
+          "title": "Architectural Decision Records (adr.github.io)",
+          "url": "https://adr.github.io/"
+        },
+        {
+          "title": "MADR - Markdown Architectural Decision Records",
+          "url": "https://adr.github.io/madr/"
+        }
+      ],
+      "tags": [
+        "adr",
+        "documentation",
+        "decision-making"
+      ]
+    },
+    {
+      "id": "arch-qa-c4",
+      "level": "mid",
+      "question": "Czym jest model C4 do dokumentowania architektury?",
+      "questionEn": "What is the C4 model for documenting software architecture?",
+      "answer": "**C4 model** (Simon Brown) to hierarchiczny sposób rysowania diagramów architektury na czterech poziomach \"zoomu\", jak mapy:\n1. **System Context** — system jako jedno pudełko, jego **użytkownicy** i **systemy zewnętrzne**, z którymi się komunikuje. Dla wszystkich, także nietechnicznych.\n2. **Container** — wnętrze systemu: aplikacje i magazyny danych (SPA, API, worker, baza, kolejka, bucket) — \"container\" to jednostka uruchomieniowa, nie Docker. Pokazuje technologie i sposób komunikacji. Najbardziej użyteczny dla zespołu.\n3. **Component** — wnętrze jednego kontenera: główne komponenty/moduły i ich odpowiedzialności. Opcjonalny, warto generować automatycznie.\n4. **Code** — klasy/UML; zwykle pomijany (IDE robi to lepiej).\n\nDodatkowe diagramy: **deployment** (jak kontenery mapują się na infrastrukturę), **dynamic** (sekwencja dla konkretnego scenariusza), **system landscape**.\n\nZalety: wspólny, prosty słownik (osoba, system, kontener, komponent), diagramy czytelne bez legendy z 30 kształtów, notacja niezależna od narzędzia. Dobre praktyki: tytuł i legenda na każdym diagramie, technologie podane przy każdym kontenerze i relacji, opisane strzałki (\"wysyła zamówienia [JSON/HTTPS]\"). Narzędzia \"diagrams as code\": Structurizr DSL, PlantUML C4, Mermaid — wersjonowane w repo razem z ADR-ami. Większości zespołów wystarczają poziomy 1 i 2.",
+      "followUps": [
+        "Jak przedstawisz mikroserwisy i kolejki na diagramie kontenerów C4?",
+        "Dlaczego diagram bez opisanych strzałek jest mało użyteczny?"
+      ],
+      "links": [
+        {
+          "title": "C4 model",
+          "url": "https://c4model.com/"
+        },
+        {
+          "title": "C4 model: Diagrams",
+          "url": "https://c4model.com/diagrams"
+        },
+        {
+          "title": "C4 model: Container diagram",
+          "url": "https://c4model.com/diagrams/container"
+        }
+      ],
+      "tags": [
+        "c4-model",
+        "documentation",
+        "diagrams"
+      ]
+    },
+    {
+      "id": "arch-qa-tech-debt-quadrant",
+      "level": "mid",
+      "question": "Opisz Technical Debt Quadrant Fowlera i jak zarządzać długiem w praktyce.",
+      "questionEn": "Describe Fowler's Technical Debt Quadrant and how to manage debt in practice.",
+      "answer": "Fowler dzieli dług w dwóch osiach: **deliberate vs inadvertent** (świadomy vs nieświadomy) i **prudent vs reckless** (rozważny vs lekkomyślny):\n- **Reckless & deliberate**: \"Nie mamy czasu na design\" — skróty bez zrozumienia konsekwencji.\n- **Prudent & deliberate**: \"Musimy wypuścić teraz i ponieść konsekwencje\" — świadoma decyzja biznesowa z planem spłaty.\n- **Reckless & inadvertent**: \"Co to jest layering?\" — brak wiedzy zespołu.\n- **Prudent & inadvertent**: \"Teraz wiemy, jak powinniśmy byli to zrobić\" — naturalne w każdym projekcie, bo uczymy się domeny w trakcie.\n\nZarządzanie w praktyce:\n- **Widoczność**: rejestr długu (tickety z kosztem/odsetkami), ADR dla świadomych kompromisów, metryki (czas dostarczania zmian w obszarze, liczba incydentów, churn × złożoność — **hotspoty**).\n- **Priorytetyzacja po odsetkach**: spłacaj dług w kodzie, który często się zmienia lub powoduje incydenty; ignoruj stabilny, nieruszany kod.\n- **Ciągła spłata**: stały % pojemności (np. 15–20%), Boy Scout Rule, refaktoryzacja jako część feature'ów (\"make the change easy, then make the easy change\"), a nie osobne \"sprinty techniczne\", które biznes wycina.\n- **Język biznesu**: mów o koszcie opóźnień, ryzyku i lead time, nie o \"brzydkim kodzie\".\n- **Prewencja**: code review, fitness functions, standardy, automatyczne aktualizacje zależności.",
+      "followUps": [
+        "Jak znaleźć hotspoty długu technicznego w repozytorium?",
+        "Podaj przykład rozważnego, świadomego długu, który zaciągnąłeś."
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Technical Debt Quadrant",
+          "url": "https://martinfowler.com/bliki/TechnicalDebtQuadrant.html"
+        },
+        {
+          "title": "Martin Fowler: Technical Debt",
+          "url": "https://martinfowler.com/bliki/TechnicalDebt.html"
+        },
+        {
+          "title": "Martin Fowler: Is High Quality Software Worth the Cost?",
+          "url": "https://martinfowler.com/articles/is-quality-worth-cost.html"
+        }
+      ],
+      "tags": [
+        "technical-debt",
+        "prioritization",
+        "refactoring"
+      ]
+    },
+    {
+      "id": "arch-qa-conways-law",
+      "level": "mid",
+      "question": "Czym jest prawo Conwaya i Inverse Conway Maneuver?",
+      "questionEn": "What is Conway's Law and the Inverse Conway Maneuver?",
+      "answer": "**Prawo Conwaya** (Melvin Conway, 1968): organizacje projektujące systemy tworzą projekty, które odwzorowują ich **strukturę komunikacyjną**. Jeśli trzy zespoły budują kompilator, powstanie kompilator trzyprzebiegowy. W praktyce: granice modułów/serwisów pokrywają się z granicami zespołów, a tam, gdzie zespoły słabo się komunikują, powstają twarde (i często niewygodne) interfejsy.\n\nPrzykłady: osobne zespoły frontend, backend i DBA → architektura warstwowa z ciężkimi przekazaniami między warstwami i kolejkami ticketów; jeden zespół na cały produkt → monolit; zespół \"platformy płatności\" → serwis płatności.\n\n**Inverse (Reverse) Conway Maneuver**: skoro struktura organizacji kształtuje architekturę, **najpierw projektujesz strukturę zespołów** pod pożądaną architekturę (np. zespoły wyrównane do domen biznesowych, odpowiedzialne end-to-end), a architektura podąża za nimi. Stosowane przy przejściu do mikroserwisów i w Team Topologies.\n\nWnioski dla architekta: decyzje architektoniczne i organizacyjne są nierozłączne; nie wprowadzisz trwale granic serwisów sprzecznych ze strukturą zespołów; reorganizacja bez zmiany architektury (i odwrotnie) tworzy tarcia.",
+      "followUps": [
+        "Jak struktura zespołów w twojej firmie odbija się w architekturze?",
+        "Jakie ryzyka ma Inverse Conway Maneuver?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Team Topologies",
+          "url": "https://martinfowler.com/bliki/TeamTopologies.html"
+        },
+        {
+          "title": "Team Topologies: Key Concepts",
+          "url": "https://teamtopologies.com/key-concepts"
+        },
+        {
+          "title": "Martin Fowler: Strangler Fig",
+          "url": "https://martinfowler.com/bliki/StranglerFigApplication.html"
+        }
+      ],
+      "tags": [
+        "conways-law",
+        "organization",
+        "team-topologies"
+      ]
+    },
+    {
+      "id": "arch-qa-team-topologies",
+      "level": "mid",
+      "question": "Opisz Team Topologies: cztery typy zespołów i trzy tryby interakcji.",
+      "questionEn": "Describe Team Topologies: four team types and three interaction modes.",
+      "answer": "**Team Topologies** (Matthew Skelton, Manuel Pais) to model organizacji zespołów nastawiony na **szybki przepływ** (fast flow) zmian i ograniczanie **cognitive load** zespołów.\n\nCztery typy zespołów:\n- **Stream-aligned** — główny typ; zespół wyrównany do strumienia wartości (produkt, domena, user journey), dostarcza end-to-end i jest właścicielem swoich serwisów w produkcji.\n- **Platform** — dostarcza wewnętrzną platformę (self-service: CI/CD, infrastruktura, observability, golden paths) jako produkt, by zmniejszyć obciążenie poznawcze zespołów stream-aligned.\n- **Enabling** — specjaliści (np. bezpieczeństwo, testy, architektura), którzy czasowo pomagają innym zespołom zdobyć kompetencje, a nie robią pracy za nich.\n- **Complicated-subsystem** — zespół dla komponentu wymagającego głębokiej specjalistycznej wiedzy (silnik wyceny, kodek wideo, model ML).\n\nTrzy tryby interakcji:\n- **Collaboration** — ścisła współpraca przez ograniczony czas (odkrywanie nowego obszaru),\n- **X-as-a-Service** — konsumpcja usługi przez dobrze zdefiniowany interfejs z minimalną koordynacją (domyślny tryb z platformą),\n- **Facilitating** — jeden zespół pomaga/uczy drugi (typowe dla enabling).\n\nZwiązek z architekturą: granice serwisów i API dopasowuje się do granic zespołów (Conway's Law), a interakcje zmieniają się w czasie (collaboration → X-as-a-Service, gdy interfejs dojrzeje).",
+      "followUps": [
+        "Jak rozpoznać, że cognitive load zespołu jest za duży?",
+        "Kiedy platforma staje się przeszkodą zamiast pomocą?"
+      ],
+      "links": [
+        {
+          "title": "Team Topologies: Key Concepts",
+          "url": "https://teamtopologies.com/key-concepts"
+        },
+        {
+          "title": "Martin Fowler: Team Topologies",
+          "url": "https://martinfowler.com/bliki/TeamTopologies.html"
+        },
+        {
+          "title": "AWS DevOps Guidance: Organize teams into distinct topology types",
+          "url": "https://docs.aws.amazon.com/wellarchitected/latest/devops-guidance/oa.std.1-organize-teams-into-distinct-topology-types-to-optimize-the-value-stream.html"
+        }
+      ],
+      "tags": [
+        "team-topologies",
+        "organization",
+        "platform-engineering"
+      ]
+    },
+    {
+      "id": "arch-qa-quality-scenarios-atam",
+      "level": "mid",
+      "question": "Jak precyzyjnie wyrazić i ocenić atrybuty jakościowe (quality attribute scenarios, ATAM)?",
+      "questionEn": "How do you precisely express and evaluate quality attributes (quality attribute scenarios, ATAM)?",
+      "answer": "**Quality attribute scenario** (SEI, *Software Architecture in Practice*) zamienia ogólnik (\"system ma być dostępny\") w testowalne zdanie złożone z sześciu części:\n- **Source** (źródło bodźca), **Stimulus** (bodziec), **Environment** (warunki), **Artifact** (której części dotyczy), **Response** (reakcja), **Response measure** (miara).\n\nPrzykład: \"Gdy (environment) w normalnym ruchu (source) jedna z trzech instancji bazy (stimulus) ulegnie awarii, (artifact) system zamówień (response) przełączy się na replikę bez utraty zatwierdzonych transakcji, (measure) w czasie < 30 s.\"\n\nPrzykład modifiability: \"Developer dodaje nowego dostawcę płatności w ciągu 5 dni roboczych, zmieniając wyłącznie moduł payments, bez zmian w innych modułach.\"\n\n**ATAM (Architecture Tradeoff Analysis Method)** — warsztat z interesariuszami: zbiera się drivery biznesowe, buduje **utility tree** (atrybuty → scenariusze → priorytety: ważność biznesowa × trudność techniczna), analizuje, jak architektura realizuje kluczowe scenariusze, i identyfikuje **sensitivity points**, **trade-off points**, ryzyka i nie-ryzyka. Lżejsze warianty: przeglądy architektoniczne oparte na scenariuszach, AWS Well-Architected Review.\n\nKorzyść: architektura jest oceniana wobec konkretnych, uzgodnionych celów, a trade-offy stają się jawne, zamiast wynikać z preferencji najgłośniejszej osoby.",
+      "followUps": [
+        "Napisz scenariusz jakościowy dla wydajności wyszukiwarki produktów.",
+        "Czym jest trade-off point w ATAM?"
+      ],
+      "links": [
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        },
+        {
+          "title": "AWS Well-Architected Framework: Definitions",
+          "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/definitions.html"
+        }
+      ],
+      "tags": [
+        "quality-attributes",
+        "atam",
+        "architecture-evaluation"
+      ],
+      "source": "Software Architecture in Practice (Bass, Clements, Kazman)"
+    },
+    {
+      "id": "arch-qa-fitness-functions",
+      "level": "senior",
+      "question": "Czym są architectural fitness functions i jak je wdrożyć w CI/CD?",
+      "questionEn": "What are architectural fitness functions and how do you implement them in CI/CD?",
+      "answer": "**Fitness function** (z *Building Evolutionary Architectures*, Ford, Parsons, Kua — pojęcie zapożyczone z algorytmów ewolucyjnych) to **obiektywna, najlepiej zautomatyzowana ocena**, czy system nadal spełnia wybraną charakterystykę architektoniczną. Składa się z pomiaru i walidacji względem progu. Zamienia zasady z wiki/ADR w egzekwowalne testy.\n\nPrzykłady:\n- **Struktura/zależności**: moduł `domain` nie importuje `infrastructure`; moduły modularnego monolitu komunikują się tylko przez publiczne API; brak cykli (dependency-cruiser, eslint-plugin-boundaries, Nx enforce-module-boundaries, ArchUnit),\n- **Wydajność**: test obciążeniowy w pipeline — p95 < 300 ms; budżet rozmiaru bundla JS (size-limit), Lighthouse CI dla Core Web Vitals,\n- **Bezpieczeństwo**: brak podatności krytycznych (npm audit/Snyk), skan sekretów, polityki IaC (OPA/Checkov),\n- **Kompatybilność API**: diff OpenAPI/`buf breaking`, contract tests,\n- **Odporność**: chaos experiments (holistyczne, ciągłe),\n- **Koszty/chmura**: tagowanie zasobów, limity kosztów (cloud fitness functions),\n- **Operacyjne**: każdy serwis ma health check, dashboard, właściciela w katalogu (Backstage scorecards).\n\nKlasyfikacja: atomic vs holistic, triggered (w CI) vs continual (monitoring produkcji), static vs dynamic. Wdrożenie: zacznij od kilku reguł chroniących najważniejsze decyzje z ADR-ów, uruchamiaj jako blokujące checki w PR, mierz trendy, a nie tylko pass/fail. Ryzyko: fałszywe alarmy i \"ściany\" reguł — każda fitness function powinna mieć uzasadnienie i właściciela.",
+      "example": "```js\n// .dependency-cruiser.cjs — fitness function: domena nie zależy od infrastruktury\nmodule.exports = {\n  forbidden: [{\n    name: \"domain-must-not-depend-on-infra\",\n    severity: \"error\",\n    from: { path: \"^src/modules/[^/]+/domain\" },\n    to: { path: \"^src/modules/[^/]+/infrastructure\" },\n  }],\n};\n```",
+      "followUps": [
+        "Jaką fitness function napiszesz, żeby chronić granice modułów w monorepo?",
+        "Jak uniknąć sytuacji, w której fitness functions blokują pilne poprawki?"
+      ],
+      "links": [
+        {
+          "title": "Thoughtworks: Fitness function-driven development",
+          "url": "https://www.thoughtworks.com/en-us/insights/blog/fitness-function-driven-development"
+        },
+        {
+          "title": "Thoughtworks Radar: Architectural fitness function",
+          "url": "https://www.thoughtworks.com/en-in/radar/techniques/architectural-fitness-function"
+        },
+        {
+          "title": "AWS Architecture Blog: Using cloud fitness functions to drive evolutionary architecture",
+          "url": "https://aws.amazon.com/blogs/architecture/using-cloud-fitness-functions-to-drive-evolutionary-architecture"
+        }
+      ],
+      "tags": [
+        "fitness-functions",
+        "evolutionary-architecture",
+        "ci-cd",
+        "governance"
+      ],
+      "source": "Building Evolutionary Architectures (Ford, Parsons, Kua)"
+    },
+    {
+      "id": "arch-qa-evolutionary-architecture",
+      "level": "senior",
+      "question": "Czym jest architektura ewolucyjna i zasada 'last responsible moment'?",
+      "questionEn": "What is evolutionary architecture and the 'last responsible moment' principle?",
+      "answer": "**Architektura ewolucyjna** zakłada, że wymagania, technologia i biznes będą się zmieniać, więc architektura ma wspierać **ukierunkowaną, przyrostową zmianę** wielu wymiarów (technicznego, danych, bezpieczeństwa, operacyjnego), zamiast próbować przewidzieć wszystko z góry (\"big design up front\").\n\nFilary:\n- **Przyrostowa zmiana** — małe kroki, continuous delivery, feature flags, możliwość wycofania; zarówno w rozwoju, jak i we wdrażaniu.\n- **Fitness functions** — automatyczne strażniki charakterystyk, które muszą być zachowane podczas ewolucji.\n- **Odpowiednie sprzężenie** — granice modułów/serwisów umożliwiające niezależne zmiany (architectural quantum — najmniejsza niezależnie wdrażalna jednostka z wysoką kohezją).\n- Ewolucyjne zarządzanie danymi (migracje expand–contract, ewolucja schematów).\n\n**Last responsible moment** (z Lean): podejmuj nieodwracalne decyzje **jak najpóźniej, ale nie później, niż to odpowiedzialne** — wtedy masz najwięcej informacji. Do tego czasu projektuj tak, by opcje pozostały otwarte (abstrakcje na granicach, porty i adaptery). Uwaga: to nie jest usprawiedliwienie dla odkładania wszystkiego — zwlekanie ponad \"odpowiedzialny moment\" też kosztuje (blokuje zespół, wymusza decyzję w pośpiechu).\n\nUzupełnienie: rozróżnienie decyzji **odwracalnych (two-way doors)** — podejmuj szybko — od **nieodwracalnych (one-way doors)** — analizuj starannie (Jeff Bezos). Senior umie wskazać, które decyzje w projekcie należą do której kategorii (np. wybór biblioteki UI — odwracalny; model danych, granice serwisów, publiczne API, dostawca chmury — trudno odwracalne).",
+      "followUps": [
+        "Podaj przykład decyzji, którą świadomie odłożyłeś, i jak zostawiłeś opcje otwarte.",
+        "Czym jest architectural quantum?"
+      ],
+      "links": [
+        {
+          "title": "Thoughtworks: Fitness function-driven development",
+          "url": "https://www.thoughtworks.com/en-us/insights/blog/fitness-function-driven-development"
+        },
+        {
+          "title": "Martin Fowler: Design Stamina Hypothesis",
+          "url": "https://martinfowler.com/bliki/DesignStaminaHypothesis.html"
+        },
+        {
+          "title": "AWS Architecture Blog: Using cloud fitness functions to drive evolutionary architecture",
+          "url": "https://aws.amazon.com/blogs/architecture/using-cloud-fitness-functions-to-drive-evolutionary-architecture"
+        }
+      ],
+      "tags": [
+        "evolutionary-architecture",
+        "decision-making",
+        "last-responsible-moment"
+      ],
+      "source": "Building Evolutionary Architectures (Ford, Parsons, Kua)"
+    },
+    {
+      "id": "arch-qa-architect-role",
+      "level": "senior",
+      "question": "Jak jako senior/tech lead podejmujesz i komunikujesz decyzje architektoniczne w zespole lub wielu zespołach?",
+      "questionEn": "As a senior/tech lead, how do you make and communicate architectural decisions in a team or across teams?",
+      "answer": "Proces, który działa w praktyce:\n1. **Zrozum problem i drivery** — wymagania biznesowe, NFR, ograniczenia, horyzont czasowy; rozmawiaj z interesariuszami (produkt, ops, bezpieczeństwo).\n2. **Sklasyfikuj decyzję** — odwracalna (zespół decyduje szybko, lokalnie) vs nieodwracalna/szeroka (wymaga RFC i przeglądu). Nie każda decyzja potrzebuje komitetu.\n3. **RFC / design doc** — problem, cele i nie-cele, opcje z trade-offami, rekomendacja, plan wdrożenia i migracji, ryzyka, metryki sukcesu. Dziel się wcześnie, w wersji szkicu.\n4. **Zbierz feedback** asynchronicznie i na krótkim spotkaniu; szukaj zgody lub przynajmniej \"disagree and commit\"; jasno określ, **kto decyduje** (np. model DACI/RACI, architecture advisory forum).\n5. **Zapisz decyzję w ADR** — z kontekstem i konsekwencjami, link z RFC.\n6. **Uczyń ją egzekwowalną** — fitness functions, szablony (golden path), przykładowa implementacja, a nie tylko dokument.\n7. **Rewiduj** — kryteria, kiedy wracamy do decyzji (metryki, skala, zmiana kontekstu).\n\nPostawa: architekt jako facylitator i \"decyzyjny bibliotekarz\", a nie dyktator w wieży z kości słoniowej; prototypy/spike'y zamiast dyskusji teoretycznych; komunikacja dopasowana do odbiorcy (zarząd — koszt, ryzyko, czas; developerzy — szczegóły i uzasadnienie); przyznanie się do błędu i zmiana decyzji, gdy dane tego wymagają. Model \"Architecture Advice Process\" (każdy może podjąć decyzję, jeśli zasięgnie rady osób dotkniętych nią i ekspertów) dobrze skaluje się w organizacjach z wieloma zespołami.",
+      "followUps": [
+        "Co robisz, gdy zespół nie zgadza się z twoją rekomendacją?",
+        "Jak rozpoznajesz, które decyzje wymagają RFC?"
+      ],
+      "links": [
+        {
+          "title": "Architectural Decision Records (adr.github.io)",
+          "url": "https://adr.github.io/"
+        },
+        {
+          "title": "C4 model",
+          "url": "https://c4model.com/"
+        },
+        {
+          "title": "Thoughtworks: Fitness function-driven development",
+          "url": "https://www.thoughtworks.com/en-us/insights/blog/fitness-function-driven-development"
+        }
+      ],
+      "tags": [
+        "leadership",
+        "decision-making",
+        "rfc",
+        "adr"
+      ]
+    },
+    {
+      "id": "arch-qa-well-architected",
+      "level": "senior",
+      "question": "Czym jest AWS Well-Architected Framework i jak wykorzystać go do przeglądu architektury?",
+      "questionEn": "What is the AWS Well-Architected Framework and how do you use it for an architecture review?",
+      "answer": "**AWS Well-Architected Framework** to zbiór najlepszych praktyk i pytań do oceny obciążeń chmurowych, zorganizowany w **sześć filarów**:\n1. **Operational Excellence** — automatyzacja operacji, observability, małe odwracalne zmiany, uczenie się z incydentów.\n2. **Security** — tożsamość i least privilege, ochrona danych (szyfrowanie), detekcja, reagowanie na incydenty, bezpieczeństwo na wszystkich warstwach.\n3. **Reliability** — odporność na awarie, automatyczne odtwarzanie, skalowanie, zarządzanie zmianą, testowanie procedur odtwarzania (backup, DR).\n4. **Performance Efficiency** — dobór zasobów, eksperymentowanie, wykorzystanie usług zarządzanych.\n5. **Cost Optimization** — świadomość kosztów, right-sizing, płacenie za użycie, eliminacja marnotrawstwa.\n6. **Sustainability** — minimalizacja wpływu środowiskowego (efektywne wykorzystanie zasobów).\n\nJak używać: **Well-Architected Review** — zespół przechodzi przez pytania (np. w Well-Architected Tool) dla konkretnego workloadu, identyfikuje **high/medium risk issues**, priorytetyzuje i planuje poprawki; powtarza okresowo (np. co kwartał lub przed dużym launchem). Istnieją **lenses** dla specyficznych obszarów (serverless, SaaS, ML, analityka). Analogiczne frameworki: Azure Well-Architected, Google Cloud Architecture Framework.\n\nWartość dla seniora: strukturyzuje rozmowę o trade-offach między filarami (np. reliability vs cost — multi-region podwaja koszty), daje wspólny język z biznesem i checklistę, by nie przeoczyć obszaru (często zaniedbywane: operacje, DR, koszty).",
+      "followUps": [
+        "Podaj przykład konfliktu między filarami Reliability i Cost Optimization.",
+        "Jak często przeprowadzać przegląd architektury?"
+      ],
+      "links": [
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        },
+        {
+          "title": "AWS Well-Architected Framework: Definitions",
+          "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/definitions.html"
+        },
+        {
+          "title": "Azure Well-Architected: Reliability design patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/well-architected/reliability/design-patterns"
+        }
+      ],
+      "tags": [
+        "well-architected",
+        "architecture-review",
+        "cloud"
+      ]
+    },
+    {
+      "id": "arch-qa-observability-quality",
+      "level": "senior",
+      "question": "Jak zaprojektować observability jako atrybut jakościowy systemu rozproszonego?",
+      "questionEn": "How do you design observability as a quality attribute of a distributed system?",
+      "answer": "**Observability** to zdolność zrozumienia wewnętrznego stanu systemu na podstawie jego sygnałów zewnętrznych — także dla problemów, których nie przewidziałeś (unknown unknowns). Monitoring odpowiada na znane pytania, observability pozwala zadawać nowe.\n\nSygnały:\n- **Logi** — strukturalne (JSON), z kontekstem (trace ID, user/tenant ID, request ID), poziomy, bez danych wrażliwych; uważaj na koszty wolumenu.\n- **Metryki** — RED dla serwisów, USE dla zasobów, metryki biznesowe (zamówienia/min); histogramy dla latencji; kontrola kardynalności etykiet.\n- **Distributed tracing** — **OpenTelemetry** jako standard: propagacja kontekstu (W3C `traceparent`) przez HTTP, gRPC **i kolejki**, spany dla wywołań zewnętrznych i bazy; sampling (head vs tail-based).\n- **Profile** (continuous profiling) i zdarzenia (deploye, zmiany konfiguracji) na osi czasu.\n\nProjektowanie:\n- instrumentacja jako część Definition of Done i szablonu serwisu (golden path),\n- **SLO i alerting na burn rate** zamiast alertów na każdą metrykę; alerty na symptomy (to, co czuje użytkownik), nie na przyczyny,\n- korelacja sygnałów (z metryki do trace'a do logów — exemplars),\n- dashboardy per serwis + widok podróży użytkownika end-to-end,\n- runbooki i postmortemy blameless jako pętla uczenia się,\n- **koszt** observability (vendor, retencja, sampling) jako świadomy trade-off.\n\nSenior powinien powiedzieć, że observability trzeba zaprojektować od początku — dodanie tracingu do 40 serwisów po fakcie jest drogie, a bez niego debugowanie systemu rozproszonego to zgadywanie.",
+      "followUps": [
+        "Head-based vs tail-based sampling — kiedy który?",
+        "Jak propagować kontekst trace'a przez Kafkę?"
+      ],
+      "links": [
+        {
+          "title": "Google SRE Book: Best Practices for Production Services",
+          "url": "https://sre.google/sre-book/service-best-practices/"
+        },
+        {
+          "title": "ByteByteGo: Top Strategies to Improve Reliability in Distributed Systems",
+          "url": "https://blog.bytebytego.com/p/top-strategies-to-improve-reliability"
+        }
+      ],
+      "tags": [
+        "observability",
+        "opentelemetry",
+        "tracing",
+        "slo"
+      ]
+    },
+    {
+      "id": "arch-qa-measuring-architecture",
+      "level": "senior",
+      "question": "Jak mierzyć, czy architektura i organizacja inżynierii działają dobrze (DORA, metryki sprzężenia)?",
+      "questionEn": "How do you measure whether architecture and engineering organization work well (DORA, coupling metrics)?",
+      "answer": "**Metryki DORA** (badania *Accelerate*, Forsgren, Humble, Kim) — najlepiej udokumentowany wskaźnik wydajności dostarczania:\n- **Deployment frequency** — jak często wdrażasz na produkcję,\n- **Lead time for changes** — od commita do produkcji,\n- **Change failure rate** — odsetek wdrożeń powodujących incydent/rollback,\n- **Time to restore service** (MTTR) — jak szybko przywracasz działanie.\nElitarne zespoły mają jednocześnie wysoką szybkość i stabilność — to nie jest trade-off. Architektura ma na nie bezpośredni wpływ: luźno sprzężona architektura (możliwość testowania i wdrażania niezależnie, bez koordynacji z innymi zespołami) była jednym z najsilniejszych predyktorów wyników.\n\nMetryki architektoniczne:\n- **change coupling** — pliki/serwisy zmieniane razem w commitach/PR-ach (analiza historii git, np. CodeScene),\n- **hotspoty** — złożoność × częstotliwość zmian,\n- zależności między modułami (afferent/efferent coupling, cykle), liczba serwisów zmienianych na jeden feature, liczba skoordynowanych release'ów,\n- wyniki fitness functions w czasie,\n- SLO/error budget, liczba i przyczyny incydentów,\n- cognitive load zespołów (ankiety), czas onboardingu, satysfakcja developerów (SPACE framework).\n\nPułapki: metryki jako cel (Goodhart's Law — \"deploy frequency\" nabijane pustymi deployami), porównywanie zespołów zamiast trendów, mierzenie aktywności zamiast wyników. Senior łączy metryki z hipotezą (\"po wydzieleniu modułu X lead time zespołu Y powinien spaść o połowę\") i weryfikuje ją.",
+      "followUps": [
+        "Jak zmierzysz change coupling w repozytorium?",
+        "Jak zapobiec gamingowi metryk DORA?"
+      ],
+      "links": [
+        {
+          "title": "Thoughtworks: Fitness function-driven development",
+          "url": "https://www.thoughtworks.com/en-us/insights/blog/fitness-function-driven-development"
+        },
+        {
+          "title": "Martin Fowler: Is High Quality Software Worth the Cost?",
+          "url": "https://martinfowler.com/articles/is-quality-worth-cost.html"
+        },
+        {
+          "title": "AWS DevOps Guidance: Organize teams into distinct topology types",
+          "url": "https://docs.aws.amazon.com/wellarchitected/latest/devops-guidance/oa.std.1-organize-teams-into-distinct-topology-types-to-optimize-the-value-stream.html"
+        }
+      ],
+      "tags": [
+        "dora-metrics",
+        "measurement",
+        "coupling",
+        "engineering-effectiveness"
+      ],
+      "source": "Accelerate (Forsgren, Humble, Kim)"
+    }
+  ]
+}

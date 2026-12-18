@@ -1,0 +1,447 @@
+{
+  "domain": "frontend",
+  "category": "Browser APIs, Web Workers i Web Components",
+  "categorySlug": "browser-apis",
+  "questions": [
+    {
+      "id": "fe-api-storage",
+      "level": "junior",
+      "question": "Porównaj localStorage, sessionStorage, cookies i IndexedDB.",
+      "questionEn": "Compare localStorage, sessionStorage, cookies and IndexedDB.",
+      "answer": "- **Cookies** — małe (~4 KB), **wysyłane automatycznie z każdym requestem** do domeny (narzut sieciowy), mogą być `HttpOnly` (niedostępne z JS — idealne dla tokenów sesji), `Secure`, `SameSite`, z datą wygaśnięcia. Służą głównie do komunikacji ze serwerem (sesja).\n- **localStorage** — ~5–10 MB per origin, trwałe, **synchroniczne API** (blokuje main thread przy dużych danych), tylko stringi, dostępne z każdej karty tego originu (zdarzenie `storage` w innych kartach). Dostępne dla każdego skryptu na stronie → nie trzymaj tam tokenów (XSS).\n- **sessionStorage** — jak localStorage, ale per karta i na czas jej życia.\n- **IndexedDB** — asynchroniczna, transakcyjna baza obiektów (structured clone: obiekty, Blob, File, ArrayBuffer), indeksy, duże limity (zależne od dysku, quota), dostępna w Web/Service Workerach. Podstawa offline-first i cache dużych danych. API niskopoziomowe — w praktyce wrappery (idb, Dexie).\n- Dodatkowo: **Cache API** (pary Request/Response, używane przez Service Worker), OPFS (Origin Private File System) do dużych plików i SQLite w WASM.\n\nWszystkie są per origin i mogą zostać wyczyszczone przez przeglądarkę (eviction), chyba że `navigator.storage.persist()`. Safari (ITP) ogranicza czas życia storage'u pisanego przez skrypty.",
+      "links": [
+        {
+          "title": "MDN: IDBTransaction",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/IDBTransaction"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "storage",
+        "indexeddb",
+        "cookies"
+      ]
+    },
+    {
+      "id": "fe-api-intersection-observer",
+      "level": "junior",
+      "question": "Do czego służy IntersectionObserver i dlaczego jest lepszy od nasłuchiwania scrolla?",
+      "questionEn": "What is IntersectionObserver for and why is it better than scroll listeners?",
+      "answer": "`IntersectionObserver` asynchronicznie informuje, kiedy element **przecina** viewport (lub wskazany `root`) w zadanym stopniu (`threshold`), z marginesem (`rootMargin`, np. `'200px'` żeby zacząć ładować wcześniej).\n\nZastosowania: lazy loading obrazów i komponentów, infinite scroll (sentinel na końcu listy), analityka widoczności (impressions reklam), uruchamianie/pauzowanie animacji i wideo, \"sticky\" efekty, aktywna sekcja w spisie treści.\n\nDlaczego lepszy od `scroll` + `getBoundingClientRect()`: scroll handler odpala się bardzo często na main thread, a każdy odczyt geometrii może **wymusić layout**; IO jest liczony przez przeglądarkę w ramach pipeline'u renderowania (po layoucie, bez dodatkowych wymuszeń), callbacki są zbiorcze i asynchroniczne, a obserwacja tysiąca elementów jednym observerem jest tania.\n\nPamiętaj o `unobserve`/`disconnect` (np. po załadowaniu obrazu lub przy unmount).",
+      "example": "```js\nconst io = new IntersectionObserver((entries) => {\n  for (const e of entries) {\n    if (e.isIntersecting) {\n      e.target.src = e.target.dataset.src;\n      io.unobserve(e.target);\n    }\n  }\n}, { rootMargin: '300px 0px' });\ndocument.querySelectorAll('img[data-src]').forEach(img => io.observe(img));\n```",
+      "links": [
+        {
+          "title": "MDN: IntersectionObserver",
+          "url": "https://developer.mozilla.org/docs/Web/API/IntersectionObserver"
+        },
+        {
+          "title": "DEV: Discovering Observer Web APIs",
+          "url": "https://dev.to/areknawo/discovering-observer-web-apis-i92"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "intersection-observer",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-api-web-vs-service-worker",
+      "level": "junior",
+      "question": "Czym różni się Web Worker od Service Workera?",
+      "questionEn": "What is the difference between a Web Worker and a Service Worker?",
+      "answer": "Oba działają w osobnym wątku bez dostępu do DOM i komunikują się przez `postMessage`, ale mają inne cele:\n\n**Web Worker (dedicated)**:\n- Do **obliczeń w tle** dla konkretnej strony (parsowanie, przetwarzanie danych, WASM).\n- Tworzony jawnie przez stronę (`new Worker(url)`), żyje tak długo jak strona (lub do `terminate()`).\n- Powiązany 1:1 z dokumentem; `SharedWorker` może być współdzielony między kartami tego samego originu.\n\n**Service Worker**:\n- **Programowalne proxy sieciowe** między aplikacją a siecią: przechwytuje `fetch` w swoim **scope**, zarządza Cache API → offline, strategie cache, a także push notifications i background sync.\n- Rejestrowany raz, ma własny **lifecycle** (install → waiting → activate) niezależny od kart; przeglądarka uruchamia go na zdarzenia i **ubija, gdy jest bezczynny** — nie można trzymać w nim stanu w zmiennych globalnych.\n- Kontroluje wiele kart naraz, wymaga HTTPS (poza localhost).\n\nKrótko: Web Worker = \"więcej CPU dla strony\", Service Worker = \"warstwa sieciowa/offline dla całego originu\".",
+      "followUps": [
+        "Dlaczego w Service Workerze nie można polegać na zmiennych globalnych?",
+        "Czym jest SharedWorker?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Workers overview",
+          "url": "https://web.dev/articles/workers-overview"
+        },
+        {
+          "title": "MDN: Using Web Workers",
+          "url": "https://developer.mozilla.org/en-US/Web/API/Web_Workers_API/Using_web_workers"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "web-workers",
+        "service-workers"
+      ]
+    },
+    {
+      "id": "fe-api-pointer-events",
+      "level": "mid",
+      "question": "Czym są Pointer Events i jak zaimplementować przeciąganie działające na myszy, dotyku i rysiku?",
+      "questionEn": "What are Pointer Events and how do you implement drag that works with mouse, touch and pen?",
+      "answer": "**Pointer Events** to ujednolicony model zdarzeń dla wszystkich urządzeń wskazujących: `pointerdown/move/up/cancel`, `pointerover/out/enter/leave`, `gotpointercapture/lostpointercapture`. `PointerEvent` dziedziczy po `MouseEvent` i dodaje: `pointerId` (rozróżnia palce w multi-touch), `pointerType` (`mouse`/`pen`/`touch`), `pressure`, `tiltX/Y`, `width/height` (obszar dotyku), `isPrimary`. Jeden kod zamiast osobnej obsługi mouse i touch events.\n\nKluczowe elementy implementacji drag:\n- **`setPointerCapture(pointerId)`** na `pointerdown` — wszystkie kolejne zdarzenia tego wskaźnika trafiają do elementu, nawet gdy kursor/palec z niego wyjedzie (nie trzeba nasłuchiwać na `document`).\n- **`touch-action: none`** (lub `pan-y` dla poziomego drag) w CSS — inaczej przeglądarka uzna gest za scroll/zoom i wyśle **`pointercancel`**, przerywając przeciąganie.\n- Obsługa `pointercancel` — powrót do stanu neutralnego.\n- `getCoalescedEvents()` dla precyzyjnego rysowania (wiele punktów pomiędzy klatkami), `getPredictedEvents()` dla mniejszego opóźnienia.\n- Dostępność: drag musi mieć alternatywę z klawiatury (WCAG 2.5.7 Dragging Movements).",
+      "example": "```js\nel.style.touchAction = 'none';\nel.addEventListener('pointerdown', (e) => {\n  el.setPointerCapture(e.pointerId);\n  const start = { x: e.clientX - pos.x, y: e.clientY - pos.y };\n  const move = (ev) => { pos = { x: ev.clientX - start.x, y: ev.clientY - start.y }; render(); };\n  const end = () => { el.removeEventListener('pointermove', move); };\n  el.addEventListener('pointermove', move);\n  el.addEventListener('pointerup', end, { once: true });\n  el.addEventListener('pointercancel', end, { once: true });\n});\n```",
+      "links": [
+        {
+          "title": "MDN: Pointer events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events"
+        },
+        {
+          "title": "MDN: Using Pointer Events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events/Using_Pointer_Events"
+        },
+        {
+          "title": "javascript.info: Pointer events",
+          "url": "https://JavaScript.info/pointer-events"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "pointer-events",
+        "input"
+      ]
+    },
+    {
+      "id": "fe-api-sw-lifecycle-traps",
+      "level": "mid",
+      "question": "Opisz cykl życia Service Workera i typowe pułapki przy aktualizacjach.",
+      "questionEn": "Describe the Service Worker lifecycle and common update pitfalls.",
+      "answer": "Cykl życia: `register()` → **install** (precache zasobów w `event.waitUntil`) → **waiting** → **activate** (czyszczenie starych cache) → kontrola stron (fetch events). Przeglądarka sprawdza aktualizację skryptu SW przy nawigacjach (co najmniej co 24 h; plik SW nie powinien być długo cache'owany — `updateViaCache`).\n\nPułapki:\n- **Nowy SW czeka (waiting)**, dopóki **wszystkie** karty kontrolowane przez stary SW nie zostaną zamknięte — zwykły refresh nie wystarcza (strona jest przejmowana przez stary SW podczas nawigacji). Użytkownicy z jedną zawsze otwartą kartą nigdy nie dostają aktualizacji.\n- **`skipWaiting()`** aktywuje nowy SW od razu, ale wtedy strony załadowane starą wersją aplikacji mogą być obsługiwane przez nowy SW → niezgodność wersji (stary JS żąda chunków, których nowy cache już nie ma → błędy ładowania). Bezpieczniejszy wzorzec: pokaż banner \"Nowa wersja — odśwież\", po kliknięciu `postMessage({type:'SKIP_WAITING'})` i reload na `controllerchange`.\n- **`clients.claim()`** przejmuje istniejące niekontrolowane strony — zbędny boilerplate w wielu przypadkach.\n- Pierwsze odwiedziny nie są kontrolowane przez SW (rejestracja następuje po załadowaniu).\n- **Cache'owanie `index.html` cache-first** = użytkownicy utknięci na starej wersji; HTML zwykle network-first lub stale-while-revalidate.\n- Zepsuty SW może \"zabetonować\" stronę — przygotuj **kill switch** (SW, który czyści cache i się wyrejestrowuje) i nie zmieniaj URL-a pliku SW.\n- `event.waitUntil` z odrzuconym Promise'em w install = instalacja się nie powiedzie (jeden 404 w precache).",
+      "example": "```js\n// sw.js\nself.addEventListener('message', (e) => { if (e.data?.type === 'SKIP_WAITING') self.skipWaiting(); });\n\n// app.js\nconst reg = await navigator.serviceWorker.register('/sw.js');\nreg.addEventListener('updatefound', () => {\n  const sw = reg.installing;\n  sw.addEventListener('statechange', () => {\n    if (sw.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner(() => sw.postMessage({ type: 'SKIP_WAITING' }));\n  });\n});\nlet reloaded = false;\nnavigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });\n```",
+      "followUps": [
+        "Jak wycofać błędny Service Worker z produkcji?",
+        "Jak Workbox upraszcza strategie cache?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: The service worker lifecycle",
+          "url": "https://web.dev/articles/service-worker-lifecycle"
+        }
+      ],
+      "tags": [
+        "service-workers",
+        "pwa",
+        "caching",
+        "lifecycle"
+      ]
+    },
+    {
+      "id": "fe-api-transferable",
+      "level": "mid",
+      "question": "Czym są transferable objects i czym różni się transfer od kopiowania przy postMessage?",
+      "questionEn": "What are transferable objects and how does transfer differ from copying in postMessage?",
+      "answer": "Domyślnie `postMessage` do workera/iframe **kopiuje** dane algorytmem **structured clone** — dla dużych struktur (np. 100 MB ArrayBuffer, duże obiekty) to kosztowna serializacja na obu wątkach, często blokująca main thread.\n\n**Transferable objects** można **przenieść** zamiast kopiować: przekazuje się własność bufora pamięci (zero-copy). Po transferze obiekt w nadawcy staje się **odłączony (detached)** — `ArrayBuffer` ma `byteLength === 0`, dalsze użycie rzuca błąd lub zwraca puste dane.\n\nTransferowalne m.in.: `ArrayBuffer`, `MessagePort`, `ImageBitmap`, `OffscreenCanvas`, `ReadableStream`/`WritableStream`/`TransformStream`, `VideoFrame`, `AudioData`, `RTCDataChannel`. Typed arrays (`Uint8Array`) same nie są transferowalne — transferujesz ich `.buffer`.\n\nKiedy: przetwarzanie obrazów/wideo/audio, binarne dane z sieci, wyniki WASM. Alternatywa dla współdzielenia (bez przekazywania własności): `SharedArrayBuffer` (wymaga cross-origin isolation). Transfer to też dobry sposób, by uniknąć przypadkowego współdzielenia mutowalnych danych.",
+      "example": "```js\nconst buf = new ArrayBuffer(64 * 1024 * 1024);\nworker.postMessage({ buf }, [buf]); // lista transferowanych obiektów\nbuf.byteLength; // 0 – bufor należy teraz do workera\n\n// structuredClone też wspiera transfer\nconst moved = structuredClone(data, { transfer: [data.buffer] });\n```",
+      "links": [
+        {
+          "title": "MDN: Using Web Workers",
+          "url": "https://developer.mozilla.org/en-US/Web/API/Web_Workers_API/Using_web_workers"
+        },
+        {
+          "title": "MDN: structuredClone()",
+          "url": "https://developer.mozilla.org/docs/Web/API/structuredClone"
+        }
+      ],
+      "tags": [
+        "web-workers",
+        "performance",
+        "postmessage"
+      ]
+    },
+    {
+      "id": "fe-api-indexeddb",
+      "level": "mid",
+      "question": "Jak działa IndexedDB (transakcje, wersjonowanie, migracje) i jakie ma pułapki?",
+      "questionEn": "How does IndexedDB work (transactions, versioning, migrations) and what are its pitfalls?",
+      "answer": "IndexedDB to asynchroniczna, transakcyjna baza **object stores** (odpowiednik tabel) z kluczami (keyPath lub autoIncrement) i **indeksami**. Wartości zapisywane są przez structured clone.\n\n**Wersjonowanie**: `indexedDB.open(name, version)` — jeśli wersja jest wyższa niż istniejąca, odpala się `upgradeneeded` z transakcją typu **`versionchange`** — jedynym miejscem, gdzie można tworzyć/usuwać object stores i indeksy (migracje schematu, zwykle `switch` po `oldVersion`).\n\n**Transakcje**: `readonly` (mogą działać równolegle) lub `readwrite` (serializowane dla nakładających się store'ów). Transakcja **automatycznie się commituje**, gdy nie ma oczekujących requestów, a event loop wróci do niej bez nowych żądań.\n\nPułapki:\n- **`await` na czymś spoza IDB (np. `fetch`) w środku transakcji** → transakcja auto-commituje i kolejna operacja rzuca `TransactionInactiveError`. Najpierw pobierz dane, potem otwórz transakcję.\n- **Multi-tab upgrade**: otwarta stara karta blokuje upgrade (`blocked`); obsłuż `versionchange` na połączeniu (`db.close()` + prośba o reload).\n- Limity quota i eviction (`QuotaExceededError`), tryb prywatny, Safari czyszczący dane po 7 dniach bez interakcji (ITP).\n- Natywne API oparte na eventach jest uciążliwe — wrappery `idb` (Promise) lub Dexie (zapytania, live queries).\n- Duże zapisy w jednej transakcji mogą blokować; zapis wielu rekordów w jednej transakcji jest znacznie szybszy niż wiele transakcji.",
+      "example": "```js\nimport { openDB } from 'idb';\nconst db = await openDB('app', 2, {\n  upgrade(db, oldVersion) {\n    if (oldVersion < 1) db.createObjectStore('todos', { keyPath: 'id' });\n    if (oldVersion < 2) db.transaction.objectStore('todos').createIndex('byDone', 'done');\n  },\n  blocking() { db.close(); showReloadPrompt(); },\n});\nconst items = await (await fetch('/api/todos')).json(); // NAJPIERW sieć\nconst tx = db.transaction('todos', 'readwrite');\nawait Promise.all([...items.map(t => tx.store.put(t)), tx.done]);\n```",
+      "links": [
+        {
+          "title": "MDN: IDBTransaction",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/IDBTransaction"
+        },
+        {
+          "title": "W3C: Indexed Database API 3.0",
+          "url": "https://www.w3.org/TR/IndexedDB/"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "indexeddb",
+        "offline",
+        "storage"
+      ]
+    },
+    {
+      "id": "fe-api-resize-observer",
+      "level": "mid",
+      "question": "Jak działa ResizeObserver i co oznacza błąd 'ResizeObserver loop completed with undelivered notifications'?",
+      "questionEn": "How does ResizeObserver work and what does 'ResizeObserver loop completed with undelivered notifications' mean?",
+      "answer": "`ResizeObserver` informuje o zmianie rozmiaru elementu (`contentBoxSize`, `borderBoxSize`, `devicePixelContentBoxSize`) — niezależnie od przyczyny (zmiana okna, treści, layoutu rodzica). Callbacki są dostarczane **po layoucie, a przed paintem** w danej klatce, więc można zareagować bez migotania.\n\n**Pętla i limit**: jeśli w callbacku zmienisz layout tak, że obserwowane elementy znowu zmienią rozmiar, przeglądarka ponawia obliczenia — ale tylko dla elementów **głębiej w drzewie** niż najpłytszy element przetworzony w poprzedniej iteracji (gwarancja zakończenia pętli). Pozostałe powiadomienia są odkładane do następnej klatki i wtedy na `window` leci zdarzenie `error` z komunikatem \"ResizeObserver loop completed with undelivered notifications\" (dawniej \"loop limit exceeded\").\n\nInterpretacja: pojedyncze wystąpienia zwykle są nieszkodliwe (layout ustabilizuje się klatkę później), ale błąd w każdej klatce oznacza prawdziwą pętlę (np. element rośnie w reakcji na własny rozmiar) → zużycie CPU, skaczący layout. Rozwiązania: nie zmieniaj w callbacku rozmiaru obserwowanego elementu (lub rób to tylko przy rzeczywistej zmianie, z porównaniem wartości), odrocz zapis do `requestAnimationFrame`, filtruj ten konkretny komunikat w Sentry zamiast globalnie tłumić błędy.",
+      "example": "```js\nconst ro = new ResizeObserver((entries) => {\n  for (const e of entries) {\n    const w = e.contentBoxSize[0].inlineSize;\n    const next = w < 400 ? 'compact' : 'wide';\n    if (e.target.dataset.layout !== next) e.target.dataset.layout = next; // zmiana tylko gdy trzeba\n  }\n});\nro.observe(card);\n```",
+      "links": [
+        {
+          "title": "MDN: Resize Observer API",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Resize_Observer_API"
+        },
+        {
+          "title": "Sentry: ResizeObserver loop completed with undelivered notifications",
+          "url": "https://sentry.io/answers/react-resizeobserver-loop-completed-with-undelivered-notifications"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "resize-observer",
+        "layout"
+      ]
+    },
+    {
+      "id": "fe-api-mutation-observer",
+      "level": "mid",
+      "question": "Jak działa MutationObserver i jaki jest jego koszt wydajnościowy?",
+      "questionEn": "How does MutationObserver work and what is its performance cost?",
+      "answer": "`MutationObserver` obserwuje zmiany w DOM: `childList` (dodanie/usunięcie węzłów), `attributes` (z filtrem `attributeFilter`, `attributeOldValue`), `characterData`, z opcją `subtree`. Rekordy są **zbierane i dostarczane asynchronicznie jako microtask**, partiami — zastąpił przestarzałe, synchroniczne i bardzo wolne Mutation Events.\n\nKoszt:\n- Przeglądarka musi tworzyć `MutationRecord` dla każdej pasującej zmiany — przy `subtree: true` na `document.body` i aplikacji, która intensywnie zmienia DOM (np. framework renderujący listę), powstają tysiące rekordów na klatkę, a callback działa na main thread → long tasks.\n- Callback jest wywoływany w microtasku, czyli **przed renderem** — ciężka praca opóźnia klatkę.\n- Modyfikowanie DOM w callbacku generuje kolejne mutacje (ryzyko pętli).\n- `takeRecords()` pozwala opróżnić kolejkę synchronicznie.\n\nDobre praktyki: obserwuj możliwie wąski poddrzewo i typy zmian (`attributeFilter`), nie używaj `characterDataOldValue`/`attributeOldValue` bez potrzeby, debouncuj ciężką reakcję (rAF/idle), `disconnect()` gdy niepotrzebny. Zastosowania: integracja z kodem, którego nie kontrolujesz (3rd party, rozszerzenia), reagowanie na zmiany atrybutów w Web Components, narzędzia (dev tools, testy, session replay — gdzie koszt jest odczuwalny).",
+      "example": "```js\nconst mo = new MutationObserver((records) => {\n  const added = records.flatMap(r => [...r.addedNodes]).filter(n => n.nodeType === 1);\n  if (added.length) requestAnimationFrame(() => enhance(added));\n});\nmo.observe(container, { childList: true, subtree: true }); // wąski root, tylko childList\n```",
+      "links": [
+        {
+          "title": "DEV: Discovering Observer Web APIs",
+          "url": "https://dev.to/areknawo/discovering-observer-web-apis-i92"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "mutation-observer",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-api-custom-elements-lifecycle",
+      "level": "mid",
+      "question": "Omów cykl życia Custom Elements i typowe błędy przy ich implementacji.",
+      "questionEn": "Discuss the Custom Elements lifecycle and common implementation mistakes.",
+      "answer": "Custom Element to klasa rozszerzająca `HTMLElement`, zarejestrowana przez `customElements.define('my-el', MyEl)` (nazwa musi zawierać myślnik). Lifecycle callbacks:\n- **`constructor()`** — wywoływany przy tworzeniu/upgrade. Tylko inicjalizacja stanu i `attachShadow`. **Nie** czytaj atrybutów ani dzieci i nie dodawaj atrybutów (element może nie być jeszcze sparsowany; `createElement` rzuca, jeśli konstruktor doda atrybuty/dzieci).\n- **`connectedCallback()`** — element wstawiony do dokumentu; tu renderowanie, listenery, fetch. Może być wywołany **wielokrotnie** (przeniesienie w DOM) — musi być idempotentny.\n- **`disconnectedCallback()`** — usunięcie; sprzątanie (listenery na `window`, observery, timery) — inaczej leaki. Przy przenoszeniu elementu wywołuje się disconnected+connected (nowy `connectedMoveCallback` pozwala to obsłużyć bez resetu stanu przy `moveBefore`).\n- **`attributeChangedCallback(name, old, new)`** — tylko dla atrybutów z `static observedAttributes`; wywoływany też dla atrybutów obecnych w HTML przed connected.\n- **`adoptedCallback()`** — przeniesienie do innego dokumentu (np. iframe).\n\n**Upgrade**: elementy w HTML przed `define` są \"nieulepszone\" (`:not(:defined)` pozwala ukryć je, by uniknąć FOUC); właściwości ustawione na nich przed upgrade zasłaniają settery klasy — wzorzec \"lazy properties\" (`_upgradeProperty`). `customElements.whenDefined()` do czekania.\n\nInne pułapki: rozróżnienie **atrybutów (stringi) i właściwości** (obiekty) — refleksja między nimi; brak cleanupu; zakładanie, że dzieci (light DOM) są dostępne w `connectedCallback` przy parsowaniu (mogą jeszcze nie istnieć — używaj `slotchange` lub MutationObserver).",
+      "example": "```js\nclass UserCard extends HTMLElement {\n  static observedAttributes = ['user-id'];\n  #ac;\n  constructor() { super(); this.attachShadow({ mode: 'open' }); }\n  connectedCallback() {\n    this.#ac = new AbortController();\n    window.addEventListener('resize', this.#onResize, { signal: this.#ac.signal });\n    this.#render();\n  }\n  disconnectedCallback() { this.#ac.abort(); }\n  attributeChangedCallback(name, oldV, newV) { if (oldV !== newV && this.isConnected) this.#render(); }\n  #onResize = () => {};\n  #render() { this.shadowRoot.innerHTML = `<slot></slot>`; }\n}\ncustomElements.define('user-card', UserCard);\n```",
+      "links": [
+        {
+          "title": "MDN: Using custom elements",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements"
+        },
+        {
+          "title": "MDN: Web Components",
+          "url": "https://developer.mozilla.org/docs/Web/Web_Components/"
+        }
+      ],
+      "tags": [
+        "web-components",
+        "custom-elements",
+        "lifecycle"
+      ]
+    },
+    {
+      "id": "fe-api-shadow-dom",
+      "level": "mid",
+      "question": "Czym jest Shadow DOM i co daje enkapsulacja (style, eventy, mode open/closed)?",
+      "questionEn": "What is Shadow DOM and what does its encapsulation provide (styles, events, open/closed mode)?",
+      "answer": "**Shadow DOM** pozwala dołączyć do elementu (hosta) ukryte drzewo DOM (`attachShadow({ mode })`), odseparowane od reszty dokumentu:\n- **Style**: selektory z zewnątrz nie trafiają do środka, a style shadow root nie wyciekają. Przenikają: dziedziczone właściwości (font, color) i **custom properties**; jawne API stylowania: `::part`, `:host`, `::slotted`.\n- **DOM**: `document.querySelector` nie widzi elementów w shadow root; ID w środku nie kolidują z zewnętrznymi.\n- **Eventy**: zdarzenia z wnętrza są **retargetowane** — z zewnątrz `event.target` to host; `composedPath()` pokazuje pełną ścieżkę (dla open). Zdarzenia własne przechodzą przez granicę tylko z `composed: true` (+ `bubbles: true`).\n- **Slots**: `<slot>` / `<slot name=\"x\">` — projekcja light DOM dzieci hosta w wybrane miejsca (dzieci pozostają w light DOM, tylko się renderują w slocie).\n\n**Mode**: `open` — dostęp przez `el.shadowRoot`; `closed` — `shadowRoot` zwraca `null`, ale to **nie jest zabezpieczenie** (kod może przechwycić referencję, a `closed` utrudnia testy i narzędzia). Zwykle używa się `open`.\n\n**Declarative Shadow DOM** (`<template shadowrootmode=\"open\">`) umożliwia SSR shadow DOM bez JS. Formularze: elementy w shadow DOM nie należą do zewnętrznego `<form>` — rozwiązaniem są **Form-Associated Custom Elements** (`static formAssociated = true`, `attachInternals()`). Dostępność: ARIA ID-references (`aria-labelledby`) nie przechodzą przez granicę shadow root (Reference Target w trakcie standaryzacji) — wyzwanie dla design systemów.",
+      "links": [
+        {
+          "title": "MDN: Using shadow DOM",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM"
+        },
+        {
+          "title": "MDN: Element.attachShadow()",
+          "url": "https://developer.mozilla.org/docs/Web/API/Element/attachShadow"
+        }
+      ],
+      "tags": [
+        "web-components",
+        "shadow-dom",
+        "encapsulation"
+      ]
+    },
+    {
+      "id": "fe-api-web-components-interop",
+      "level": "senior",
+      "question": "Jak zapewnić interoperacyjność Web Components z frameworkami (React, Vue, Angular) i jakie są ograniczenia?",
+      "questionEn": "How do you ensure Web Components interoperability with frameworks (React, Vue, Angular) and what are the limitations?",
+      "answer": "Web Components są atrakcyjne dla **design systemów używanych w wielu frameworkach** (mikrofrontendy, organizacje z wieloma stackami), bo to standard przeglądarki. Wyzwania interoperacyjności:\n\n- **Przekazywanie danych: atrybuty vs właściwości** — atrybuty są stringami; obiekty/tablice/funkcje trzeba ustawić jako **properties**. React < 19 ustawiał wszystko jako atrybuty i nie obsługiwał custom events — wymagało to wrapperów (`@lit/react`) lub refów. **React 19** ustawia właściwości, jeśli element je definiuje, i wspiera `on*` dla custom events. Vue i Angular (`CUSTOM_ELEMENTS_SCHEMA`) radzą sobie dobrze (Vue `.prop` modifier).\n- **Eventy**: komponent powinien emitować `CustomEvent` z `bubbles` + `composed`, nazwy w lowercase/kebab (bez konwencji frameworkowych); dokumentuj je jak API.\n- **SSR**: custom elements renderują się na kliencie; bez **Declarative Shadow DOM** → FOUC i layout shift; hydracja frameworka może kolidować z DOM modyfikowanym przez komponent.\n- **Formularze i a11y**: form-associated custom elements (`ElementInternals`), ARIA przez granicę shadow root, focus delegation (`delegatesFocus`).\n- **Typy**: generowanie definicji (Custom Elements Manifest → typy JSX/Vue), autocomplete w IDE.\n- **Rejestr globalny**: dwie wersje tej samej biblioteki definiujące `ds-button` → `NotSupportedError`; rozwiązania: wersjonowane prefiksy, **scoped custom element registries**.\n- **Stylowanie** przez custom properties i `::part` — utility CSS frameworków nie wchodzi do środka.\n\nDecyzja seniorska: WC jako warstwa \"leaf components\" design systemu + cienkie wrappery per framework (generowane, np. Stencil output targets), testy kontraktu w każdym frameworku, świadomość kosztów (brak wspólnego modelu reaktywności, SSR).",
+      "example": "```jsx\n// React 19 – właściwości i custom events działają natywnie\n<ds-select\n  options={[{ value: 'pl', label: 'Polski' }]}   // ustawione jako property\n  onds-change={(e) => setLang(e.detail.value)}   // CustomEvent 'ds-change'\n/>\n```",
+      "links": [
+        {
+          "title": "MDN: Using custom elements",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_custom_elements"
+        },
+        {
+          "title": "MDN: Using shadow DOM",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM"
+        },
+        {
+          "title": "MDN: Web Components",
+          "url": "https://developer.mozilla.org/docs/Web/Web_Components/"
+        }
+      ],
+      "tags": [
+        "web-components",
+        "interop",
+        "react",
+        "design-system"
+      ]
+    },
+    {
+      "id": "fe-api-sharedarraybuffer",
+      "level": "senior",
+      "question": "Czym jest SharedArrayBuffer, dlaczego wymaga cross-origin isolation i jak bezpiecznie współdzielić pamięć?",
+      "questionEn": "What is SharedArrayBuffer, why does it require cross-origin isolation and how do you share memory safely?",
+      "answer": "`SharedArrayBuffer` to bufor pamięci **współdzielony** między wątkami (main + workery) — nie jest kopiowany ani transferowany; po `postMessage` obie strony widzą tę samą pamięć. Umożliwia prawdziwą współbieżność z niskim narzutem: wielowątkowy WebAssembly (pthreads w Emscripten, np. ffmpeg.wasm, Figma-like edytory), przetwarzanie audio/wideo w czasie rzeczywistym, ring buffery między AudioWorklet a workerem.\n\n**Dlaczego isolation**: po atakach **Spectre** (2018) SAB został wyłączony — współdzielona pamięć pozwala zbudować precyzyjny timer (wątek inkrementujący licznik), a timer pozwala na side-channel odczyt pamięci procesu. Przywrócono go tylko dla stron **cross-origin isolated**, które nie mogą załadować do swojego procesu cudzych zasobów bez zgody:\n- `Cross-Origin-Opener-Policy: same-origin` (izolacja okna od cross-origin openerów/popupów),\n- `Cross-Origin-Embedder-Policy: require-corp` (lub `credentialless`) — każdy zasób cross-origin musi mieć CORS lub `Cross-Origin-Resource-Policy`.\nSprawdzenie: `self.crossOriginIsolated`. Koszt: problemy z embedami 3rd party, OAuth popupami (COOP łamie `window.opener`), reklamami.\n\n**Synchronizacja**: zwykłe zapisy/odczyty nie są atomowe ani uporządkowane między wątkami → data races. Używa się **`Atomics`**: `Atomics.add/load/store/compareExchange` (operacje atomowe, sekwencyjna spójność), `Atomics.wait/notify` (blokowanie wątku jak futex — `wait` niedozwolone na main thread, jest `waitAsync`). Na tym buduje się mutexy, semafory, lock-free kolejki.",
+      "example": "```js\n// main\nconst sab = new SharedArrayBuffer(4 * 1024);\nconst counter = new Int32Array(sab);\nworker.postMessage(sab);           // bez kopiowania\nAtomics.add(counter, 0, 1);\nAtomics.notify(counter, 0);\n\n// worker\nonmessage = ({ data }) => {\n  const c = new Int32Array(data);\n  Atomics.wait(c, 0, 0);           // śpi, dopóki c[0] === 0\n  console.log(Atomics.load(c, 0));\n};\n```",
+      "followUps": [
+        "Czym różni się COEP `credentialless` od `require-corp`?",
+        "Jak COOP wpływa na logowanie przez popup OAuth?"
+      ],
+      "links": [
+        {
+          "title": "MDN: SharedArrayBuffer",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer"
+        },
+        {
+          "title": "web.dev: A guide to enable cross-origin isolation",
+          "url": "https://web.dev/articles/cross-origin-isolation-guide?hl=en"
+        },
+        {
+          "title": "Chrome for Developers: SharedArrayBuffer updates",
+          "url": "https://developer.chrome.com/blog/enabling-shared-array-buffer?hl=en"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "sharedarraybuffer",
+        "concurrency",
+        "security"
+      ]
+    },
+    {
+      "id": "fe-api-offscreencanvas",
+      "level": "senior",
+      "question": "Czym jest OffscreenCanvas i kiedy warto renderować canvas w workerze?",
+      "questionEn": "What is OffscreenCanvas and when should you render canvas in a worker?",
+      "answer": "`OffscreenCanvas` to canvas niezwiązany z DOM, dostępny w **Web Workerach**. Dwa tryby:\n1. **`canvas.transferControlToOffscreen()`** — przekazujesz kontrolę nad widocznym `<canvas>` do workera (transfer). Worker rysuje (2D, WebGL, WebGPU), a wynik pojawia się na stronie automatycznie, synchronizowany z klatkami (worker ma `requestAnimationFrame`).\n2. Samodzielny `new OffscreenCanvas(w, h)` — renderowanie poza ekranem (generowanie miniatur, przetwarzanie obrazów), wynik jako `ImageBitmap` (`transferToImageBitmap()`, transferowalny) lub Blob (`convertToBlob()`).\n\nKiedy warto: ciężkie wizualizacje (wykresy z tysiącami punktów, mapy, gry, edytory), które blokowałyby main thread — dzięki workerowi **animacja jest płynna nawet gdy main thread jest zajęty** (np. przez hydrację lub React), a interakcje nie cierpią (INP). Także przetwarzanie obrazów w tle.\n\nOgraniczenia: worker nie ma DOM ani eventów — input (pointer events) obsługujesz na main thread i przesyłasz współrzędne przez `postMessage`; fonty/obrazy trzeba ładować w workerze (`FontFace`, `createImageBitmap`); narzut komunikacji i złożoność architektury; wsparcie (Safari od 16.4, kontekst WebGL w nowszych). Dla prostych przypadków lepsza jest optymalizacja rysowania na main thread.",
+      "example": "```js\n// main\nconst canvas = document.querySelector('canvas');\nconst offscreen = canvas.transferControlToOffscreen();\nconst worker = new Worker(new URL('./render.worker.js', import.meta.url), { type: 'module' });\nworker.postMessage({ canvas: offscreen }, [offscreen]);\ncanvas.addEventListener('pointermove', e => worker.postMessage({ x: e.offsetX, y: e.offsetY }));\n\n// render.worker.js\nlet ctx, pointer = { x: 0, y: 0 };\nonmessage = ({ data }) => {\n  if (data.canvas) { ctx = data.canvas.getContext('2d'); requestAnimationFrame(draw); }\n  else pointer = data;\n};\nfunction draw() { ctx.clearRect(0, 0, 800, 600); ctx.fillRect(pointer.x, pointer.y, 10, 10); requestAnimationFrame(draw); }\n```",
+      "links": [
+        {
+          "title": "MDN: OffscreenCanvas",
+          "url": "https://developer.mozilla.org/docs/Web/API/OffscreenCanvas"
+        },
+        {
+          "title": "web.dev: OffscreenCanvas",
+          "url": "https://web.dev/articles/offscreen-canvas?authuser=6"
+        }
+      ],
+      "tags": [
+        "browser-apis",
+        "offscreencanvas",
+        "web-workers",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-api-webassembly",
+      "level": "senior",
+      "question": "Jak integrujesz WebAssembly z aplikacją frontendową i kiedy ma to sens?",
+      "questionEn": "How do you integrate WebAssembly into a frontend app and when does it make sense?",
+      "answer": "**WebAssembly** to binarny format wykonywalny w sandboxie przeglądarki, kompilowany z C/C++/Rust/Go itd., o przewidywalnej, bliskiej natywnej wydajności dla obliczeń. Ma sens, gdy: masz **istniejącą bibliotekę natywną** (ffmpeg, SQLite, OpenCV, PDF engines, kodeki obrazów jak squoosh), potrzebujesz **przewidywalnej wydajności CPU-bound** (przetwarzanie obrazu/audio, kompresja, kryptografia, fizyka, CAD), lub współdzielisz logikę z backendem/mobile. **Nie** ma sensu dla manipulacji DOM i typowej logiki UI — JS w V8 jest szybki, a granica JS↔WASM kosztuje.\n\nIntegracja:\n- Ładowanie: `WebAssembly.instantiateStreaming(fetch('x.wasm'), imports)` — kompilacja **równolegle z pobieraniem** (wymaga `Content-Type: application/wasm`). Kompilacja dużych modułów jest kosztowna — cache'owanie (przeglądarki cache'ują skompilowany kod), lazy loading.\n- Narzędzia: Emscripten (C/C++), `wasm-bindgen` + `wasm-pack` (Rust) generują glue code JS i typy TS; bundlery (Vite plugin wasm).\n- **Pamięć**: liniowa `WebAssembly.Memory` (ArrayBuffer). Przekazywanie stringów/obiektów wymaga kopiowania i serializacji przez granicę — projektuj API \"grubo\" (jedno wywołanie z dużym buforem, nie milion drobnych).\n- **Uruchamiaj w Web Workerze**, by nie blokować main thread; skompilowany `WebAssembly.Module` można przesłać do workera (`postMessage`) i tam zainstancjonować. Wielowątkowość → `SharedArrayBuffer` + cross-origin isolation.\n- CSP: wymaga `'wasm-unsafe-eval'` w `script-src`.\n\nKoszty: rozmiar binarki (często MB), złożoność buildu i debugowania (source mapy DWARF), brak bezpośredniego dostępu do Web API. Nowości: WasmGC (języki z GC jak Kotlin/Dart), component model, SIMD i threads.",
+      "example": "```js\n// worker.js\nconst { instance } = await WebAssembly.instantiateStreaming(fetch('/resize.wasm'), {\n  env: { log: (p) => console.log(p) },\n});\nonmessage = ({ data: { pixels, w, h } }) => {\n  const mem = new Uint8Array(instance.exports.memory.buffer);\n  const ptr = instance.exports.alloc(pixels.length);\n  mem.set(pixels, ptr);                        // jedno kopiowanie dużego bufora\n  const outPtr = instance.exports.resize(ptr, w, h);\n  postMessage(mem.slice(outPtr, outPtr + (w / 2) * (h / 2) * 4));\n};\n```",
+      "links": [
+        {
+          "title": "MDN: WebAssembly",
+          "url": "https://developer.mozilla.org/docs/WebAssembly"
+        },
+        {
+          "title": "web.dev: WebAssembly performance patterns for web apps",
+          "url": "https://web.dev/articles/webassembly-performance-patterns-for-web-apps"
+        }
+      ],
+      "tags": [
+        "webassembly",
+        "performance",
+        "web-workers"
+      ]
+    },
+    {
+      "id": "fe-api-intersection-observer-internals",
+      "level": "senior",
+      "question": "Jak IntersectionObserver działa wewnętrznie i jakie ma ograniczenia (timing, dokładność, v2)?",
+      "questionEn": "How does IntersectionObserver work internally and what are its limitations (timing, precision, v2)?",
+      "answer": "Obliczenia przecięć są częścią **\"update the rendering\"** w event loopie: po layoucie przeglądarka (w kroku \"run the update intersection observations steps\") liczy dla każdego obserwowanego targetu prostokąt przecięcia z `root` (z `rootMargin`), porównuje `intersectionRatio` z progami `threshold` i, jeśli próg został przekroczony (w którąkolwiek stronę), kolejkuje `IntersectionObserverEntry`. Callback jest dostarczany **asynchronicznie jako task** (o niskim priorytecie, często w idle), a nie synchronicznie w trakcie scrolla.\n\nKonsekwencje i ograniczenia:\n- **Brak dokładności klatkowej**: callback może przyjść z opóźnieniem jednej lub kilku klatek; przy szybkim scrollu element może \"przeskoczyć\" przez viewport i dostaniesz tylko część progów. Nie nadaje się do animacji zsynchronizowanych ze scrollem (do tego scroll-driven animations).\n- Raportowane są tylko **przekroczenia progów**, nie każda zmiana — chcąc ciągłego ratio, dajesz wiele progów (koszt).\n- Pierwsze wywołanie następuje po `observe()` z aktualnym stanem (także `isIntersecting: false`).\n- Liczy **geometrię**, nie faktyczną widoczność: element przykryty innym, z `opacity: 0` czy transformacją jest \"intersecting\". **IntersectionObserver v2** (`trackVisibility: true`, `delay` ≥ 100) dodaje `isVisible` — sprawdzane, czy element jest naprawdę widoczny (przydatne dla antyfraudu reklam, ochrony przed clickjackingiem), ale jest droższe i dostępne tylko w Chromium.\n- `root` cross-origin iframe: brak `rootBounds` ze względów bezpieczeństwa; `rootMargin` nie działa dla domyślnego root w iframe cross-origin.\n- Elementy z `display: none` mają zerowy prostokąt (nie przecinają).\n\nKoszt jest niski, bo przeglądarka i tak ma geometrię po layoucie — ale tysiące targetów z wieloma progami też coś kosztuje; jeden observer na wiele elementów jest lepszy niż wiele observerów.",
+      "links": [
+        {
+          "title": "W3C: Intersection Observer",
+          "url": "https://www.w3.org/TR/intersection-observer/"
+        },
+        {
+          "title": "MDN: IntersectionObserver",
+          "url": "https://developer.mozilla.org/docs/Web/API/IntersectionObserver"
+        }
+      ],
+      "tags": [
+        "intersection-observer",
+        "rendering",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-api-webrtc",
+      "level": "senior",
+      "question": "Jak działa WebRTC (signaling, ICE, STUN/TURN) i jakie wyzwania niesie w produkcji?",
+      "questionEn": "How does WebRTC work (signaling, ICE, STUN/TURN) and what are its production challenges?",
+      "answer": "**WebRTC** umożliwia komunikację **peer-to-peer** audio/wideo i danych (`RTCDataChannel`) między przeglądarkami z niskim opóźnieniem (UDP, SRTP/DTLS — szyfrowanie obowiązkowe).\n\nPrzebieg połączenia:\n1. **Signaling** (poza standardem — WebSocket, HTTP): wymiana **SDP offer/answer** (opis mediów, kodeków, kluczy DTLS) między peerami.\n2. **ICE** (Interactive Connectivity Establishment): każdy peer zbiera **kandydatów** — adresy lokalne (host), publiczne odkryte przez **STUN** (server reflexive), i relay przez **TURN**. Kandydaci są wymieniani przez signaling (trickle ICE), a ICE testuje pary i wybiera działającą.\n3. **STUN** — lekki serwer zwracający publiczny IP:port (wystarcza dla większości NAT). **TURN** — przekazuje cały ruch, gdy bezpośrednie połączenie jest niemożliwe (symmetric NAT, firewalle blokujące UDP — TURN over TCP/TLS na 443). Drogie (pasmo), ale konieczne w ~kilkunastu procentach przypadków w sieciach korporacyjnych.\n\nWyzwania produkcyjne:\n- **Skalowanie wielu uczestników**: mesh P2P nie skaluje się (każdy wysyła N−1 strumieni) → **SFU** (Selective Forwarding Unit, np. mediasoup, LiveKit, Janus) z **simulcast**/SVC (warstwy jakości) lub MCU.\n- Jakość sieci: adaptacja bitrate, utrata pakietów, jitter; monitoring przez `getStats()`.\n- Infrastruktura TURN (coturn, geodystrybucja, uwierzytelnianie krótkotrwałymi credentialami).\n- Prywatność: wyciek lokalnych IP (mDNS candidates), uprawnienia do kamery/mikrofonu, `getUserMedia` tylko w secure context.\n- Różnice przeglądarek (kodeki VP8/VP9/H.264/AV1), renegocjacja (perfect negotiation pattern), bfcache (aktywne połączenie blokuje).",
+      "example": "```js\nconst pc = new RTCPeerConnection({\n  iceServers: [\n    { urls: 'stun:stun.example.com:3478' },\n    { urls: 'turns:turn.example.com:443?transport=tcp', username, credential },\n  ],\n});\npc.onicecandidate = ({ candidate }) => candidate && signaling.send({ candidate });\nstream.getTracks().forEach(t => pc.addTrack(t, stream));\nconst offer = await pc.createOffer();\nawait pc.setLocalDescription(offer);\nsignaling.send({ sdp: pc.localDescription });\n```",
+      "links": [
+        {
+          "title": "MDN: Introduction to WebRTC protocols",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Protocols"
+        },
+        {
+          "title": "RFC 8835: WebRTC Transports",
+          "url": "https://www.rfc-editor.org/rfc/rfc8835.html"
+        }
+      ],
+      "tags": [
+        "webrtc",
+        "networking",
+        "real-time"
+      ]
+    },
+    {
+      "id": "fe-api-sw-caching-strategies",
+      "level": "mid",
+      "question": "Jakie strategie cache'owania stosuje się w Service Workerze i kiedy którą?",
+      "questionEn": "What caching strategies are used in a Service Worker and when to use each?",
+      "answer": "- **Cache first** (cache, fallback do sieci) — dla **wersjonowanych zasobów statycznych** (JS/CSS z hashem, fonty, ikony). Szybkie i offline, ale bez wersjonowania = przestarzałe pliki.\n- **Network first** (sieć, fallback do cache przy błędzie/timeoutcie) — dla **HTML i danych**, które mają być aktualne, ale dostępne offline. Wada: wolne przy słabej sieci (dodaj timeout).\n- **Stale-while-revalidate** — natychmiast z cache, równolegle odświeżenie cache z sieci na następny raz. Dla treści, gdzie lekka nieaktualność jest OK (avatary, listy, niekrytyczne API).\n- **Network only** — dla requestów niecache'owalnych (POST, płatności, analityka — ewentualnie z Background Sync).\n- **Cache only** — dla zasobów precache'owanych przy instalacji (app shell).\n\nDodatkowo: **precaching** (lista zasobów z manifestu builda przy `install`), **runtime caching** z limitami (liczba wpisów, wiek — inaczej rośnie quota), wersjonowanie nazw cache i czyszczenie w `activate`, **navigation preload** (równoległe pobieranie nawigacji podczas uruchamiania SW). Workbox dostarcza te strategie gotowe. Uwaga na cache'owanie odpowiedzi opaque (no-cors) — zajmują dużo quota i nie wiesz, czy to nie błąd.",
+      "example": "```js\nself.addEventListener('fetch', (event) => {\n  const { request } = event;\n  if (request.destination === 'image') {\n    event.respondWith((async () => {\n      const cache = await caches.open('img-v1');\n      const cached = await cache.match(request);\n      const network = fetch(request).then(res => { if (res.ok) cache.put(request, res.clone()); return res; });\n      return cached || network; // stale-while-revalidate\n    })());\n  }\n});\n```",
+      "links": [
+        {
+          "title": "web.dev: The service worker lifecycle",
+          "url": "https://web.dev/articles/service-worker-lifecycle"
+        }
+      ],
+      "tags": [
+        "service-workers",
+        "caching",
+        "pwa",
+        "offline"
+      ]
+    },
+    {
+      "id": "fe-api-postmessage-security",
+      "level": "junior",
+      "question": "Jak bezpiecznie komunikować się między oknami/iframe'ami przez postMessage?",
+      "questionEn": "How do you communicate safely between windows/iframes via postMessage?",
+      "answer": "`window.postMessage(data, targetOrigin)` pozwala przesyłać dane (structured clone) między oknami o różnych originach — iframe ↔ rodzic, popup ↔ opener.\n\nZasady bezpieczeństwa:\n- **Nadawca**: zawsze podawaj konkretny `targetOrigin` (`'https://app.example.com'`), nigdy `'*'` dla wrażliwych danych — inaczej dane trafią do dowolnej strony, która akurat jest załadowana w docelowym oknie.\n- **Odbiorca**: w handlerze `message` **sprawdzaj `event.origin`** z allowlistą (dokładne porównanie, nie `includes`/`endsWith` bez kropki — `evil-example.com`!) i opcjonalnie `event.source`.\n- **Waliduj strukturę danych** (schemat), nie wstawiaj ich do `innerHTML`, nie wykonuj `eval` — dane z innego originu są niezaufane.\n- Dla dwukierunkowej, prywatnej komunikacji użyj `MessageChannel` (porty transferowane jednorazowo).\n\nDo komunikacji między kartami tego samego originu: `BroadcastChannel` lub zdarzenie `storage`.",
+      "example": "```js\nconst ALLOWED = new Set(['https://widget.example.com']);\nwindow.addEventListener('message', (e) => {\n  if (!ALLOWED.has(e.origin)) return;\n  const msg = MessageSchema.safeParse(e.data);\n  if (msg.success) handle(msg.data);\n});\niframe.contentWindow.postMessage({ type: 'init', theme }, 'https://widget.example.com');\n```",
+      "links": [],
+      "tags": [
+        "browser-apis",
+        "security",
+        "postmessage",
+        "iframe"
+      ]
+    }
+  ]
+}

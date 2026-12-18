@@ -1,0 +1,431 @@
+{
+  "domain": "frontend",
+  "category": "Asynchroniczność i event loop",
+  "categorySlug": "async",
+  "questions": [
+    {
+      "id": "fe-async-callbacks-promises",
+      "level": "junior",
+      "question": "Czym jest Promise i jakie problemy rozwiązuje w porównaniu do callbacków?",
+      "questionEn": "What is a Promise and what problems does it solve compared to callbacks?",
+      "answer": "**Promise** to obiekt reprezentujący wynik operacji asynchronicznej, który będzie dostępny w przyszłości. Ma trzy stany: `pending`, `fulfilled`, `rejected`; po rozstrzygnięciu (settled) stan się nie zmienia.\n\nW porównaniu z callbackami Promise rozwiązuje: **callback hell** (zagnieżdżenia) dzięki łańcuchowaniu `.then()`, **inversion of control** (callback mógł zostać wywołany 0 lub wiele razy — Promise rozstrzyga się dokładnie raz), **propagację błędów** (jeden `.catch()` łapie błąd z dowolnego wcześniejszego kroku), komponowalność (`Promise.all`, `allSettled`, `race`, `any`).\n\nCallbacki `.then` zawsze wykonują się **asynchronicznie** jako microtaski, nawet gdy Promise jest już rozstrzygnięty — to eliminuje problem \"czasem sync, czasem async\" (Zalgo).\n\nPułapki: zapomniany `return` w `.then` (łańcuch nie czeka), nieobsłużone odrzucenia (`unhandledrejection`), Promise nie jest anulowalny sam z siebie (do tego `AbortController`).",
+      "example": "```js\nfetchUser(id)\n  .then(user => fetchOrders(user.id)) // return Promise → łańcuch czeka\n  .then(orders => render(orders))\n  .catch(err => showError(err))       // łapie błąd z każdego kroku\n  .finally(() => setLoading(false));\n```",
+      "followUps": [
+        "Czym różnią się `Promise.all`, `allSettled`, `race` i `any`?",
+        "Co się stanie, jeśli w executorze Promise'a rzucisz wyjątek?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using microtasks with queueMicrotask()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "async",
+        "promises"
+      ]
+    },
+    {
+      "id": "fe-async-await",
+      "level": "junior",
+      "question": "Jak działa async/await i jak obsługiwać błędy?",
+      "questionEn": "How does async/await work and how do you handle errors?",
+      "answer": "`async` function zawsze zwraca Promise. `await` wstrzymuje wykonanie **tej funkcji** (nie całego wątku!) do czasu rozstrzygnięcia Promise'a, a resztę funkcji planuje jako microtask. To syntactic sugar nad Promise'ami + generatorami, który pozwala pisać kod asynchroniczny liniowo.\n\nBłędy obsługuje się `try/catch/finally` — odrzucony Promise powoduje `throw` w miejscu `await`. Można też łączyć: `await p.catch(handle)`.\n\nTypowy błąd wydajnościowy: **sekwencyjne awaity niezależnych operacji** (waterfall). Jeśli zapytania nie zależą od siebie, uruchom je równolegle i dopiero potem czekaj: `await Promise.all([a(), b()])`.\n\nInne pułapki: `await` w `forEach` nie działa jak oczekujesz (forEach nie czeka) — użyj `for...of` (sekwencyjnie) lub `Promise.all(arr.map(...))` (równolegle); brak `await` przed wywołaniem async w `try` sprawia, że błąd nie zostanie złapany; `return await` ma sens wewnątrz `try`.",
+      "example": "```js\nasync function loadDashboard() {\n  try {\n    // równolegle zamiast 2x sekwencyjnie\n    const [user, stats] = await Promise.all([getUser(), getStats()]);\n    return { user, stats };\n  } catch (e) {\n    report(e);\n    throw e;\n  }\n}\n```",
+      "followUps": [
+        "Jak ograniczyć współbieżność do N zapytań naraz?",
+        "Czy top-level await blokuje inne moduły?"
+      ],
+      "links": [
+        {
+          "title": "javascript.info: Event loop",
+          "url": "https://javascript.info:443/event-loop"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "async",
+        "async-await"
+      ]
+    },
+    {
+      "id": "fe-async-event-loop-basics",
+      "level": "junior",
+      "question": "Wyjaśnij, jak działa event loop w przeglądarce.",
+      "questionEn": "Explain how the event loop works in the browser.",
+      "answer": "JavaScript na głównym wątku jest **jednowątkowy** — ma jeden call stack. Operacje asynchroniczne (timery, sieć, zdarzenia) obsługuje przeglądarka (Web APIs), a gdy są gotowe, ich callbacki trafiają do kolejek.\n\nPętla zdarzeń w uproszczeniu:\n1. Weź **jedno** najstarsze zadanie (task, potocznie macrotask) z kolejki zadań i wykonaj je do końca (run-to-completion).\n2. Opróżnij **całą kolejkę microtasków** (callbacki Promise, `queueMicrotask`, `MutationObserver`) — łącznie z microtaskami dodanymi w trakcie.\n3. Jeśli nadszedł czas na klatkę: uruchom callbacki `requestAnimationFrame`, przelicz style, layout, paint (rendering opportunity, zwykle ~60 razy/s).\n4. Powtórz.\n\nKonsekwencje: długie synchroniczne zadanie blokuje renderowanie i interakcje (zamrożony UI), `setTimeout(fn, 0)` nie jest natychmiastowy (min. po bieżącym zadaniu i microtaskach, a zagnieżdżone timery są clampowane do ≥4 ms), Promise callbacki zawsze wykonają się przed kolejnym `setTimeout`.",
+      "example": "```js\nconsole.log('1');\nsetTimeout(() => console.log('2'), 0);\nPromise.resolve().then(() => console.log('3'));\nconsole.log('4');\n// 1, 4, 3, 2\n```",
+      "followUps": [
+        "Gdzie w tym cyklu wykonuje się `requestAnimationFrame`?",
+        "Czy event loop w Node.js działa tak samo?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using microtasks with queueMicrotask()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide"
+        },
+        {
+          "title": "javascript.info: Event loop",
+          "url": "https://javascript.info:443/event-loop"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "event-loop",
+        "async"
+      ]
+    },
+    {
+      "id": "fe-async-macro-micro",
+      "level": "mid",
+      "question": "Czym różnią się macrotaski od microtasków? Rozwiąż zagadkę kolejności wykonania.",
+      "questionEn": "What is the difference between macrotasks and microtasks? Solve an execution-order puzzle.",
+      "answer": "**Tasks (macrotasks)**: callbacki `setTimeout`/`setInterval`, zdarzenia I/O i UI (kliknięcia, `message` z `postMessage`/`MessageChannel`), parsowanie HTML, wykonanie `<script>`. Event loop bierze **jedno** zadanie na iterację, a zadania dodane w trakcie czekają na kolejne iteracje. Przeglądarka ma kilka kolejek zadań i może je priorytetyzować (np. input wyżej niż timery).\n\n**Microtasks**: reakcje Promise (`then/catch/finally`, kontynuacja po `await`), `queueMicrotask`, `MutationObserver`. Kolejka microtasków jest opróżniana **do zera** po każdym zadaniu (i po każdym callbacku, gdy stos JS się opróżni) — również microtaski dodane podczas opróżniania wykonają się w tej samej fazie.\n\nZ tego wynika: microtaski mają pierwszeństwo przed renderingiem i kolejnymi zadaniami. Dobre do \"zrób to zaraz po bieżącym kodzie, ale przed paintem\" (batching w frameworkach — Vue `nextTick`, React batching). Złe do dzielenia długiej pracy — nie dają przeglądarce szansy na render.\n\n`requestAnimationFrame` to osobna kolejka uruchamiana w fazie renderowania, przed style/layout.",
+      "example": "```js\nsetTimeout(() => console.log('T1'));\nPromise.resolve().then(() => {\n  console.log('M1');\n  setTimeout(() => console.log('T2'));\n  queueMicrotask(() => console.log('M2'));\n});\n(async () => { console.log('A'); await null; console.log('B'); })();\nconsole.log('S');\n// A, S, M1, B, M2, T1, T2\n```",
+      "followUps": [
+        "Dlaczego `MessageChannel` bywa używany zamiast `setTimeout(0)` w schedulerach (np. React)?",
+        "Czy kontynuacja po `await` zawsze zajmuje dokładnie jeden tick microtaska?"
+      ],
+      "links": [
+        {
+          "title": "MDN: In depth: Microtasks and the JavaScript runtime",
+          "url": "https://developer.mozilla.org/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth"
+        },
+        {
+          "title": "MDN: Using microtasks with queueMicrotask()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide"
+        },
+        {
+          "title": "javascript.info: Event loop",
+          "url": "https://javascript.info:443/event-loop"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "event-loop",
+        "microtasks"
+      ]
+    },
+    {
+      "id": "fe-async-task-starvation",
+      "level": "mid",
+      "question": "Czym jest task starvation (zagłodzenie) w kontekście event loopa?",
+      "questionEn": "What is task starvation in the context of the event loop?",
+      "answer": "**Starvation** to sytuacja, w której pewna praca nigdy (lub bardzo długo) nie dostaje czasu wykonania, bo inna praca stale ją wyprzedza.\n\nKlasyczny przypadek w przeglądarce: **microtask starvation**. Ponieważ kolejka microtasków jest opróżniana do końca, a microtask może dodawać kolejne microtaski, rekurencyjne `queueMicrotask` / łańcuch `Promise.resolve().then(loop)` nigdy nie oddaje kontroli — nie wykonają się żadne taski, nie będzie renderingu ani obsługi inputu. Strona \"zawiesza się\" mimo że kod jest \"asynchroniczny\". To samo dotyczy `process.nextTick` w Node.js.\n\nInne formy: długie zadania (long tasks > 50 ms) głodzą obsługę interakcji (zły INP); `requestAnimationFrame` z ciężką pracą głodzi kolejne klatki; w schedulerach priorytetowych niskopriorytetowa praca może być głodzona przez stały napływ wysokopriorytetowej (rozwiązanie: aging/expiration time — React Scheduler podbija priorytet zadań, które czekają zbyt długo).\n\nRozwiązanie: dzielić pracę na chunki i **yieldować do event loopa przez task** (`setTimeout`, `MessageChannel`, `scheduler.postTask`, `scheduler.yield()`), a nie przez microtask.",
+      "example": "```js\n// ZŁE: UI zamrożone, mimo \"async\"\nfunction spin() { Promise.resolve().then(spin); }\n\n// DOBRE: oddajemy kontrolę przeglądarce między chunkami\nasync function processAll(items) {\n  for (let i = 0; i < items.length; i++) {\n    process(items[i]);\n    if (i % 100 === 0) await new Promise(r => setTimeout(r));\n  }\n}\n```",
+      "followUps": [
+        "Jak React Scheduler zapobiega zagłodzeniu zadań niskiego priorytetu?",
+        "Czy `await` w pętli wystarczy, żeby UI było responsywne?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using microtasks with queueMicrotask()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide"
+        },
+        {
+          "title": "web.dev: Optimize long tasks",
+          "url": "https://web.dev/articles/optimize-long-tasks"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "event-loop",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-async-yield-main-thread",
+      "level": "mid",
+      "question": "Jak podzielić długie zadanie, aby nie blokować głównego wątku? Porównaj setTimeout, rAF, requestIdleCallback i scheduler.yield().",
+      "questionEn": "How do you break up a long task? Compare setTimeout, rAF, requestIdleCallback and scheduler.yield().",
+      "answer": "Cel: każda porcja pracy krótsza niż ~50 ms, a pomiędzy nimi przeglądarka może obsłużyć input i wyrenderować klatkę.\n\n- **`setTimeout(fn, 0)`** — nowy task na końcu kolejki. Uniwersalny, ale kontynuacja trafia za wszystkie już zakolejkowane zadania (w tym skrypty 3rd party), a zagnieżdżone timery mają clamp ≥4 ms.\n- **`requestAnimationFrame`** — przed następną klatką; do pracy wizualnej (odczyt/zapis DOM synchronizowany z renderem), nie do dzielenia obliczeń. Nie działa w tle karty.\n- **`requestIdleCallback`** — gdy przeglądarka jest bezczynna, z `deadline.timeRemaining()`; dobre do niskopriorytetowej pracy (analityka, prefetch), ale może się długo nie wykonać (używaj `timeout`).\n- **`scheduler.postTask(fn, { priority })`** — zadania z priorytetami `user-blocking` / `user-visible` / `background`, anulowalne przez `TaskController`.\n- **`scheduler.yield()`** — oddaje kontrolę, a kontynuacja dostaje **wyższy priorytet** niż inne zadania tego samego typu (trafia \"na przód kolejki\"), więc nie zostaniesz wyprzedzony przez resztę strony. Wymaga feature detection i fallbacku na `setTimeout`.\n\nDobry wzorzec: yieldować po upływie budżetu czasu (np. co 50 ms), a nie po każdej iteracji. Alternatywa dla ciężkich obliczeń: przenieść je do Web Workera.",
+      "example": "```js\nconst yieldToMain = () =>\n  globalThis.scheduler?.yield ? scheduler.yield() : new Promise(r => setTimeout(r, 0));\n\nasync function run(tasks) {\n  let deadline = performance.now() + 50;\n  for (const t of tasks) {\n    t();\n    if (performance.now() > deadline) {\n      await yieldToMain();\n      deadline = performance.now() + 50;\n    }\n  }\n}\n```",
+      "followUps": [
+        "Dlaczego yielding poprawia INP?",
+        "Kiedy lepszy jest Web Worker niż chunking na głównym wątku?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Optimize long tasks",
+          "url": "https://web.dev/articles/optimize-long-tasks"
+        },
+        {
+          "title": "Chrome for Developers: Use scheduler.yield()",
+          "url": "https://developer.chrome.com/blog/use-scheduler-yield"
+        },
+        {
+          "title": "web.dev: Optimize Interaction to Next Paint",
+          "url": "https://web.dev/articles/optimize-inp"
+        }
+      ],
+      "tags": [
+        "performance",
+        "event-loop",
+        "scheduling",
+        "inp"
+      ]
+    },
+    {
+      "id": "fe-async-abortcontroller",
+      "level": "mid",
+      "question": "Do czego służy AbortController i jak go używać poza fetch?",
+      "questionEn": "What is AbortController for and how do you use it beyond fetch?",
+      "answer": "`AbortController` to standardowy mechanizm **anulowania** operacji asynchronicznych. Kontroler ma `signal` (`AbortSignal`) przekazywany do API oraz metodę `abort(reason)`. Sygnał można obserwować (`signal.aborted`, `signal.reason`, zdarzenie `abort`, `signal.throwIfAborted()`).\n\nZastosowania:\n- `fetch(url, { signal })` — przerwanie requestu odrzuca Promise z `AbortError` (lub podanym `reason`).\n- `addEventListener(type, fn, { signal })` — jeden `abort()` odpina wiele listenerów (świetne w cleanupie `useEffect`).\n- Streams (`pipeTo(dest, { signal })`), wiele API Node.js, własne funkcje async — przyjmuj `signal` i sprawdzaj go między krokami.\n- **`AbortSignal.timeout(ms)`** — sygnał przerywany automatycznie z `TimeoutError`; **`AbortSignal.any([s1, s2])`** — łączy sygnały (np. anulowanie przez użytkownika LUB timeout).\n\nTypowe użycie: anulowanie nieaktualnych requestów w wyszukiwarce typu \"search as you type\" — eliminuje race condition, w którym starsza odpowiedź nadpisuje nowszą. Pamiętaj, by w `catch` odróżnić `AbortError` od prawdziwych błędów. Kontroler jest jednorazowy — po `abort()` tworzysz nowy.",
+      "example": "```js\nlet current;\nasync function search(q) {\n  current?.abort();\n  current = new AbortController();\n  const signal = AbortSignal.any([current.signal, AbortSignal.timeout(5000)]);\n  try {\n    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal });\n    render(await res.json());\n  } catch (e) {\n    if (e.name === 'AbortError') return; // nowsze zapytanie wygrało\n    if (e.name === 'TimeoutError') return showTimeout();\n    throw e;\n  }\n}\n```",
+      "followUps": [
+        "Czy abort zatrzymuje przetwarzanie żądania po stronie serwera?",
+        "Jak zaimplementować anulowalną funkcję async, która nie korzysta z fetch?"
+      ],
+      "links": [
+        {
+          "title": "MDN: AbortSignal",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal"
+        },
+        {
+          "title": "MDN: AbortSignal.timeout()",
+          "url": "https://developer.mozilla.org/docs/Web/API/AbortSignal/timeout_static"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "async",
+        "abortcontroller",
+        "fetch"
+      ]
+    },
+    {
+      "id": "fe-async-race-conditions",
+      "level": "mid",
+      "question": "Jakie race conditions występują w kodzie frontendowym i jak im zapobiegasz?",
+      "questionEn": "What race conditions occur in frontend code and how do you prevent them?",
+      "answer": "Mimo jednowątkowości JS race conditions są częste, bo **kolejność zakończenia operacji asynchronicznych nie jest gwarantowana**.\n\nTypowe przypadki:\n- **Out-of-order responses**: użytkownik szybko zmienia filtr, odpowiedź na starsze zapytanie przychodzi później i nadpisuje nowszą.\n- **Set state po unmount** / po zmianie propsów w `useEffect`.\n- **Double submit**: dwukrotne kliknięcie wysyła dwa zamówienia.\n- **Read-modify-write** na współdzielonym stanie pomiędzy awaitami (`const v = state.x; await save(); state.x = v + 1`).\n- Wiele kart modyfikujących `localStorage`/IndexedDB.\n\nTechniki: anulowanie (`AbortController`), flaga `ignore`/request ID w cleanupie efektu (porzucenie przestarzałego wyniku), biblioteki data-fetching (TanStack Query, SWR) z deduplikacją i kluczami, kolejkowanie/mutex dla operacji krytycznych, blokowanie przycisku + **idempotency key** po stronie API, `navigator.locks` (Web Locks API) do koordynacji między kartami, optimistic updates z rollbackiem.",
+      "example": "```js\nuseEffect(() => {\n  let ignore = false;\n  fetchResults(query).then(r => { if (!ignore) setResults(r); });\n  return () => { ignore = true; };\n}, [query]);\n```",
+      "followUps": [
+        "Czym różni się 'ignore flag' od AbortController w tym scenariuszu?",
+        "Jak Web Locks API pomaga przy synchronizacji między kartami?"
+      ],
+      "links": [
+        {
+          "title": "MDN: AbortSignal",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal"
+        }
+      ],
+      "tags": [
+        "async",
+        "race-conditions",
+        "react"
+      ]
+    },
+    {
+      "id": "fe-async-streaming-fetch",
+      "level": "mid",
+      "question": "Jak przetwarzać odpowiedź fetch strumieniowo (np. odpowiedź LLM lub duży plik NDJSON)?",
+      "questionEn": "How do you process a fetch response as a stream (e.g. an LLM response or a large NDJSON file)?",
+      "answer": "`response.body` to `ReadableStream<Uint8Array>`. Zamiast czekać na `await res.json()` (który buforuje całość), czytasz chunki w miarę napływu — UI może pokazywać dane od razu (lepsze TTFB→first content), a pamięć nie rośnie liniowo z rozmiarem odpowiedzi.\n\nKroki:\n1. `res.body.pipeThrough(new TextDecoderStream())` — dekodowanie UTF-8 odporne na podział znaków wielobajtowych między chunkami (ręczny `TextDecoder` wymaga `{ stream: true }`).\n2. Własny `TransformStream` dzielący tekst na linie / eventy SSE — chunk **nie** odpowiada granicom wiadomości, trzeba buforować niedokończoną linię.\n3. Konsumpcja przez `getReader()` w pętli albo `for await (const chunk of stream)` (async iteration).\n4. Anulowanie przez `AbortController` lub `reader.cancel()` — przerywa transfer.\n\nUwagi: sprawdź `res.ok` przed czytaniem; obsłuż błąd w środku strumienia (połączenie zerwane po 200 OK); kompresja (gzip) jest transparentna; serwer/proxy nie może buforować odpowiedzi. Dla zdarzeń serwerowych jest też `EventSource` (SSE), ale fetch daje kontrolę nad metodą (POST) i nagłówkami.",
+      "example": "```js\nconst res = await fetch('/api/chat', { method: 'POST', body, signal });\nconst lines = res.body\n  .pipeThrough(new TextDecoderStream())\n  .pipeThrough(splitLines());\nfor await (const line of lines) {\n  if (line) appendToken(JSON.parse(line));\n}\n\nfunction splitLines() {\n  let buf = '';\n  return new TransformStream({\n    transform(chunk, ctrl) {\n      buf += chunk;\n      const parts = buf.split('\\n');\n      buf = parts.pop();\n      parts.forEach(p => ctrl.enqueue(p));\n    },\n    flush(ctrl) { if (buf) ctrl.enqueue(buf); },\n  });\n}\n```",
+      "followUps": [
+        "Jak wysłać request body jako stream (`duplex: 'half'`)?",
+        "Czym różni się ten podejście od EventSource?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Streams API",
+          "url": "https://developer.mozilla.org/docs/Web/API/Streams_API"
+        },
+        {
+          "title": "web.dev: Streams — The definitive guide",
+          "url": "https://web.dev/articles/streams"
+        }
+      ],
+      "tags": [
+        "streams",
+        "fetch",
+        "async"
+      ]
+    },
+    {
+      "id": "fe-async-error-handling-global",
+      "level": "junior",
+      "question": "Jak obsłużyć nieobsłużone błędy i odrzucone Promise'y globalnie w aplikacji?",
+      "questionEn": "How do you handle uncaught errors and unhandled promise rejections globally?",
+      "answer": "W przeglądarce są dwa globalne zdarzenia:\n- `window.addEventListener('error', e => ...)` — nieobsłużone wyjątki synchroniczne oraz (w fazie capture) błędy ładowania zasobów (`<img>`, `<script>`).\n- `window.addEventListener('unhandledrejection', e => ...)` — Promise odrzucony bez handlera (`e.reason`). Jest też `rejectionhandled`, gdy handler zostanie dodany później.\n\nUżywa się ich do raportowania (Sentry, Datadog RUM), a nie do \"naprawiania\" błędów. Dla błędów ze skryptów cross-origin dostajesz tylko \"Script error.\" — potrzebne są `crossorigin` na `<script>` i nagłówek CORS.\n\nW React błędy renderowania łapią **Error Boundaries** (nie łapią błędów w handlerach zdarzeń i kodzie async — te trzeba obsłużyć `try/catch`). W Web Workerach — `self.onerror` i zdarzenie `error` na obiekcie `Worker`.\n\nDobra praktyka: każdy floating promise ma `catch` (reguła ESLint `no-floating-promises` w typescript-eslint), a globalny handler to ostatnia linia obrony.",
+      "example": "```js\nwindow.addEventListener('unhandledrejection', (e) => {\n  reportError(e.reason);\n});\nwindow.addEventListener('error', (e) => {\n  if (e.target instanceof HTMLImageElement) reportAssetError(e.target.src);\n}, true); // capture – błędy zasobów nie bąbelkują\n```",
+      "links": [],
+      "tags": [
+        "javascript",
+        "errors",
+        "async"
+      ]
+    },
+    {
+      "id": "fe-async-backpressure",
+      "level": "senior",
+      "question": "Czym jest backpressure w Streams API i jak go poprawnie obsłużyć?",
+      "questionEn": "What is backpressure in the Streams API and how do you handle it correctly?",
+      "answer": "**Backpressure** to mechanizm, w którym wolny konsument sygnalizuje szybkiemu producentowi, żeby zwolnił — zamiast buforować dane bez końca i wyczerpać pamięć.\n\nW Streams API każdy strumień ma wewnętrzną kolejkę i **queuing strategy** z `highWaterMark` (ile danych — liczonych przez `size()`, np. bajty w `ByteLengthQueuingStrategy` — może czekać). `controller.desiredSize = highWaterMark − rozmiar kolejki`. Gdy spada do ≤ 0, strumień jest \"pełny\".\n\nJak to działa w praktyce:\n- **ReadableStream**: przeglądarka wywołuje `pull(controller)` tylko gdy `desiredSize > 0`. Jeśli źródło jest **pull-based** — generuj dane w `pull`, a backpressure działa automatycznie. Jeśli **push-based** (np. WebSocket) i robisz `enqueue` w `start` bez patrzenia na `desiredSize`, łamiesz backpressure.\n- **WritableStream**: `writer.ready` to Promise rozwiązywany, gdy jest miejsce w kolejce — zawsze `await writer.ready` przed `write`, a `writer.desiredSize` mówi, ile miejsca zostało.\n- **`pipeTo` / `pipeThrough`** propagują backpressure przez cały łańcuch automatycznie — to najprostsza i najbezpieczniejsza opcja. Każdy `TransformStream` ma własne kolejki (readable/writable side).\n\nPułapka: `for await` po strumieniu respektuje backpressure tylko jeśli w ciele pętli **czekasz** na asynchroniczne przetwarzanie. Odpalenie pracy bez `await` znowu tworzy nieograniczony bufor (w Promise'ach).",
+      "example": "```js\n// Źródło pull-based: dane generujemy tylko na żądanie konsumenta\nconst stream = new ReadableStream({\n  async pull(controller) {\n    const chunk = await source.next();\n    if (chunk.done) controller.close();\n    else controller.enqueue(chunk.value);\n  },\n}, new CountQueuingStrategy({ highWaterMark: 4 }));\n\n// Zapis z poszanowaniem backpressure\nconst writer = dest.getWriter();\nfor await (const chunk of stream) {\n  await writer.ready;       // czekaj, aż kolejka ma miejsce\n  writer.write(chunk);\n}\nawait writer.close();\n```",
+      "followUps": [
+        "Jak obsłużyć backpressure dla źródła push-based, które nie umie się zatrzymać (np. WebSocket)?",
+        "Jak backpressure przechodzi przez `fetch` upload z `ReadableStream` jako body?",
+        "Czym jest BYOB reader i kiedy go użyć?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Streams API concepts",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Streams_API/Concepts"
+        },
+        {
+          "title": "web.dev: Streams — The definitive guide",
+          "url": "https://web.dev/articles/streams"
+        }
+      ],
+      "tags": [
+        "streams",
+        "backpressure",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-async-priority-inversion",
+      "level": "senior",
+      "question": "Czym jest priority inversion w kodzie asynchronicznym i jak się objawia na frontendzie?",
+      "questionEn": "What is priority inversion in asynchronous code and how does it show up on the frontend?",
+      "answer": "**Priority inversion** występuje, gdy praca o wysokim priorytecie musi czekać na pracę o niskim priorytecie, bo zależy od niej (wspólny zasób, blokada, kolejka), a niskopriorytetowa praca jest dodatkowo wyprzedzana przez średnie priorytety. Klasyczny przykład z systemów czasu rzeczywistego (Mars Pathfinder) przenosi się na przeglądarkę:\n\n- Interakcja użytkownika (wysoki priorytet) czeka na **long task** z analityki/hydracji (niski priorytet), bo JS na głównym wątku jest run-to-completion — przeglądarka nie może przerwać zadania.\n- Kliknięcie wymaga danych z `await` na Promise, który jest częścią **niskopriorytetowej kolejki fetchy** (np. prefetch z `fetchpriority=\"low\"` lub `requestIdleCallback`), więc interakcja dziedziczy niski priorytet.\n- Wspólny mutex/kolejka (np. serializowane zapisy do IndexedDB, `navigator.locks`), w której krytyczny zapis stoi za masą tła.\n- `scheduler.postTask` z `background` priority trzyma lock lub zasób, a `user-blocking` task czeka.\n- Na poziomie sieci: krytyczny zasób odkryty późno (LCP image) konkuruje z wcześniej zakolejkowanymi zasobami niższego priorytetu.\n\nRozwiązania: **priority inheritance** (podnieś priorytet pracy, na którą czeka ktoś ważny — np. `TaskController.setPriority()` na zadaniu, gdy użytkownik go potrzebuje; React podnosi lane, gdy przejście blokuje input), dzielenie długich zadań i yielding (`scheduler.yield()` daje kontynuacjom pierwszeństwo), unikanie wspólnych blokad między różnymi priorytetami, przeniesienie pracy tła do workera, `fetchpriority=\"high\"` / ponowny fetch z wyższym priorytetem dla zasobu, na który czeka interakcja.",
+      "example": "```js\nconst controller = new TaskController({ priority: 'background' });\nconst prefetch = scheduler.postTask(() => buildSearchIndex(), { signal: controller.signal });\n\ninput.addEventListener('focus', () => {\n  // Użytkownik zaraz będzie szukał – podnosimy priorytet pracy, na którą czeka\n  controller.setPriority('user-blocking');\n});\n```",
+      "followUps": [
+        "Jak React concurrent rendering (lanes) radzi sobie z inwersją priorytetów?",
+        "Jak wykryłbyś inwersję priorytetu w Performance panelu lub przez Long Animation Frames API?"
+      ],
+      "links": [
+        {
+          "title": "Chrome for Developers: Use scheduler.yield()",
+          "url": "https://developer.chrome.com/blog/use-scheduler-yield"
+        },
+        {
+          "title": "web.dev: Optimize long tasks",
+          "url": "https://web.dev/articles/optimize-long-tasks"
+        }
+      ],
+      "tags": [
+        "async",
+        "scheduling",
+        "performance",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-async-promise-internals",
+      "level": "senior",
+      "question": "Jak zaimplementowałbyś `Promise.all` i `promisePool` (ograniczoną współbieżność)? Na co uważać?",
+      "questionEn": "How would you implement Promise.all and a concurrency-limited pool? What to watch out for?",
+      "answer": "`Promise.all` przyjmuje **iterable**, zwraca Promise, który spełnia się tablicą wyników **w kolejności wejścia** (nie zakończenia) lub odrzuca się przy pierwszym błędzie (fail-fast). Pozostałe operacje **nie są anulowane** — biegną dalej, ich wyniki są ignorowane. Pusty input → natychmiast `[]`. Elementy niebędące Promise'ami są opakowywane przez `Promise.resolve`.\n\nPool z limitem współbieżności: N \"workerów\" pobiera kolejne zadania ze wspólnego indeksu — to pozwala nie przeciążyć API (rate limit) ani przeglądarki (limit ~6 połączeń HTTP/1.1 per origin).\n\nNa co uważać: zachowanie kolejności wyników, propagacja pierwszego błędu vs zbieranie wszystkich (`allSettled`), anulowanie reszty przy błędzie (przekaż `AbortSignal`), zadania muszą być **fabrykami** (`() => fetch(...)`), a nie już uruchomionymi Promise'ami — inaczej limit nic nie daje, bo wszystko wystartowało przy tworzeniu tablicy.",
+      "example": "```js\nasync function pool(tasks, limit) {\n  const results = new Array(tasks.length);\n  let next = 0;\n  async function worker() {\n    while (next < tasks.length) {\n      const i = next++;              // bezpieczne: JS jest jednowątkowy\n      results[i] = await tasks[i]();\n    }\n  }\n  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));\n  return results;\n}\n// pool(urls.map(u => () => fetch(u)), 4)\n```",
+      "followUps": [
+        "Jak dodać do poola anulowanie wszystkich zadań po pierwszym błędzie?",
+        "Dlaczego `Promise.race` z timeoutem nie przerywa operacji?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using microtasks with queueMicrotask()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "async",
+        "promises",
+        "concurrency"
+      ]
+    },
+    {
+      "id": "fe-async-raf-timing",
+      "level": "mid",
+      "question": "Kiedy użyć requestAnimationFrame i dlaczego animacje na setTimeout/setInterval są złym pomysłem?",
+      "questionEn": "When should you use requestAnimationFrame and why are setTimeout-based animations bad?",
+      "answer": "`requestAnimationFrame(cb)` planuje callback **tuż przed następnym renderem** (po taskach i microtaskach, przed style/layout/paint). Callback dostaje timestamp klatki (`DOMHighResTimeStamp`), więc animację opiera się na upływie czasu, a nie liczbie klatek — działa poprawnie przy 60, 120 czy 144 Hz.\n\nProblemy `setTimeout(fn, 16)`: nie jest zsynchronizowany z vsync → klatki są pomijane lub renderowane podwójnie (jank), timery dryfują i są clampowane, w tle karty są throttlowane do ≥1 s, ale wciąż zużywają CPU. rAF jest **wstrzymywany w ukrytych kartach** (oszczędność baterii).\n\nDobre praktyki: w rAF rób zapisy do DOM (writes) zebrane wcześniej, unikaj odczytów layoutu po zapisach (layout thrashing); praca w rAF musi być krótka, bo opóźnia klatkę. Do prostych przejść lepsze są CSS transitions/animations lub Web Animations API — mogą działać na compositorze, nawet gdy główny wątek jest zajęty.\n\nCiekawostka na rozmowę: aby wykonać kod **po** paincie, stosuje się podwójny rAF lub `requestAnimationFrame(() => setTimeout(fn))`.",
+      "example": "```js\nfunction animate(el, duration) {\n  const start = performance.now();\n  function frame(now) {\n    const p = Math.min((now - start) / duration, 1);\n    el.style.transform = `translateX(${p * 300}px)`; // compositor-friendly\n    if (p < 1) requestAnimationFrame(frame);\n  }\n  requestAnimationFrame(frame);\n}\n```",
+      "links": [
+        {
+          "title": "javascript.info: Event loop",
+          "url": "https://javascript.info:443/event-loop"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "animation",
+        "rendering",
+        "event-loop"
+      ]
+    },
+    {
+      "id": "fe-async-structured-concurrency",
+      "level": "senior",
+      "question": "Jak zaprojektować anulowanie i cleanup dla złożonego flow asynchronicznego (np. wizard z wieloma zapytaniami, uploadem i pollingiem)?",
+      "questionEn": "How would you design cancellation and cleanup for a complex async flow (e.g. multi-step upload with polling)?",
+      "answer": "Cel to **structured concurrency**: każda operacja async ma właściciela i czas życia, a zakończenie właściciela (unmount, zmiana kroku, wylogowanie) anuluje wszystkie operacje potomne — nic nie \"wisi\" w tle.\n\nProjekt:\n- Jeden **`AbortController` per scope** (komponent/krok/sesja). Sygnał przekazywany w dół do każdej funkcji (`fetch`, polling, timery, listenery). Podscope'y tworzą własne kontrolery połączone z rodzicem przez `AbortSignal.any([parent, own])`.\n- Funkcje async są **cancellation-aware**: `signal.throwIfAborted()` między krokami, timery jako `sleep(ms, signal)` odrzucające przy abort, polling kończący pętlę przy abort.\n- Rozróżnianie błędów: `AbortError` to nie błąd użytkownika — nie pokazuj toastów, nie retryuj.\n- Cleanup zasobów w `finally` (zwolnienie `URL.createObjectURL`, zamknięcie readerów, odpięcie listenerów); upload — anulowanie na serwerze (endpoint abort multipart), bo `abort()` po stronie klienta nie cofa już przyjętych danych.\n- Idempotencja i stan maszyny stanów (XState lub reducer) — anulowanie przenosi do jasnego stanu, a nie zostawia flag `isLoading` na `true`.\n- Testy: fake timers + sprawdzanie, że po unmount nie ma wywołań sieci/setState.\n\nSenior powinien wspomnieć, że biblioteki (TanStack Query przekazuje `signal` do `queryFn`, RxJS ma `takeUntil`/unsubscription, Effect-TS ma fibers) realizują to samo, i że brak anulowania to źródło race conditions, wycieków pamięci i niepotrzebnego obciążenia API.",
+      "example": "```js\nconst sleep = (ms, signal) => new Promise((res, rej) => {\n  const t = setTimeout(res, ms);\n  signal.addEventListener('abort', () => { clearTimeout(t); rej(signal.reason); }, { once: true });\n});\n\nasync function pollJob(id, signal) {\n  while (true) {\n    signal.throwIfAborted();\n    const res = await fetch(`/jobs/${id}`, { signal });\n    const job = await res.json();\n    if (job.status !== 'pending') return job;\n    await sleep(2000, signal);\n  }\n}\n```",
+      "followUps": [
+        "Jak przetestowałbyś, że anulowanie działa?",
+        "Jak RxJS rozwiązuje ten problem inaczej niż AbortController?"
+      ],
+      "links": [
+        {
+          "title": "MDN: AbortSignal",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal"
+        },
+        {
+          "title": "MDN: AbortSignal.timeout()",
+          "url": "https://developer.mozilla.org/docs/Web/API/AbortSignal/timeout_static"
+        }
+      ],
+      "tags": [
+        "async",
+        "abortcontroller",
+        "architecture"
+      ]
+    },
+    {
+      "id": "fe-async-node-vs-browser-loop",
+      "level": "senior",
+      "question": "Czym różni się event loop w Node.js od tego w przeglądarce?",
+      "questionEn": "How does the Node.js event loop differ from the browser one?",
+      "answer": "Przeglądarkowy event loop jest zdefiniowany w **HTML Living Standard**: kolejki zadań (task sources), microtask checkpoint po każdym zadaniu, **rendering steps** (rAF, style, layout, paint, observery) w rytmie odświeżania ekranu.\n\nNode.js używa **libuv** i ma fazy wykonywane cyklicznie: `timers` (setTimeout/setInterval) → `pending callbacks` → `idle/prepare` → `poll` (I/O; tu pętla może czekać) → `check` (`setImmediate`) → `close callbacks`. Nie ma fazy renderowania ani rAF.\n\nMicrotaski w Node: po każdym callbacku opróżniana jest najpierw kolejka **`process.nextTick`**, potem Promise microtaski. `nextTick` ma wyższy priorytet niż Promise i łatwo nim zagłodzić pętlę.\n\nCiekawostki: kolejność `setTimeout(0)` vs `setImmediate` w głównym module jest niedeterministyczna (zależy od czasu startu), ale w callbacku I/O `setImmediate` zawsze wykona się pierwszy. Operacje plikowe, DNS, crypto, zlib idą na **thread pool** libuv (domyślnie 4 wątki) — dlatego \"Node jest jednowątkowy\" to uproszczenie.\n\nNa frontendzie ma to znaczenie przy SSR (blokujący render w Node blokuje wszystkie requesty) i przy testach w jsdom (brak prawdziwego renderingu i rAF).",
+      "example": "```js\n// w Node.js\nconst fs = require('fs');\nfs.readFile(__filename, () => {\n  setTimeout(() => console.log('timeout'), 0);\n  setImmediate(() => console.log('immediate'));\n  process.nextTick(() => console.log('nextTick'));\n});\n// nextTick, immediate, timeout\n```",
+      "links": [
+        {
+          "title": "MDN: In depth: Microtasks and the JavaScript runtime",
+          "url": "https://developer.mozilla.org/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "event-loop",
+        "nodejs"
+      ]
+    },
+    {
+      "id": "fe-async-microtask-render",
+      "level": "mid",
+      "question": "Czy zmiany DOM wykonane w microtasku będą widoczne na ekranie przed kolejnym taskiem? Jak frameworki wykorzystują microtaski do batchingu?",
+      "questionEn": "Are DOM changes in a microtask painted before the next task? How do frameworks use microtasks for batching?",
+      "answer": "Rendering odbywa się dopiero po zakończeniu bieżącego zadania **i** opróżnieniu kolejki microtasków. Wszystkie zmiany DOM w tym czasie (sync kod + microtaski) zostaną więc wyrenderowane razem w jednej klatce — użytkownik nie zobaczy stanów pośrednich. Odczyty layoutu (`offsetHeight`) w tym czasie mogą jednak wymusić synchroniczny layout.\n\nFrameworki to wykorzystują do **batchingu**: wiele zmian stanu w jednym tasku łączonych jest w jedną aktualizację DOM zaplanowaną jako microtask:\n- **Vue**: kolejka watcherów flushowana w microtasku; `await nextTick()` czeka na zaaplikowanie zmian w DOM.\n- **React 18+**: automatic batching we wszystkich kontekstach (także w Promise'ach i timeoutach); aktualizacje discrete (kliknięcia) są flushowane synchronicznie na końcu eventu / w microtasku, a mniej pilne przez Scheduler (`MessageChannel` → task).\n- **Lit / Web Components**: `requestUpdate()` planuje render w microtasku (`updateComplete` Promise).\n- `MutationObserver` dostarcza rekordy zbiorczo w microtasku.\n\nKonsekwencja w testach: po zmianie stanu trzeba poczekać na microtask (`await`/`act`/`waitFor`), zanim asercja zobaczy DOM.",
+      "links": [
+        {
+          "title": "MDN: Using microtasks with queueMicrotask()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide"
+        },
+        {
+          "title": "MDN: In depth: Microtasks and the JavaScript runtime",
+          "url": "https://developer.mozilla.org/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth"
+        }
+      ],
+      "tags": [
+        "event-loop",
+        "rendering",
+        "frameworks",
+        "batching"
+      ]
+    }
+  ]
+}

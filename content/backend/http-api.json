@@ -1,0 +1,527 @@
+{
+  "domain": "backend",
+  "category": "HTTP i projektowanie API",
+  "categorySlug": "http-api",
+  "questions": [
+    {
+      "id": "be-http-methods-semantics",
+      "level": "junior",
+      "question": "Omów podstawowe metody HTTP (GET, POST, PUT, PATCH, DELETE) i ich semantykę.",
+      "questionEn": "Explain the main HTTP methods (GET, POST, PUT, PATCH, DELETE) and their semantics.",
+      "answer": "**GET** pobiera reprezentację zasobu i nie powinien mieć efektów ubocznych (jest *safe*). **POST** tworzy zasób albo uruchamia przetwarzanie – nie jest ani safe, ani idempotentny. **PUT** zastępuje *cały* zasób pod danym URI (albo go tworzy, jeśli klient zna URI) – jest idempotentny. **PATCH** to częściowa modyfikacja; standardowo nie jest idempotentny (np. `{\"op\":\"increment\"}`), choć konkretna implementacja może taka być. **DELETE** usuwa zasób i jest idempotentny – drugie wywołanie może zwrócić 404, ale stan serwera się nie zmienia.\n\nDodatkowo **HEAD** (jak GET, bez body – np. sprawdzenie `Content-Length`/`ETag`) i **OPTIONS** (m.in. CORS preflight). Rekruter chce usłyszeć pojęcia *safe* i *idempotent* oraz to, że semantyka jest kontraktem – klienci, proxy i cache na niej polegają (np. przeglądarka może ponowić GET, a cache może go zapamiętać).",
+      "example": "```http\nPUT /users/42        -> zastępuje cały dokument użytkownika 42\nPATCH /users/42      -> {\"email\": \"a@b.pl\"} zmienia tylko email\nPOST /users          -> tworzy nowego użytkownika, 201 + Location: /users/43\nDELETE /users/42     -> 204 No Content (drugi raz: 404, stan bez zmian)\n```",
+      "followUps": [
+        "Czy GET może mieć body?",
+        "Kiedy PUT może tworzyć zasób?",
+        "Czym różni się safe od idempotent?"
+      ],
+      "links": [
+        {
+          "title": "MDN: HTTP request methods",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Methods"
+        },
+        {
+          "title": "MDN: Idempotent",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Idempotent"
+        },
+        {
+          "title": "RFC 9110: HTTP Semantics",
+          "url": "https://www.rfc-editor.org/rfc/rfc9110"
+        }
+      ],
+      "tags": [
+        "http",
+        "rest",
+        "methods"
+      ]
+    },
+    {
+      "id": "be-http-status-codes",
+      "level": "junior",
+      "question": "Jakie znasz klasy kodów statusu HTTP i kiedy użyć 400, 401, 403, 404, 409, 422, 500, 503?",
+      "questionEn": "What are the HTTP status code classes and when do you use 400, 401, 403, 404, 409, 422, 500, 503?",
+      "answer": "Klasy: **1xx** informacyjne, **2xx** sukces, **3xx** przekierowania, **4xx** błąd klienta, **5xx** błąd serwera. Kluczowe: `200 OK`, `201 Created` (+ nagłówek `Location`), `204 No Content`, `304 Not Modified`.\n\n- **400 Bad Request** – niepoprawny format żądania (zły JSON, brak wymaganego pola).\n- **401 Unauthorized** – w praktyce *unauthenticated*: brak lub nieważny token.\n- **403 Forbidden** – wiemy kim jesteś, ale nie masz uprawnień.\n- **404 Not Found** – zasób nie istnieje (czasem celowo zamiast 403, żeby nie ujawniać istnienia zasobu).\n- **409 Conflict** – konflikt ze stanem zasobu (duplikat unikalnego klucza, konflikt wersji).\n- **422 Unprocessable Content** – składnia OK, ale walidacja biznesowa nie przeszła.\n- **429 Too Many Requests** – rate limit.\n- **500** – nieoczekiwany błąd serwera; **502/504** – problem z upstreamem; **503** – serwis chwilowo niedostępny (np. przeciążenie, maintenance; często z `Retry-After`).\n\nWażne: 4xx = klient nie powinien ponawiać bez zmiany żądania, 5xx = ponowienie może mieć sens. Dobrą praktyką jest spójny format błędów, np. RFC 9457 Problem Details.",
+      "followUps": [
+        "Dlaczego 401 nazywa się Unauthorized, skoro chodzi o uwierzytelnienie?",
+        "Kiedy zwrócić 404 zamiast 403?",
+        "Jaki status dla walidacji: 400 czy 422?"
+      ],
+      "links": [
+        {
+          "title": "MDN: HTTP response status codes",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status"
+        },
+        {
+          "title": "RFC 9457: Problem Details for HTTP APIs",
+          "url": "https://www.rfc-editor.org/rfc/rfc9457"
+        }
+      ],
+      "tags": [
+        "http",
+        "status-codes",
+        "rest"
+      ]
+    },
+    {
+      "id": "be-http-safe-idempotent",
+      "level": "junior",
+      "question": "Co to znaczy, że metoda HTTP jest idempotentna, a co, że jest bezpieczna (safe)?",
+      "questionEn": "What does it mean for an HTTP method to be idempotent vs safe?",
+      "answer": "**Safe** – metoda nie zmienia stanu serwera z punktu widzenia klienta (GET, HEAD, OPTIONS). Logowanie czy liczniki odwiedzin nie łamią tej zasady, bo klient o nie nie prosił.\n\n**Idempotent** – wielokrotne wykonanie tego samego żądania daje ten sam *efekt na stanie serwera* co jednokrotne (GET, HEAD, PUT, DELETE, OPTIONS). Odpowiedź może się różnić (DELETE: 204, potem 404) – liczy się stan.\n\nPOST i PATCH nie są z definicji idempotentne. Dlaczego to ważne: przy timeoutach sieci klient nie wie, czy żądanie doszło. Idempotentne żądania można bezpiecznie ponowić (robią to np. przeglądarki, proxy, biblioteki z retry). Dla POST stosuje się **Idempotency-Key**, żeby retry nie tworzyło duplikatu płatności czy zamówienia.",
+      "followUps": [
+        "Jak uczynić POST idempotentnym?",
+        "Czy `PUT /counter {value: x+1}` jest idempotentny?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Idempotent",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Idempotent"
+        },
+        {
+          "title": "MDN: Safe (HTTP Methods)",
+          "url": "https://developer.mozilla.org/en-US/docs/Glossary/Safe/HTTP"
+        }
+      ],
+      "tags": [
+        "http",
+        "idempotency"
+      ]
+    },
+    {
+      "id": "be-http-rest-principles",
+      "level": "junior",
+      "question": "Czym jest REST i jakie są jego główne ograniczenia (constraints)?",
+      "questionEn": "What is REST and what are its main constraints?",
+      "answer": "REST (Representational State Transfer, Roy Fielding) to styl architektoniczny, nie protokół. Ograniczenia: **client-server**, **stateless** (każde żądanie zawiera wszystko, co potrzebne – serwer nie trzyma sesji konwersacji), **cacheable** (odpowiedzi oznaczają, czy można je cache'ować), **uniform interface** (zasoby identyfikowane URI, manipulacja przez reprezentacje, samoopisujące się wiadomości, HATEOAS), **layered system** (proxy, load balancery, CDN niewidoczne dla klienta), opcjonalnie **code on demand**.\n\nW praktyce „REST API” to zwykle zasoby jako rzeczowniki (`/orders/123`), metody HTTP jako czasowniki, poprawne kody statusu i JSON. Pełne HATEOAS rzadko się spotyka. Na rozmowie warto rozróżnić „RESTful” od „HTTP API w stylu JSON-RPC” (`POST /createOrder`).",
+      "example": "```http\nGET    /orders?status=paid&limit=20\nGET    /orders/123\nPOST   /orders/123/cancel     # akcja, która nie mapuje się na CRUD – akceptowalny kompromis\nGET    /customers/7/orders    # zasób zagnieżdżony\n```",
+      "followUps": [
+        "Jak modelować akcje, które nie są CRUD-em?",
+        "Co to jest HATEOAS?"
+      ],
+      "links": [
+        {
+          "title": "Richardson Maturity Model (Martin Fowler)",
+          "url": "https://martinfowler.com/articles/richardsonMaturityModel.html"
+        },
+        {
+          "title": "Azure: RESTful web API design",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design"
+        }
+      ],
+      "tags": [
+        "rest",
+        "api-design"
+      ]
+    },
+    {
+      "id": "be-http-richardson-maturity",
+      "level": "mid",
+      "question": "Opisz Richardson Maturity Model. Na którym poziomie są typowe API?",
+      "questionEn": "Describe the Richardson Maturity Model. What level are typical APIs at?",
+      "answer": "Model Leonarda Richardsona opisuje „dojrzałość” API względem REST:\n\n- **Level 0 – The Swamp of POX**: jeden endpoint, wszystko przez POST (SOAP, JSON-RPC).\n- **Level 1 – Resources**: osobne URI dla zasobów, ale wciąż zwykle jedna metoda.\n- **Level 2 – HTTP Verbs**: poprawne użycie metod (GET/POST/PUT/DELETE) i kodów statusu. Tu jest zdecydowana większość „REST API”.\n- **Level 3 – Hypermedia Controls (HATEOAS)**: odpowiedzi zawierają linki do możliwych dalszych akcji, klient nawiguje po API jak po stronie WWW.\n\nTrade-off Level 3: lepsza odkrywalność i luźniejsze sprzężenie klienta z URL-ami, ale większy payload, trudniejsze tooling i mało klientów faktycznie to wykorzystuje. Dojrzała odpowiedź: „Level 2 + dobra dokumentacja OpenAPI wystarcza w 95% przypadków”.",
+      "example": "```json\n{\n  \"id\": 123,\n  \"status\": \"pending\",\n  \"_links\": {\n    \"self\":   { \"href\": \"/orders/123\" },\n    \"cancel\": { \"href\": \"/orders/123/cancel\", \"method\": \"POST\" },\n    \"pay\":    { \"href\": \"/orders/123/payment\", \"method\": \"PUT\" }\n  }\n}\n```",
+      "followUps": [
+        "Czy GraphQL wpisuje się w ten model?",
+        "Jakie formaty hypermedia znasz (HAL, JSON:API)?"
+      ],
+      "links": [
+        {
+          "title": "Richardson Maturity Model (Martin Fowler)",
+          "url": "https://martinfowler.com/articles/richardsonMaturityModel.html"
+        }
+      ],
+      "tags": [
+        "rest",
+        "hateoas",
+        "api-design"
+      ]
+    },
+    {
+      "id": "be-http-pagination",
+      "level": "mid",
+      "question": "Jakie są strategie paginacji w API? Porównaj offset/limit z cursor (keyset) pagination.",
+      "questionEn": "What pagination strategies exist? Compare offset/limit with cursor (keyset) pagination.",
+      "answer": "**Offset/limit** (`?page=5&size=20` → `OFFSET 80 LIMIT 20`): prosta, pozwala skoczyć na dowolną stronę i policzyć liczbę stron. Wady: baza i tak musi przeczytać i odrzucić `offset` wierszy (wolne przy dużych offsetach), a przy wstawianiu/usuwaniu w trakcie przeglądania elementy się dublują lub giną.\n\n**Cursor / keyset pagination** (`?after=eyJpZCI6MTIzfQ&limit=20`): klient dostaje nieprzezroczysty cursor (np. zakodowane `created_at,id` ostatniego elementu), a zapytanie to `WHERE (created_at, id) < (:c, :id) ORDER BY created_at DESC, id DESC LIMIT 20`. Wydajność stała dzięki indeksowi, stabilne wyniki przy zmianach. Wady: brak skoku na stronę N, sortowanie musi być deterministyczne (tie-breaker po unikalnej kolumnie), trudniej z dowolnym sortowaniem.\n\nDobre API zwraca `next_cursor`/`has_more` (jak Stripe) i limituje maksymalne `limit`. Dla nieskończonego scrolla i feedów – keyset; dla paneli admina z numerami stron – offset bywa OK.",
+      "example": "```sql\n-- keyset: indeks na (created_at DESC, id DESC)\nSELECT id, created_at, title\nFROM posts\nWHERE (created_at, id) < ($1, $2)\nORDER BY created_at DESC, id DESC\nLIMIT 21;  -- 21, żeby wiedzieć, czy jest has_more\n```",
+      "followUps": [
+        "Dlaczego cursor powinien być nieprzezroczysty (opaque)?",
+        "Jak zwracać total count bez zabijania bazy?"
+      ],
+      "links": [
+        {
+          "title": "Use The Index, Luke: No Offset",
+          "url": "https://use-the-index-luke.com/no-offset"
+        },
+        {
+          "title": "Stripe API: Pagination",
+          "url": "https://docs.stripe.com/api/pagination"
+        },
+        {
+          "title": "Google AIP-158: Pagination",
+          "url": "https://google.aip.dev/158"
+        }
+      ],
+      "tags": [
+        "pagination",
+        "api-design",
+        "sql",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-http-versioning",
+      "level": "mid",
+      "question": "Jak wersjonować API i jak unikać breaking changes?",
+      "questionEn": "How do you version an API and avoid breaking changes?",
+      "answer": "Strategie: **w URL** (`/v1/orders`) – najprostsze, widoczne, łatwe w routingu i cache; **nagłówek** (`Accept: application/vnd.acme.v2+json` lub `API-Version: 2024-10-01`) – czystsze URI, trudniej testować w przeglądarce; **query param** (`?version=2`); **wersjonowanie datą** (Stripe) – każdy klient przypięty do daty, serwer ma warstwę transformacji.\n\nWażniejsze od schematu jest unikanie breaking changes: dodawanie pól i endpointów jest bezpieczne, *usuwanie/zmiana typu/zmiana znaczenia* pola – nie. Klienci powinni być tolerant readers (ignorować nieznane pola). Proces: deprecation (nagłówki `Deprecation`/`Sunset`, changelog), monitoring kto jeszcze używa starej wersji, okres przejściowy. Zasada Postela i expand/contract przy zmianach.",
+      "followUps": [
+        "Czy dodanie nowej wartości do enuma to breaking change?",
+        "Jak testować kompatybilność wstecz (contract tests)?"
+      ],
+      "links": [
+        {
+          "title": "Azure: RESTful web API design – versioning",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design"
+        },
+        {
+          "title": "Google Cloud API Design Guide",
+          "url": "https://cloud.google.com/apis/design"
+        }
+      ],
+      "tags": [
+        "api-design",
+        "versioning"
+      ]
+    },
+    {
+      "id": "be-http-idempotency-key",
+      "level": "mid",
+      "question": "Jak zaimplementować Idempotency-Key dla endpointu POST (np. płatności)?",
+      "questionEn": "How do you implement an Idempotency-Key for a POST endpoint (e.g. payments)?",
+      "answer": "Klient generuje unikalny klucz (UUID) per operacja biznesową i wysyła go w nagłówku `Idempotency-Key`. Serwer:\n\n1. W transakcji wstawia rekord `(key, user_id, request_hash, status='in_progress')` z unikalnym indeksem na `(user_id, key)`.\n2. Jeśli insert się nie udał (konflikt) – klucz już był: jeśli zakończony, zwraca **zapisaną odpowiedź** (status + body); jeśli w trakcie – `409 Conflict` (lub czekanie); jeśli `request_hash` się różni – `422`, bo klient użył klucza do innego żądania.\n3. Wykonuje operację, zapisuje odpowiedź i status `completed` – najlepiej w tej samej transakcji co efekt biznesowy.\n\nKlucze wygasają po np. 24h. Pułapki: wywołania zewnętrzne (np. do bramki płatności) nie są objęte transakcją DB – trzeba przekazywać klucz idempotencji dalej albo dzielić operację na „recovery points” (podejście Brandura). Nie cache'ujemy odpowiedzi 5xx, które mogą być przejściowe.",
+      "example": "```ts\napp.post('/payments', async (req, res) => {\n  const key = req.header('Idempotency-Key');\n  if (!key) return res.status(400).json({ error: 'Idempotency-Key required' });\n  const hash = sha256(JSON.stringify(req.body));\n\n  const result = await db.transaction(async (tx) => {\n    const inserted = await tx.query(\n      `INSERT INTO idempotency_keys (user_id, key, request_hash, status)\n       VALUES ($1,$2,$3,'in_progress') ON CONFLICT DO NOTHING RETURNING id`,\n      [req.user.id, key, hash]);\n    if (inserted.rowCount === 0) {\n      const prev = await tx.query(`SELECT * FROM idempotency_keys WHERE user_id=$1 AND key=$2`, [req.user.id, key]);\n      return { replay: prev.rows[0] };\n    }\n    const payment = await createPayment(tx, req.body);\n    await tx.query(`UPDATE idempotency_keys SET status='completed', response=$3\n                    WHERE user_id=$1 AND key=$2`, [req.user.id, key, payment]);\n    return { payment };\n  });\n  // obsłuż replay / conflict / 201\n});\n```",
+      "followUps": [
+        "Co jeśli serwer padnie między wywołaniem bramki płatności a zapisem odpowiedzi?",
+        "Gdzie trzymać klucze: Redis czy Postgres?"
+      ],
+      "links": [
+        {
+          "title": "Stripe: Idempotent requests",
+          "url": "https://docs.stripe.com/api/idempotent_requests"
+        },
+        {
+          "title": "Brandur: Implementing Stripe-like Idempotency Keys in Postgres",
+          "url": "https://brandur.org/idempotency-keys"
+        },
+        {
+          "title": "IETF draft: The Idempotency-Key HTTP Header Field",
+          "url": "https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/"
+        }
+      ],
+      "tags": [
+        "idempotency",
+        "payments",
+        "api-design"
+      ]
+    },
+    {
+      "id": "be-http-caching-etag",
+      "level": "mid",
+      "question": "Jak działa cache'owanie HTTP: Cache-Control, ETag, Last-Modified i conditional requests?",
+      "questionEn": "How does HTTP caching work: Cache-Control, ETag, Last-Modified and conditional requests?",
+      "answer": "`Cache-Control` steruje, kto i jak długo może cache'ować: `max-age=60` (świeże przez 60 s), `s-maxage` (dla shared cache/CDN), `private` (tylko przeglądarka), `public`, `no-cache` (można przechowywać, ale trzeba **zrewalidować** przed użyciem), `no-store` (nie przechowywać wcale – dane wrażliwe), `stale-while-revalidate`.\n\nPo wygaśnięciu świeżości klient robi **conditional request**: z `If-None-Match: \"<etag>\"` (ETag to identyfikator wersji, np. hash treści) lub `If-Modified-Since`. Jeśli nic się nie zmieniło – serwer zwraca **304 Not Modified** bez body, oszczędzając transfer. ETag z `If-Match` służy też do **optimistic concurrency** przy PUT/PATCH – serwer zwraca `412 Precondition Failed`, gdy ktoś zmienił zasób w międzyczasie.\n\nNagłówek `Vary` mówi cache'owi, od których nagłówków żądania zależy odpowiedź (np. `Accept-Encoding`, `Authorization`) – zapomnienie o nim to klasyczny bug wyciekania danych przez CDN.",
+      "example": "```http\nGET /products/1\n-> 200 OK\n   Cache-Control: public, max-age=60\n   ETag: \"v42\"\n\nGET /products/1\nIf-None-Match: \"v42\"\n-> 304 Not Modified\n\nPUT /products/1\nIf-Match: \"v41\"\n-> 412 Precondition Failed   (ktoś zapisał v42)\n```",
+      "followUps": [
+        "Różnica między no-cache a no-store?",
+        "Strong vs weak ETag?"
+      ],
+      "links": [
+        {
+          "title": "MDN: HTTP caching",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching"
+        },
+        {
+          "title": "MDN: Conditional requests",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Conditional_requests"
+        },
+        {
+          "title": "MDN: Vary",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Vary"
+        }
+      ],
+      "tags": [
+        "http",
+        "caching",
+        "etag"
+      ]
+    },
+    {
+      "id": "be-http-cors",
+      "level": "junior",
+      "question": "Czym jest CORS i jak działa preflight request?",
+      "questionEn": "What is CORS and how does a preflight request work?",
+      "answer": "Przeglądarki stosują **Same-Origin Policy** – JS ze strony `https://app.pl` domyślnie nie odczyta odpowiedzi z `https://api.pl`. **CORS** to mechanizm, w którym *serwer* nagłówkami deklaruje, które originy mogą czytać odpowiedź (`Access-Control-Allow-Origin`).\n\nDla „nieprostych” żądań (np. `PUT`, `DELETE`, `Content-Type: application/json`, własne nagłówki jak `Authorization`) przeglądarka najpierw wysyła **preflight** `OPTIONS` z `Access-Control-Request-Method/Headers`. Serwer odpowiada, co dozwolone (`Access-Control-Allow-Methods`, `-Headers`, `-Max-Age` do cache'owania preflightu). Dla cookies potrzebne `Access-Control-Allow-Credentials: true` i konkretny origin (nie `*`).\n\nKluczowe: CORS **nie jest zabezpieczeniem serwera** – chroni użytkownika przeglądarki. `curl` czy inny backend zignoruje CORS. Błąd CORS to zawsze konfiguracja serwera, nie klienta.",
+      "followUps": [
+        "Czy CORS chroni przed CSRF?",
+        "Dlaczego nie można użyć `*` razem z credentials?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Cross-Origin Resource Sharing (CORS)",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS"
+        }
+      ],
+      "tags": [
+        "http",
+        "cors",
+        "security"
+      ]
+    },
+    {
+      "id": "be-http-graphql-n-plus-one",
+      "level": "mid",
+      "question": "Skąd bierze się problem N+1 w GraphQL i jak rozwiązuje go DataLoader?",
+      "questionEn": "Where does the N+1 problem in GraphQL come from and how does DataLoader solve it?",
+      "answer": "W GraphQL każde pole ma resolver wywoływany niezależnie. Zapytanie `posts { author { name } }` wywoła resolver `posts` (1 zapytanie) i potem resolver `author` dla każdego z N postów – N dodatkowych zapytań do bazy.\n\n**DataLoader** robi **batching** i **per-request caching**: zamiast od razu odpytywać bazę, `loader.load(id)` zbiera wszystkie id wywołane w tym samym ticku event loopa, a potem woła *jedną* funkcję batchową `batchFn(ids)` → `SELECT ... WHERE id IN (...)`. Wynik musi być zwrócony w tej samej kolejności co `ids`. Cache deduplikuje ten sam id w ramach requestu.\n\nWażne: DataLoader tworzymy **per request** (w context), inaczej cache przecieka między użytkownikami (problem autoryzacji i nieświeżych danych). Inne techniki: query lookahead (analiza `info` i JOIN), persisted queries, limity złożoności zapytań (query depth/complexity), żeby chronić się przed kosztownymi zapytaniami.",
+      "example": "```ts\nimport DataLoader from 'dataloader';\n\nconst createLoaders = (db) => ({\n  userById: new DataLoader(async (ids: readonly number[]) => {\n    const rows = await db.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);\n    const map = new Map(rows.map((u) => [u.id, u]));\n    return ids.map((id) => map.get(id) ?? new Error(`User ${id} not found`));\n  }),\n});\n\nconst resolvers = {\n  Post: { author: (post, _args, ctx) => ctx.loaders.userById.load(post.authorId) },\n};\n// context: ({ req }) => ({ loaders: createLoaders(db) })  // per request!\n```",
+      "followUps": [
+        "Dlaczego batchFn musi zwracać wyniki w tej samej kolejności?",
+        "Jak chronić GraphQL przed złośliwie głębokimi zapytaniami?"
+      ],
+      "links": [
+        {
+          "title": "GitHub: graphql/dataloader",
+          "url": "https://github.com/graphql/dataloader"
+        },
+        {
+          "title": "GraphQL: Performance",
+          "url": "https://graphql.org/learn/performance/"
+        }
+      ],
+      "tags": [
+        "graphql",
+        "n+1",
+        "dataloader",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-http-graphql-vs-rest",
+      "level": "mid",
+      "question": "Kiedy wybrać GraphQL, a kiedy REST lub gRPC?",
+      "questionEn": "When would you choose GraphQL over REST or gRPC?",
+      "answer": "**REST**: prosty, dobrze wspierany przez HTTP caching (GET + CDN), naturalny dla publicznych API i CRUD-a. Problemy: over-/under-fetching, wiele roundtripów dla złożonych widoków.\n\n**GraphQL**: klient deklaruje dokładnie, jakich pól potrzebuje; jeden endpoint, silnie typowany schemat, świetny dla wielu różnych klientów (web, mobile) i jako BFF agregujący mikroserwisy. Koszty: trudniejsze cache'owanie HTTP (POST, jeden URL), problem N+1, kontrola kosztu zapytań, autoryzacja na poziomie pól, złożoność serwera, obsługa błędów (200 z `errors`).\n\n**gRPC**: binarny Protobuf po HTTP/2, kontrakt `.proto`, generowany kod, streaming dwukierunkowy, niskie opóźnienia – idealny do komunikacji service-to-service. Słabo wspierany bezpośrednio w przeglądarce (potrzebny gRPC-Web/proxy).\n\nTypowo: gRPC wewnątrz, REST dla publicznego API, GraphQL jako warstwa dla frontendów.",
+      "followUps": [
+        "Jak cache'ować odpowiedzi GraphQL?",
+        "Jak wygląda obsługa błędów w GraphQL vs REST?"
+      ],
+      "links": [
+        {
+          "title": "GraphQL: Learn",
+          "url": "https://graphql.org/learn/"
+        },
+        {
+          "title": "gRPC: Introduction",
+          "url": "https://grpc.io/docs/what-is-grpc/introduction/"
+        }
+      ],
+      "tags": [
+        "graphql",
+        "rest",
+        "grpc",
+        "api-design"
+      ]
+    },
+    {
+      "id": "be-http-grpc",
+      "level": "mid",
+      "question": "Jak działa gRPC i jakie typy RPC oferuje?",
+      "questionEn": "How does gRPC work and what RPC types does it offer?",
+      "answer": "gRPC to framework RPC: definiujesz serwis i wiadomości w **Protocol Buffers** (`.proto`), a generator tworzy klienta i szkielet serwera w wielu językach. Transport to **HTTP/2** (multipleksacja wielu strumieni na jednym połączeniu, kompresja nagłówków), serializacja binarna – mniejsze i szybsze niż JSON.\n\nTypy wywołań: **unary** (request → response), **server streaming**, **client streaming**, **bidirectional streaming**. Wbudowane: deadlines/timeouts propagowane między serwisami, cancellation, metadata (odpowiednik nagłówków), status codes (`UNAVAILABLE`, `DEADLINE_EXCEEDED`…), interceptory.\n\nEwolucja schematu: pola mają numery – nie wolno zmieniać numerów ani typów, usunięte pola oznacza się `reserved`. Dodawanie pól jest wstecznie kompatybilne. Wyzwania: load balancing (długotrwałe połączenia HTTP/2 → L4 LB rozkłada źle, potrzebny L7 lub client-side LB), debugowanie binarnego ruchu, przeglądarki.",
+      "example": "```proto\nsyntax = \"proto3\";\nservice OrderService {\n  rpc GetOrder (GetOrderRequest) returns (Order);\n  rpc WatchOrders (WatchRequest) returns (stream OrderEvent);\n}\nmessage GetOrderRequest { string id = 1; }\nmessage Order {\n  string id = 1;\n  int64 amount_cents = 2;\n  reserved 3;            // usunięte pole – numer nie może być użyty ponownie\n}\n```",
+      "followUps": [
+        "Dlaczego L4 load balancer źle rozkłada ruch gRPC?",
+        "Jak działają deadlines w łańcuchu wywołań?"
+      ],
+      "links": [
+        {
+          "title": "gRPC: Core concepts",
+          "url": "https://grpc.io/docs/what-is-grpc/core-concepts/"
+        },
+        {
+          "title": "Protocol Buffers: proto3 guide",
+          "url": "https://protobuf.dev/programming-guides/proto3/"
+        }
+      ],
+      "tags": [
+        "grpc",
+        "protobuf",
+        "http2"
+      ]
+    },
+    {
+      "id": "be-http-websockets-sse",
+      "level": "mid",
+      "question": "WebSockets vs Server-Sent Events vs long polling – kiedy co?",
+      "questionEn": "WebSockets vs Server-Sent Events vs long polling – when to use which?",
+      "answer": "**Long polling**: klient wysyła żądanie, serwer trzyma je do pojawienia się danych lub timeoutu; potem klient od razu pyta ponownie. Działa wszędzie, ale ma narzut i opóźnienia.\n\n**SSE (Server-Sent Events)**: jednokierunkowy strumień serwer→klient po zwykłym HTTP (`Content-Type: text/event-stream`). Automatyczny reconnect z `Last-Event-ID`, prosty, przechodzi przez proxy, działa z HTTP/2. Idealny do powiadomień, feedów, streamingu odpowiedzi LLM.\n\n**WebSocket**: pełny dupleks po upgrade z HTTP (`101 Switching Protocols`), niski narzut ramki. Do czatów, gier, edycji kolaboracyjnej. Koszty: stanowe połączenia utrudniają skalowanie (sticky sessions lub pub/sub typu Redis między instancjami), własny protokół wiadomości, heartbeat/ping, reconnect i backpressure trzeba obsłużyć samemu, problemy z niektórymi proxy.\n\nPrzy skalowaniu obu: limit otwartych połączeń/FD, graceful shutdown z przełączeniem klientów, broadcast między nodami.",
+      "example": "```ts\n// SSE w Node/Express\napp.get('/events', (req, res) => {\n  res.writeHead(200, {\n    'Content-Type': 'text/event-stream',\n    'Cache-Control': 'no-cache',\n    Connection: 'keep-alive',\n  });\n  const send = (data: unknown) => res.write(`data: ${JSON.stringify(data)}\\n\\n`);\n  const unsubscribe = bus.subscribe(send);\n  req.on('close', unsubscribe);\n});\n```",
+      "followUps": [
+        "Jak skalować WebSockety na wiele instancji?",
+        "Jak uwierzytelnić połączenie WebSocket?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using server-sent events",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+        },
+        {
+          "title": "MDN: WebSockets API",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API"
+        }
+      ],
+      "tags": [
+        "websockets",
+        "sse",
+        "realtime"
+      ]
+    },
+    {
+      "id": "be-http-openapi",
+      "level": "junior",
+      "question": "Czym jest OpenAPI i jak można go używać w projekcie (design-first vs code-first)?",
+      "questionEn": "What is OpenAPI and how can it be used in a project (design-first vs code-first)?",
+      "answer": "**OpenAPI Specification** (dawniej Swagger) to standard opisu REST API w YAML/JSON: ścieżki, metody, parametry, schematy request/response (JSON Schema), auth, przykłady. Z jednego pliku można generować dokumentację (Swagger UI, Redoc), klientów SDK, typy TypeScript, mock serwery i testy kontraktowe.\n\n**Design-first**: najpierw spec, review z frontendem/klientami, potem implementacja – kontrakt jest źródłem prawdy, równoległa praca zespołów. **Code-first**: spec generowana z kodu (dekoratory NestJS, schematy Zod/TypeBox w Fastify) – mniej rozjazdów kodu i dokumentacji, ale API projektowane „przy okazji”.\n\nW CI warto walidować spec, wykrywać breaking changes (diff spec) i sprawdzać, że odpowiedzi serwera zgadzają się ze schematem.",
+      "followUps": [
+        "Jak wykryć breaking change w spec OpenAPI w CI?",
+        "Jak zsynchronizować typy TS frontendu z API?"
+      ],
+      "links": [
+        {
+          "title": "OpenAPI Specification",
+          "url": "https://swagger.io/specification/"
+        },
+        {
+          "title": "OpenAPI Initiative",
+          "url": "https://www.openapis.org/"
+        }
+      ],
+      "tags": [
+        "openapi",
+        "documentation",
+        "api-design"
+      ]
+    },
+    {
+      "id": "be-http-rate-limiting",
+      "level": "senior",
+      "question": "Jak zaprojektować rate limiting dla API działającego na wielu instancjach? Porównaj algorytmy.",
+      "questionEn": "How do you design rate limiting for an API running on multiple instances? Compare algorithms.",
+      "answer": "Algorytmy:\n- **Fixed window** – licznik na okno (np. minutę). Prosty, ale pozwala na burst 2× na granicy okien.\n- **Sliding window log** – zapis timestampów każdego żądania; dokładny, ale pamięciożerny.\n- **Sliding window counter** – ważona suma bieżącego i poprzedniego okna; dobry kompromis.\n- **Token bucket** – wiadro o pojemności B uzupełniane z szybkością r; pozwala na kontrolowany burst, łatwy do zrozumienia (Stripe, AWS).\n- **Leaky bucket** – wygładza ruch do stałego tempa (kolejka).\n\nRozproszony system: stan współdzielony w **Redis** (atomowo przez `INCR`+`EXPIRE` lub skrypt Lua), albo lokalne limity per instancja (limit/N) – mniej dokładne, ale bez dodatkowego hopa. Decyzje: klucz limitu (API key, user, IP, tenant, endpoint), co gdy Redis nie działa (*fail open* vs *fail closed*), warstwa (API gateway/edge vs aplikacja). Odpowiedź: `429` + `Retry-After` i nagłówki `RateLimit-*`. Warto też rozróżnić rate limiting (ochrona przed nadużyciem) od **load shedding** (ochrona przed przeciążeniem – odrzucanie mniej ważnego ruchu) i limitów współbieżności.",
+      "example": "```lua\n-- token bucket w Redis (skrypt Lua = atomowość)\nlocal key, rate, cap, now = KEYS[1], tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])\nlocal b = redis.call('HMGET', key, 'tokens', 'ts')\nlocal tokens = tonumber(b[1]) or cap\nlocal ts = tonumber(b[2]) or now\ntokens = math.min(cap, tokens + (now - ts) * rate)\nlocal allowed = tokens >= 1\nif allowed then tokens = tokens - 1 end\nredis.call('HSET', key, 'tokens', tokens, 'ts', now)\nredis.call('EXPIRE', key, math.ceil(cap / rate) * 2)\nreturn allowed and 1 or 0\n```",
+      "followUps": [
+        "Fail open czy fail closed, gdy Redis padnie?",
+        "Jak limitować per tenant w systemie multi-tenant?",
+        "Czym rate limiting różni się od load sheddingu?"
+      ],
+      "links": [
+        {
+          "title": "Stripe: Scaling your API with rate limiters",
+          "url": "https://stripe.com/blog/rate-limiters"
+        },
+        {
+          "title": "Azure: Rate Limiting pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/rate-limiting-pattern"
+        },
+        {
+          "title": "MDN: 429 Too Many Requests",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429"
+        }
+      ],
+      "tags": [
+        "rate-limiting",
+        "redis",
+        "distributed-systems"
+      ]
+    },
+    {
+      "id": "be-http-http2-http3",
+      "level": "senior",
+      "question": "Jakie są różnice między HTTP/1.1, HTTP/2 i HTTP/3 i jak wpływają na backend?",
+      "questionEn": "What are the differences between HTTP/1.1, HTTP/2 and HTTP/3 and how do they affect the backend?",
+      "answer": "**HTTP/1.1**: tekstowy, jedno żądanie naraz na połączenie (pipelining praktycznie nieużywany) → *head-of-line blocking*, przeglądarki otwierają ~6 połączeń na host; stąd sztuczki typu domain sharding i bundling.\n\n**HTTP/2**: binarne ramki, **multipleksacja** wielu strumieni w jednym połączeniu TCP, kompresja nagłówków **HPACK**, priorytety; server push praktycznie porzucony. Problem: HOL blocking przeniósł się na poziom TCP – zgubiony pakiet blokuje wszystkie strumienie.\n\n**HTTP/3**: działa na **QUIC** (UDP), strumienie niezależne na poziomie transportu (brak HOL TCP), szybszy handshake (TLS 1.3 wbudowany, 0-RTT), migracja połączenia przy zmianie sieci (mobile).\n\nDla backendu: zwykle TLS i HTTP/2/3 terminuje load balancer/CDN, a do aplikacji idzie HTTP/1.1 lub h2c. Długie połączenia HTTP/2 (gRPC) wymagają balansowania L7. 0-RTT niesie ryzyko **replay attack** – dozwolone tylko dla idempotentnych żądań.",
+      "followUps": [
+        "Dlaczego 0-RTT jest niebezpieczne dla POST?",
+        "Gdzie w Twojej infrastrukturze terminuje się TLS?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Evolution of HTTP",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Evolution_of_HTTP"
+        },
+        {
+          "title": "Cloudflare: HTTP/3 – past, present and future",
+          "url": "https://blog.cloudflare.com/http3-the-past-present-and-future/"
+        }
+      ],
+      "tags": [
+        "http2",
+        "http3",
+        "quic",
+        "networking"
+      ]
+    },
+    {
+      "id": "be-http-error-format",
+      "level": "mid",
+      "question": "Jak projektować spójną obsługę błędów w REST API?",
+      "questionEn": "How do you design consistent error responses in a REST API?",
+      "answer": "Zasady: poprawny kod statusu (to on decyduje o retry i zachowaniu klientów/proxy), **jednolity format body** dla wszystkich błędów, maszynowo czytelny kod błędu (`type`/`code`) niezależny od tekstu dla człowieka, szczegóły walidacji per pole, `traceId`/`requestId` do korelacji z logami.\n\nStandard **RFC 9457 Problem Details** (`application/problem+json`) definiuje pola `type`, `title`, `status`, `detail`, `instance` i pozwala na rozszerzenia. Nigdy nie zwracamy stack trace'ów ani komunikatów bazy na produkcji (wyciek informacji). Błędy oczekiwane (walidacja, brak zasobu) mapujemy w jednym miejscu – error middleware – z wyjątków domenowych na HTTP.",
+      "example": "```json\nHTTP/1.1 422 Unprocessable Content\nContent-Type: application/problem+json\n\n{\n  \"type\": \"https://api.example.com/problems/validation-error\",\n  \"title\": \"Validation failed\",\n  \"status\": 422,\n  \"detail\": \"2 fields are invalid\",\n  \"instance\": \"/orders\",\n  \"traceId\": \"4bf92f3577b34da6a3ce929d0e0e4736\",\n  \"errors\": [\n    { \"field\": \"quantity\", \"code\": \"min\", \"message\": \"must be >= 1\" },\n    { \"field\": \"email\", \"code\": \"format\", \"message\": \"invalid email\" }\n  ]\n}\n```",
+      "followUps": [
+        "Jak mapujesz wyjątki domenowe na kody HTTP?",
+        "Co logujesz, a co zwracasz klientowi?"
+      ],
+      "links": [
+        {
+          "title": "RFC 9457: Problem Details for HTTP APIs",
+          "url": "https://www.rfc-editor.org/rfc/rfc9457"
+        },
+        {
+          "title": "Express: Error handling",
+          "url": "https://expressjs.com/en/guide/error-handling.html"
+        }
+      ],
+      "tags": [
+        "api-design",
+        "errors"
+      ]
+    },
+    {
+      "id": "be-http-api-design-senior",
+      "level": "senior",
+      "question": "Projektujesz publiczne API dla tysięcy integratorów. Jakie decyzje podejmiesz na starcie, żeby za 3 lata nie żałować?",
+      "questionEn": "You are designing a public API for thousands of integrators. Which early decisions will you make to avoid regrets in 3 years?",
+      "answer": "Kluczowe decyzje, które trudno zmienić później:\n\n- **Identyfikatory**: nieprzewidywalne, nie-sekwencyjne (UUID/ULID lub prefiksowane jak `ord_123`) – nie ujawniają wolumenu i nie zachęcają do enumeracji (BOLA).\n- **Kwoty** w najmniejszych jednostkach (int cents) + waluta; daty w ISO 8601 UTC.\n- **Paginacja cursorowa** od początku, limity rozmiaru stron.\n- **Strategia wersjonowania** i polityka deprecacji; klienci jako tolerant readers; enumy rozszerzalne (dokumentujemy, że mogą dojść nowe wartości).\n- **Idempotency keys** dla operacji tworzących, **webhooki** z podpisem HMAC, retry z backoffem i idempotentnym odbiorem po stronie klienta.\n- **Spójny format błędów** (Problem Details), rate limiting z nagłówkami, uwierzytelnianie (API keys z zakresami / OAuth2 client credentials), rotacja kluczy.\n- **Design-first OpenAPI**, generowane SDK, sandbox, changelog.\n- Obserwowalność per klient: kto używa których endpointów i wersji – bez tego deprecacja jest zgadywaniem.\n\nNa rozmowie seniorskiej liczy się uzasadnienie trade-offów i myślenie o ewolucji, a nie lista buzzwordów.",
+      "followUps": [
+        "Jak zaprojektujesz webhooki, żeby były niezawodne?",
+        "Jak wycofać endpoint używany przez 200 klientów?"
+      ],
+      "links": [
+        {
+          "title": "Google Cloud API Design Guide",
+          "url": "https://cloud.google.com/apis/design"
+        },
+        {
+          "title": "OWASP API Security Top 10 (2023)",
+          "url": "https://owasp.org/API-Security/editions/2023/en/0x11-t10/"
+        }
+      ],
+      "tags": [
+        "api-design",
+        "architecture",
+        "senior"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,816 @@
+{
+  "domain": "architecture",
+  "category": "DDD: Tactical Design (Evans)",
+  "categorySlug": "ddd-tactical",
+  "questions": [
+    {
+      "id": "arch-ddd-layered-architecture",
+      "level": "junior",
+      "question": "Jakie warstwy wyróżnia Layered Architecture w DDD i po co izolować domenę?",
+      "questionEn": "What layers does Layered Architecture define in DDD and why isolate the domain?",
+      "answer": "Evans opisuje cztery warstwy:\n- **User Interface (Presentation)** — pokazuje dane i przyjmuje polecenia użytkownika.\n- **Application** — cienka warstwa koordynująca use case'y: ładuje agregaty, wywołuje na nich metody, zarządza transakcją, wysyła eventy. **Nie zawiera reguł biznesowych.**\n- **Domain** — serce systemu: entities, value objects, aggregates, domain services, reguły i niezmienniki.\n- **Infrastructure** — techniczne szczegóły: baza danych, messaging, HTTP clients, implementacje repozytoriów.\n\nZasada: warstwa zależy tylko od warstw niżej (lub — w nowoczesnych wariantach jak **Hexagonal / Onion / Clean Architecture** — wszystkie zależności wskazują do domeny, a infrastruktura implementuje porty zdefiniowane w domenie, czyli *dependency inversion*).\n\nPo co izolować domenę: logika biznesowa przemieszana z SQL-em, kontrolerami i UI jest nieczytelna, trudna do testowania i nie da się jej wyrazić w ubiquitous language. Izolowana domena może być testowana jednostkowo bez bazy i frameworka. Antywzorzec opisany przez Evansa: **Smart UI** — logika w handlerach UI, akceptowalny tylko w bardzo prostych aplikacjach.",
+      "example": "```ts\n// application layer\nclass ApproveOrderHandler {\n  constructor(private orders: OrderRepository, private events: EventPublisher) {}\n  async handle(cmd: { orderId: string; managerId: string }) {\n    const order = await this.orders.byId(OrderId.of(cmd.orderId));\n    order.approve(ManagerId.of(cmd.managerId)); // reguły w domenie\n    await this.orders.save(order);\n    await this.events.publishAll(order.pullEvents());\n  }\n}\n```",
+      "followUps": [
+        "Czym Hexagonal Architecture różni się od klasycznych warstw?",
+        "Gdzie umieścisz walidację formatu danych wejściowych?"
+      ],
+      "links": [
+        {
+          "title": ".NET Microservices: DDD-oriented microservice",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/ddd-oriented-microservice"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Service Layer",
+          "url": "https://martinfowler.com/eaaCatalog/serviceLayer.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "architecture",
+        "layers"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 4"
+    },
+    {
+      "id": "arch-ddd-smart-ui",
+      "level": "mid",
+      "question": "Czym jest antywzorzec Smart UI i kiedy Evans uważa go za akceptowalny?",
+      "questionEn": "What is the Smart UI anti-pattern and when does Evans consider it acceptable?",
+      "answer": "**Smart UI** to podejście, w którym logika biznesowa jest umieszczona bezpośrednio w interfejsie użytkownika (handlery formularzy, kontrolery, komponenty), a dane zapisywane wprost do bazy. Brak osobnej warstwy domeny.\n\nEvans opisuje go uczciwie jako **alternatywę** dla DDD, nie tylko antywzorzec: jest produktywny dla prostych aplikacji, zespołów bez doświadczenia w modelowaniu i narzędzi RAD. Wady: brak reużycia logiki, duplikacja reguł między ekranami, brak możliwości wyrażenia złożonego modelu, trudna migracja do lepszej architektury.\n\nKluczowy wniosek: Smart UI i model-driven design **wykluczają się** — nie da się „trochę” robić DDD w Smart UI. Decyzja powinna być świadoma. Na rozmowie dobrze pokazać, że rozumiesz, kiedy prostota wygrywa (CRUD, prototyp, back-office), zamiast traktować DDD jako jedyną słuszną drogę. Nowoczesny odpowiednik: „fat controller” lub logika w komponentach React wołających API bezpośrednio.",
+      "followUps": [
+        "Jak wyglądałaby migracja ze Smart UI do modelu domeny?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Transaction Script",
+          "url": "https://martinfowler.com/eaaCatalog/transactionScript.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "anti-patterns"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 4"
+    },
+    {
+      "id": "arch-ddd-entity",
+      "level": "junior",
+      "question": "Czym jest Entity w DDD?",
+      "questionEn": "What is an Entity in DDD?",
+      "answer": "**Entity** to obiekt definiowany przez swoją **tożsamość (identity)**, która trwa przez cały cykl życia — nawet gdy wszystkie atrybuty się zmienią. Dwie encje są tą samą, jeśli mają ten sam identyfikator, a nie te same wartości pól. Przykłady: `Order`, `Customer`, `BankAccount` — klient po zmianie nazwiska i adresu to nadal ten sam klient.\n\nCechy dobrej encji:\n- stabilny identyfikator (UUID, identyfikator naturalny, ID z sekwencji — Evans omawia, skąd go brać i kiedy go nadać),\n- **zachowanie**, a nie tylko gettery/settery — metody wyrażające operacje domenowe,\n- pilnowanie własnych niezmienników,\n- równość (`equals`) oparta na ID.\n\nPułapka: modelowanie wszystkiego jako encji z ID (bo „tak robi ORM”). Evans zaleca: najpierw zastanów się, czy tożsamość jest naprawdę istotna dla domeny — jeśli nie, to prawdopodobnie **value object**.",
+      "example": "```ts\nclass Customer {\n  private constructor(readonly id: CustomerId, private name: PersonName, private email: Email) {}\n  static register(id: CustomerId, name: PersonName, email: Email) { return new Customer(id, name, email); }\n  changeEmail(newEmail: Email) { this.email = newEmail; }\n  equals(other: Customer) { return this.id.equals(other.id); }\n}\n```",
+      "followUps": [
+        "Kiedy nadajesz ID — w konstruktorze czy w bazie?",
+        "Czym różni się entity od value object?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: EvansClassification",
+          "url": "https://martinfowler.com/bliki/EvansClassification.html"
+        },
+        {
+          "title": ".NET Microservices: Designing a microservice domain model",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/microservice-domain-model"
+        },
+        {
+          "title": "Azure Architecture: Tactical DDD",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/tactical-ddd"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "entity"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 5"
+    },
+    {
+      "id": "arch-ddd-value-object",
+      "level": "junior",
+      "question": "Czym jest Value Object i jakie ma cechy?",
+      "questionEn": "What is a Value Object and what are its characteristics?",
+      "answer": "**Value Object** to obiekt opisujący jakąś cechę lub wartość, **bez własnej tożsamości** — dwa value objecty z tymi samymi atrybutami są sobie równe i wymienne. Przykłady: `Money(100, 'PLN')`, `Email`, `Address`, `DateRange`, `Coordinates`.\n\nKluczowe cechy:\n- **Immutability** — po utworzeniu się nie zmienia; operacje zwracają nowy obiekt (`money.add(other)`).\n- **Structural equality** — porównanie po wartościach.\n- **Samowalidacja** — nie da się utworzyć niepoprawnego obiektu (np. ujemna kwota, zły format e-maila).\n- **Zachowanie** — logika związana z wartością (dodawanie kwot z kontrolą waluty, sprawdzanie, czy zakresy dat się nakładają).\n- **Side-effect-free** — metody nie mają efektów ubocznych.\n\nZalety: eliminują *primitive obsession* (`string` dla e-maila, `number` dla kwoty), są bezpieczne do współdzielenia, łatwe w testach. Evans zaleca preferowanie value objectów wszędzie, gdzie tożsamość nie jest potrzebna.",
+      "example": "```ts\nclass Money {\n  private constructor(readonly amount: bigint /* grosze */, readonly currency: string) {}\n  static of(amount: bigint, currency: string) {\n    if (amount < 0n) throw new Error('Money cannot be negative');\n    return new Money(amount, currency);\n  }\n  add(o: Money): Money {\n    if (o.currency !== this.currency) throw new Error('Currency mismatch');\n    return new Money(this.amount + o.amount, this.currency);\n  }\n  equals(o: Money) { return this.amount === o.amount && this.currency === o.currency; }\n}\n```",
+      "followUps": [
+        "Jak persystujesz value objecty w relacyjnej bazie?",
+        "Czy `Address` to zawsze value object?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: ValueObject",
+          "url": "https://martinfowler.com/bliki/ValueObject.html"
+        },
+        {
+          "title": ".NET Microservices: Implementing value objects",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/implement-value-objects"
+        },
+        {
+          "title": "Martin Fowler: EvansClassification",
+          "url": "https://martinfowler.com/bliki/EvansClassification.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "value-object"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 5"
+    },
+    {
+      "id": "arch-ddd-entity-vs-vo-context",
+      "level": "mid",
+      "question": "Czy ten sam koncept może być Entity w jednym kontekście, a Value Object w innym? Podaj przykład.",
+      "questionEn": "Can the same concept be an Entity in one context and a Value Object in another? Give an example.",
+      "answer": "Tak — to, czy coś jest encją, zależy od tego, **czy tożsamość ma znaczenie dla danej domeny / kontekstu**, a nie od natury „rzeczy”.\n\nKlasyczne przykłady:\n- **Address**: w sklepie internetowym to value object (liczy się wartość, dwa identyczne adresy są wymienne). W systemie firmy energetycznej / pocztowej adres to encja — konkretny punkt dostawy z historią, licznikiem, przypisanymi usługami.\n- **Banknot**: dla klienta banku to wartość (100 zł to 100 zł), dla banku centralnego śledzącego numery seryjne — encja.\n- **Seat (miejsce)**: w kinie bez rezerwacji miejsc — wartość; przy rezerwacji konkretnych miejsc — encja.\n\nWniosek: modelowanie zależy od **bounded contextu** i potrzeb use case'ów. Na rozmowie warto dodać, że jeśli masz wątpliwości, zacznij od value objectu (prostszy, immutable) i „awansuj” do encji, gdy pojawi się potrzeba śledzenia cyklu życia.",
+      "followUps": [
+        "Jak zmienia się persystencja, gdy VO staje się encją?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: ValueObject",
+          "url": "https://martinfowler.com/bliki/ValueObject.html"
+        },
+        {
+          "title": "Martin Fowler: EvansClassification",
+          "url": "https://martinfowler.com/bliki/EvansClassification.html"
+        },
+        {
+          "title": "Martin Fowler: BoundedContext",
+          "url": "https://martinfowler.com/bliki/BoundedContext.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "modeling"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 5"
+    },
+    {
+      "id": "arch-ddd-aggregate",
+      "level": "mid",
+      "question": "Czym jest Aggregate i Aggregate Root?",
+      "questionEn": "What is an Aggregate and an Aggregate Root?",
+      "answer": "**Aggregate** to klaster powiązanych encji i value objectów traktowanych jako **jedna jednostka spójności** przy zmianach danych. Ma **granicę** (co jest w środku) i **root** — jedną encję, która jest jedynym punktem wejścia z zewnątrz.\n\nZasady (Evans):\n- Obiekty zewnętrzne mogą trzymać referencję **tylko do roota**; wewnętrzne encje mają tożsamość lokalną.\n- Wszystkie zmiany przechodzą przez metody roota, który pilnuje **niezmienników (invariants)** całego agregatu.\n- Agregat jest ładowany i zapisywany w całości — **repository istnieje per aggregate root**.\n- Jedna transakcja powinna modyfikować jeden agregat (w praktyce; reszta przez eventual consistency).\n- Usunięcie roota usuwa całą zawartość.\n\nPrzykład: `Order` (root) z `OrderLine` (wewnętrzne encje) i niezmiennikiem „suma zamówienia nie przekracza limitu kredytowego / nie można dodać pozycji do wysłanego zamówienia”. Nikt z zewnątrz nie modyfikuje `OrderLine` bezpośrednio.\n\nAgregat **nie** jest po to, żeby grupować dane do wyświetlania czy odzwierciedlać relacje z bazy — jest **granicą transakcyjną i spójności reguł biznesowych**.",
+      "example": "```ts\nclass Order {\n  private lines: OrderLine[] = [];\n  private status: 'draft' | 'placed' = 'draft';\n  constructor(readonly id: OrderId, private readonly maxTotal: Money) {}\n  addLine(productId: ProductId, qty: number, price: Money) {\n    if (this.status !== 'draft') throw new DomainError('Order already placed');\n    const line = new OrderLine(productId, qty, price);\n    if (this.total().add(line.subtotal()).greaterThan(this.maxTotal))\n      throw new DomainError('Order total limit exceeded'); // invariant\n    this.lines.push(line);\n  }\n  place() { if (!this.lines.length) throw new DomainError('Empty order'); this.status = 'placed'; }\n  total(): Money { return this.lines.reduce((s, l) => s.add(l.subtotal()), Money.zero('PLN')); }\n}\n```",
+      "followUps": [
+        "Jak duży powinien być agregat?",
+        "Jak modyfikować dwa agregaty w jednym use case?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: DDD_Aggregate",
+          "url": "https://martinfowler.com/bliki/DDD_Aggregate.html"
+        },
+        {
+          "title": "microservices.io: Aggregate",
+          "url": "https://microservices.io/patterns/data/aggregate.html"
+        },
+        {
+          "title": "ddd-crew: Aggregate Design Canvas",
+          "url": "https://github.com/ddd-crew/aggregate-design-canvas"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "aggregate"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 6"
+    },
+    {
+      "id": "arch-ddd-invariants",
+      "level": "mid",
+      "question": "Czym są niezmienniki (invariants) i jak wpływają na granice agregatu?",
+      "questionEn": "What are invariants and how do they shape aggregate boundaries?",
+      "answer": "**Invariant** to reguła biznesowa, która musi być **zawsze prawdziwa** (spójna natychmiast, transakcyjnie) po każdej operacji — np. „suma udziałów w spółce = 100%”, „nie można zarezerwować więcej miejsc niż pojemność sali”, „saldo konta nie spada poniżej limitu debetu”.\n\nTo właśnie niezmienniki **wyznaczają granicę agregatu**: wszystko, co musi być spójne razem w jednej transakcji, powinno być w jednym agregacie. Reguły, które mogą być spełnione z opóźnieniem (np. „po złożeniu zamówienia wyślij maila i zmniejsz stan magazynu”), nie są prawdziwymi niezmiennikami — realizujesz je przez **eventual consistency** (domain events).\n\nKluczowe pytanie przy projektowaniu: *„Czy biznes naprawdę wymaga natychmiastowej spójności, czy wystarczy, że będzie spójnie za sekundę?”*. Często okazuje się, że eksperci akceptują opóźnienie lub kompensację (np. overbooking linii lotniczych). Pułapka: traktowanie każdej reguły jako niezmiennika → ogromne agregaty, blokady, konflikty współbieżności.",
+      "followUps": [
+        "Jak egzekwujesz niezmiennik obejmujący wiele agregatów?",
+        "Co to jest true invariant według Vernona?"
+      ],
+      "links": [
+        {
+          "title": "Vaughn Vernon: Effective Aggregate Design (dddcommunity.org)",
+          "url": "https://www.dddcommunity.org/library/vernon_2011/"
+        },
+        {
+          "title": "Martin Fowler: DDD_Aggregate",
+          "url": "https://martinfowler.com/bliki/DDD_Aggregate.html"
+        },
+        {
+          "title": "ddd-crew: Aggregate Design Canvas",
+          "url": "https://github.com/ddd-crew/aggregate-design-canvas"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "aggregate",
+        "consistency"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 6"
+    },
+    {
+      "id": "arch-ddd-vernon-rules",
+      "level": "senior",
+      "question": "Jakie są zasady projektowania agregatów według Vaughna Vernona?",
+      "questionEn": "What are Vaughn Vernon's rules of effective aggregate design?",
+      "answer": "Vernon w serii „Effective Aggregate Design” sformułował cztery reguły:\n\n1. **Model true invariants in consistency boundaries** — do agregatu wkładaj tylko to, co musi być transakcyjnie spójne z powodu realnej reguły biznesowej.\n2. **Design small aggregates** — małe agregaty (często root + kilka value objectów) ładują się szybciej, mniej kolidują przy współbieżności (optimistic locking), lepiej się skalują. Duże agregaty („wszystko w `Product`”) to częsty błąd.\n3. **Reference other aggregates by identity** — trzymaj `customerId: CustomerId`, a nie referencję do obiektu `Customer`. Zapobiega to przypadkowej modyfikacji wielu agregatów w jednej transakcji, ułatwia persystencję i podział na serwisy.\n4. **Use eventual consistency outside the boundary** — zmiany w innych agregatach realizuj asynchronicznie przez domain events (jedna transakcja = jeden agregat).\n\nVernon dodaje też powody, dla których można złamać reguły (wygoda UI, brak infrastruktury do messagingu, globalne transakcje wymagane prawem) — ale świadomie. Rekruter chce usłyszeć, że rozumiesz trade-off: mały agregat = lepsza współbieżność i skalowalność, ale więcej eventual consistency do obsłużenia.",
+      "example": "```ts\n// zamiast: class Order { customer: Customer; products: Product[] }\nclass Order {\n  constructor(readonly id: OrderId, readonly customerId: CustomerId, private lines: OrderLine[]) {}\n}\nclass OrderLine { constructor(readonly productId: ProductId, readonly qty: number, readonly unitPrice: Money) {} }\n// zmiana stanu magazynu -> event OrderPlaced obsłużony w osobnej transakcji przez Inventory\n```",
+      "followUps": [
+        "Kiedy złamałbyś regułę „jeden agregat na transakcję”?",
+        "Jak rozwiązujesz konflikty współbieżności przy małych agregatach?"
+      ],
+      "links": [
+        {
+          "title": "Vaughn Vernon: Effective Aggregate Design (dddcommunity.org)",
+          "url": "https://www.dddcommunity.org/library/vernon_2011/"
+        },
+        {
+          "title": "Vaughn Vernon: Effective Aggregate Design Part I (PDF)",
+          "url": "https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_1.pdf"
+        },
+        {
+          "title": "ddd-crew: Aggregate Design Canvas",
+          "url": "https://github.com/ddd-crew/aggregate-design-canvas"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "aggregate",
+        "vernon"
+      ],
+      "source": "Vaughn Vernon, Effective Aggregate Design; DDD (Evans), rozdz. 6"
+    },
+    {
+      "id": "arch-ddd-aggregate-concurrency",
+      "level": "senior",
+      "question": "Jak obsługujesz współbieżność w agregatach?",
+      "questionEn": "How do you handle concurrency in aggregates?",
+      "answer": "Agregat to granica spójności, więc to on jest jednostką blokowania. Najczęściej stosuje się **optimistic concurrency control**: agregat ma pole `version`, które przy zapisie jest porównywane (`UPDATE ... WHERE id = ? AND version = ?`). Jeśli ktoś zapisał wcześniej, zapis się nie powiedzie i aplikacja może ponowić operację (reload + retry) lub zwrócić konflikt użytkownikowi.\n\nPessimistic locking (`SELECT ... FOR UPDATE`) stosuje się rzadziej — przy wysokiej rywalizacji o ten sam zasób, ale ogranicza przepustowość i grozi deadlockami.\n\nWpływ na design: **duże agregaty = więcej konfliktów** (dwóch użytkowników edytujących różne części tego samego agregatu blokuje się nawzajem). To jeden z głównych argumentów Vernona za małymi agregatami. Inne techniki: rozdzielenie agregatu wg wzorca użycia, commutative operations, kolejkowanie komend per agregat (single writer, np. partycja w Kafka po `aggregateId`). W event sourcingu: `expectedVersion` przy append do streamu.\n\nSeniorski niuans: wersja musi być zwiększana przy każdej zmianie **dowolnej części** agregatu, nie tylko roota — inaczej niezmienniki mogą zostać złamane przez równoległe zmiany wewnętrznych encji.",
+      "example": "```ts\nasync save(order: Order) {\n  const res = await db.query(\n    'UPDATE orders SET data=$1, version=version+1 WHERE id=$2 AND version=$3',\n    [serialize(order), order.id.value, order.version]);\n  if (res.rowCount === 0) throw new ConcurrencyConflict(order.id);\n}\n```",
+      "followUps": [
+        "Jak użytkownik powinien zobaczyć konflikt w UI?",
+        "Jak działa expectedVersion w EventStoreDB?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: DDD_Aggregate",
+          "url": "https://martinfowler.com/bliki/DDD_Aggregate.html"
+        },
+        {
+          "title": "Vaughn Vernon: Effective Aggregate Design (dddcommunity.org)",
+          "url": "https://www.dddcommunity.org/library/vernon_2011/"
+        },
+        {
+          "title": ".NET Microservices: Persistence layer (repositories)",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/infrastructure-persistence-layer-design"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "aggregate",
+        "concurrency"
+      ],
+      "source": "DDD (Evans), rozdz. 6; Vernon, IDDD"
+    },
+    {
+      "id": "arch-ddd-repository",
+      "level": "mid",
+      "question": "Czym jest Repository w DDD i czym różni się od DAO?",
+      "questionEn": "What is a Repository in DDD and how does it differ from a DAO?",
+      "answer": "**Repository** daje iluzję **kolekcji agregatów w pamięci**: pozwala je dodać, pobrać po ID (lub przez zapytania domenowe) i zapisać — ukrywając całą technikę persystencji. Interfejs repozytorium należy do **warstwy domeny** i jest wyrażony w ubiquitous language; implementacja (SQL, ORM, Mongo, HTTP) jest w infrastrukturze.\n\nZasady:\n- **Jedno repozytorium na aggregate root** — nie ma `OrderLineRepository`.\n- Zwraca i przyjmuje **całe agregaty**, zrekonstruowane i spójne.\n- Nie zarządza transakcjami „samo z siebie” — o granicach transakcji decyduje application layer (lub Unit of Work).\n\nRóżnica vs **DAO**: DAO jest zorientowany na tabele/rekordy i operacje CRUD (`insertOrderLine`, `updateCustomerRow`), często 1:1 z tabelą. Repository jest zorientowane na **model domeny** i agregaty. Pułapki: repozytorium z 30 metodami `findByXAndYOrderByZ` (logika zapytań do UI powinna iść do osobnego read modelu — CQRS), generyczne `Repository<T>` z `update(partial)` pozwalające ominąć niezmienniki.",
+      "example": "```ts\n// domain\nexport interface OrderRepository {\n  byId(id: OrderId): Promise<Order>;\n  nextId(): OrderId;\n  save(order: Order): Promise<void>;\n}\n// infrastructure\nexport class PgOrderRepository implements OrderRepository { /* SQL + mapowanie */ }\n```",
+      "followUps": [
+        "Gdzie umieścisz zapytania do list i raportów?",
+        "Jak testujesz kod korzystający z repozytorium?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler (PoEAA): Repository",
+          "url": "https://martinfowler.com/eaaCatalog/repository.html"
+        },
+        {
+          "title": ".NET Microservices: Persistence layer (repositories)",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/infrastructure-persistence-layer-design"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "repository"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 6"
+    },
+    {
+      "id": "arch-ddd-factory",
+      "level": "mid",
+      "question": "Kiedy w DDD używa się Factory?",
+      "questionEn": "When is a Factory used in DDD?",
+      "answer": "**Factory** enkapsuluje **tworzenie złożonych obiektów / agregatów**, gdy konstruktor byłby zbyt skomplikowany lub ujawniałby wewnętrzną strukturę. Odpowiedzialność za tworzenie jest oddzielona od odpowiedzialności obiektu za jego zachowanie.\n\nKiedy ma sens:\n- tworzenie agregatu wymaga zbudowania wielu wewnętrznych obiektów i sprawdzenia niezmienników **atomowo** (fabryka zwraca tylko poprawny agregat albo rzuca błąd),\n- logika wyboru konkretnego typu (polimorfizm),\n- tworzenie obiektu z danych innego agregatu (**factory method na agregacie**, np. `customer.placeOrder(...)` lub `forum.startDiscussion(...)`),\n- **rekonstytucja** z bazy — repozytorium używa fabryki do odtworzenia obiektu (bez ponownego wywoływania logiki tworzenia ani eventów „Created”).\n\nFormy: statyczna metoda fabryczna (`Order.create(...)`), metoda na innym agregacie, osobna klasa `XFactory`. Pułapka: tworzenie fabryk dla każdego prostego obiektu — jeśli konstruktor wystarczy, użyj konstruktora.",
+      "example": "```ts\nclass Customer {\n  // factory method: tworzy nowy agregat Order, przekazując wiedzę Customera\n  placeOrder(orderId: OrderId, lines: NewLine[]): Order {\n    if (this.isBlocked) throw new DomainError('Customer blocked');\n    return Order.create(orderId, this.id, this.creditLimit, lines);\n  }\n}\n```",
+      "followUps": [
+        "Czym różni się tworzenie od rekonstytucji?",
+        "Gdzie generujesz ID nowego agregatu?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": ".NET Microservices: Designing a microservice domain model",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/microservice-domain-model"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "factory"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 6"
+    },
+    {
+      "id": "arch-ddd-domain-vs-application-service",
+      "level": "mid",
+      "question": "Czym różni się Domain Service od Application Service?",
+      "questionEn": "What is the difference between a Domain Service and an Application Service?",
+      "answer": "**Domain Service** zawiera **logikę domenową**, która nie pasuje naturalnie do żadnej encji ani value objectu — zwykle operację obejmującą kilka agregatów lub wymagającą zewnętrznej wiedzy. Jest bezstanowy, nazwany w ubiquitous language (np. `FundsTransferService`, `PricingPolicy`, `RouteSpecificationService`), operuje na obiektach domeny.\n\n**Application Service** to **koordynator use case'a**: przyjmuje komendę, ładuje agregaty z repozytoriów, wywołuje na nich metody (lub domain service), zapisuje, zarządza transakcją, autoryzacją, publikacją eventów. **Nie zawiera reguł biznesowych** — jest cienki.\n\nEvans wyróżnia też **infrastructure services** (np. wysyłka maili). Test: jeśli usuniesz serwis i reguła biznesowa „zniknie” — to domain service; jeśli zniknie tylko orkiestracja — application service.\n\nPułapka: nadużywanie domain services prowadzi do **anemic domain model** — wszystkie reguły w `OrderService`, a encje to worki z danymi. Najpierw próbuj umieścić logikę w encji/VO, serwis to ostateczność.",
+      "example": "```ts\n// domain service: reguła obejmuje dwa agregaty\nclass TransferService {\n  transfer(from: Account, to: Account, amount: Money) {\n    from.withdraw(amount); // każdy agregat pilnuje swoich niezmienników\n    to.deposit(amount);\n  }\n}\n// application service: orkiestracja\nclass TransferHandler {\n  async handle(cmd: TransferCmd) {\n    await this.uow.run(async () => {\n      const [a, b] = await Promise.all([this.accounts.byId(cmd.from), this.accounts.byId(cmd.to)]);\n      this.transferService.transfer(a, b, Money.of(cmd.amount, cmd.currency));\n      await this.accounts.saveAll([a, b]);\n    });\n  }\n}\n```",
+      "followUps": [
+        "Czy transfer między kontami nie łamie zasady „jeden agregat na transakcję”?",
+        "Gdzie sprawdzasz uprawnienia użytkownika?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Service Layer",
+          "url": "https://martinfowler.com/eaaCatalog/serviceLayer.html"
+        },
+        {
+          "title": "Azure Architecture: Tactical DDD",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/tactical-ddd"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "services"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 5"
+    },
+    {
+      "id": "arch-ddd-modules",
+      "level": "mid",
+      "question": "Jak DDD podchodzi do Modules (pakietów)?",
+      "questionEn": "How does DDD approach Modules (packages)?",
+      "answer": "**Modules** w DDD to nie tylko techniczna organizacja plików — to **część modelu** i ubiquitous language. Moduł powinien grupować pojęcia o wysokiej spójności (*high cohesion*) i mieć niskie powiązania z innymi modułami (*low coupling*), a jego nazwa powinna być pojęciem z domeny.\n\nEvans krytykuje organizację wg technicznych warstw/typów (`controllers/`, `services/`, `entities/`), która rozrzuca jedno pojęcie biznesowe po całym repo. Lepiej: `billing/`, `shipping/`, `customer/` — **package by feature/domain concept**.\n\nModuły powinny ewoluować razem z modelem; Evans przyznaje, że refaktoryzacja modułów jest kosztowna, więc często są zaniedbywane — ale warto je zmieniać, gdy zmienia się zrozumienie domeny. W TypeScript/Node: osobne katalogi z publicznym `index.ts` (API modułu), reguły importów (eslint `no-restricted-imports`, dependency-cruiser, Nx module boundaries) — to podstawa **modularnego monolitu**.",
+      "followUps": [
+        "Jak wymuszasz granice modułów w monorepo?",
+        "Czym moduł różni się od bounded contextu?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": ".NET Microservices: Designing a microservice domain model",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/microservice-domain-model"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "modules"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 5"
+    },
+    {
+      "id": "arch-ddd-specification",
+      "level": "mid",
+      "question": "Czym jest wzorzec Specification i do czego służy?",
+      "questionEn": "What is the Specification pattern and what is it used for?",
+      "answer": "**Specification** to value object reprezentujący **regułę biznesową jako predykat**: obiekt z metodą `isSatisfiedBy(candidate): boolean`. Pozwala wydobyć z encji i serwisów reguły, które są ważnymi pojęciami domenowymi (np. „zaległa faktura”, „klient VIP”, „kontener spełniający wymogi transportu chemikaliów”).\n\nTrzy zastosowania (Evans & Fowler):\n1. **Validation** — czy obiekt spełnia warunek.\n2. **Selection / querying** — wybór obiektów z kolekcji lub zbudowanie zapytania do bazy (specyfikacja tłumaczona na SQL/ORM criteria).\n3. **Building to order** — opis, co ma zostać stworzone (np. generator planu spełniający specyfikację).\n\nSpecyfikacje można **komponować** (`and`, `or`, `not`), co daje mały język reguł. Trade-off: elastyczność i jawność reguł vs ryzyko over-engineeringu i problemów z tłumaczeniem na wydajne zapytania. Typowy błąd: implementacja `isSatisfiedBy` w pamięci, a potem ładowanie całej tabeli, żeby filtrować.",
+      "example": "```ts\ninterface Spec<T> { isSatisfiedBy(c: T): boolean; }\nconst and = <T>(a: Spec<T>, b: Spec<T>): Spec<T> => ({ isSatisfiedBy: c => a.isSatisfiedBy(c) && b.isSatisfiedBy(c) });\n\nclass OverdueInvoice implements Spec<Invoice> {\n  constructor(private today: Date) {}\n  isSatisfiedBy(i: Invoice) { return !i.isPaid() && i.dueDate < this.today; }\n}\nconst needsDunning = and(new OverdueInvoice(new Date()), new AmountAbove(Money.of(10000n, 'PLN')));\n```",
+      "followUps": [
+        "Jak przetłumaczyć specyfikację na zapytanie SQL?",
+        "Czy specification nie dubluje logiki z encji?"
+      ],
+      "links": [
+        {
+          "title": "Evans & Fowler: Specifications (PDF)",
+          "url": "https://martinfowler.com/apsupp/spec.pdf"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "specification"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 9"
+    },
+    {
+      "id": "arch-ddd-domain-events",
+      "level": "mid",
+      "question": "Czym są Domain Events i jak je implementować?",
+      "questionEn": "What are Domain Events and how do you implement them?",
+      "answer": "**Domain Event** to zapis tego, że **w domenie wydarzyło się coś istotnego** dla ekspertów — nazwany w czasie przeszłym, w ubiquitous language: `OrderPlaced`, `PaymentReceived`, `PolicyCancelled`. Jest niemutowalny i zawiera dane potrzebne odbiorcom (ID agregatu, czas, istotne wartości).\n\nW oryginalnej książce Evansa (2003) domain events nie są osobnym wzorcem — zostały dodane później (DDD Reference, Vernon, Fowler), bo okazały się kluczowe do:\n- komunikacji między agregatami z **eventual consistency** (reguła „jedna transakcja = jeden agregat”),\n- integracji między bounded contextami,\n- audytu i **event sourcingu**.\n\nImplementacja: agregat **rejestruje** eventy w wewnętrznej liście podczas operacji; application service po zapisie je pobiera i publikuje (in-process dispatcher lub broker). Żeby nie zgubić eventu przy awarii między commitem a publikacją — **transactional outbox**. Rozróżnij **domain events** (wewnątrz kontekstu, mogą zawierać szczegóły modelu) od **integration events** (publiczny kontrakt dla innych kontekstów, stabilny i wersjonowany).",
+      "example": "```ts\nabstract class AggregateRoot {\n  private events: DomainEvent[] = [];\n  protected record(e: DomainEvent) { this.events.push(e); }\n  pullEvents() { const e = this.events; this.events = []; return e; }\n}\nclass Order extends AggregateRoot {\n  place() {\n    // ... sprawdzenie niezmienników\n    this.status = 'placed';\n    this.record({ type: 'OrderPlaced', orderId: this.id.value, total: this.total(), at: new Date() });\n  }\n}\n```",
+      "followUps": [
+        "Publikować eventy przed czy po commicie transakcji?",
+        "Czym różni się domain event od integration event?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Domain Event",
+          "url": "https://martinfowler.com/eaaDev/DomainEvent.html"
+        },
+        {
+          "title": ".NET Microservices: Domain events design",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/domain-events-design-implementation"
+        },
+        {
+          "title": "microservices.io: Domain Event",
+          "url": "https://microservices.io/patterns/data/domain-event.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "tactical",
+        "domain-events"
+      ],
+      "source": "DDD Reference (Evans, 2015); Vernon, IDDD"
+    },
+    {
+      "id": "arch-ddd-events-before-after-commit",
+      "level": "senior",
+      "question": "Publikować domain events przed czy po zapisie transakcji? Jakie są konsekwencje obu podejść?",
+      "questionEn": "Should domain events be dispatched before or after the transaction commits? What are the consequences?",
+      "answer": "Są dwa główne modele:\n\n**1. Dispatch przed commitem (w tej samej transakcji)** — handlery in-process wykonują się w tej samej transakcji (podejście opisywane m.in. w przewodniku .NET Microservices). Zaleta: atomowość — albo wszystko się zapisze, albo nic. Wady: transakcja obejmuje wiele agregatów (łamie regułę Vernona), dłuższe blokady, ukryte zależności, nie działa dla zewnętrznych systemów (nie wycofasz wysłanego maila ani wiadomości do Kafki).\n\n**2. Dispatch po commicie** — eventy obsługiwane w osobnych transakcjach. Zaleta: luźne powiązanie, małe transakcje, eventual consistency. Problem: **dual write** — jeśli proces padnie po commicie, a przed publikacją, event przepada. Rozwiązanie: **Transactional Outbox** — event zapisywany w tabeli `outbox` w tej samej transakcji co agregat; osobny relay (polling lub CDC, np. Debezium) publikuje go do brokera z gwarancją at-least-once. Konsumenci muszą być **idempotentni**.\n\nSeniorska odpowiedź: in-process side-effecty wewnątrz tego samego agregatu/kontekstu — można rozważyć opcję 1; wszystko, co wychodzi poza kontekst lub proces — outbox + idempotent consumer. Unikaj publikacji do brokera *wewnątrz* transakcji DB (event wysłany, a transakcja wycofana = fantomowy event).",
+      "followUps": [
+        "Jak zaimplementować outbox relay bez CDC?",
+        "Jak zapewnić kolejność eventów z outboxa?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Transactional Outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        },
+        {
+          "title": ".NET Microservices: Domain events design",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/domain-events-design-implementation"
+        },
+        {
+          "title": "Debezium: Outbox Event Router",
+          "url": "https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "domain-events",
+        "outbox",
+        "consistency"
+      ],
+      "source": "DDD Reference; microservices.io"
+    },
+    {
+      "id": "arch-ddd-anemic-domain-model",
+      "level": "mid",
+      "question": "Czym jest Anemic Domain Model i dlaczego Fowler nazywa go antywzorcem?",
+      "questionEn": "What is the Anemic Domain Model and why does Fowler call it an anti-pattern?",
+      "answer": "**Anemic Domain Model** to model, w którym obiekty domenowe mają tylko dane (pola + gettery/settery), a cała logika biznesowa siedzi w serwisach (`OrderService.calculateTotal(order)`, `OrderService.approve(order)`). Wygląda jak model domeny (nazwy, relacje), ale w rzeczywistości to **procedural design** — Transaction Script przebrany za OOP.\n\nDlaczego Fowler uważa to za antywzorzec: płacisz koszt modelu domeny (mapowanie ORM, warstwy), a nie dostajesz korzyści — enkapsulacji, pilnowania niezmienników w jednym miejscu, wyrażania języka w kodzie. Konsekwencje: reguły zduplikowane w wielu serwisach, każdy może ustawić niepoprawny stan (`order.status = 'shipped'` bez płatności), trudno znaleźć, gdzie żyje reguła.\n\nNiuans na rozmowę: anemiczny model **nie jest zły zawsze** — dla prostego CRUD-a lub supporting subdomain Transaction Script jest uczciwszym wyborem. Problemem jest udawanie DDD z anemicznym modelem w złożonej domenie. Leczenie: przenieś zachowanie do encji (*Tell, Don't Ask*), usuń publiczne settery, dodaj metody wyrażające intencje.",
+      "example": "```ts\n// anemic\norderService.approve(order) { if (order.total > 1000) order.status = 'NEEDS_REVIEW'; else order.status = 'APPROVED'; }\n// rich\nclass Order { approve() { this.status = this.total().greaterThan(REVIEW_THRESHOLD) ? 'needs_review' : 'approved'; } }\n```",
+      "followUps": [
+        "Jak refaktoryzowałbyś anemiczny model krok po kroku?",
+        "Czy model funkcyjny (dane + funkcje) to anemic model?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: AnemicDomainModel",
+          "url": "https://martinfowler.com/bliki/AnemicDomainModel.html"
+        },
+        {
+          "title": "Martin Fowler: TellDontAsk",
+          "url": "https://martinfowler.com/bliki/TellDontAsk.html"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Transaction Script",
+          "url": "https://martinfowler.com/eaaCatalog/transactionScript.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "anti-patterns",
+        "oop"
+      ],
+      "source": "Martin Fowler, AnemicDomainModel; DDD (Evans), część II"
+    },
+    {
+      "id": "arch-ddd-supple-design",
+      "level": "senior",
+      "question": "Czym jest Supple Design i jakie wzorce Evans do niego zalicza?",
+      "questionEn": "What is Supple Design and which patterns does Evans include in it?",
+      "answer": "**Supple Design** (giętki projekt) to cecha kodu, który jest **przyjemny w użyciu i łatwy do zmiany** — zarówno dla klienta (developera używającego modelu), jak i dla osoby, która go modyfikuje. Evans argumentuje, że bez tego refaktoryzacja w stronę głębszego modelu staje się zbyt kosztowna i model zastyga.\n\nWzorce składające się na supple design:\n- **Intention-Revealing Interfaces** — nazwy mówią *co* i *po co*, nie *jak*.\n- **Side-Effect-Free Functions** — maksymalnie dużo logiki w funkcjach bez efektów ubocznych (często na value objectach), oddzielonych od komend.\n- **Assertions** — jawne warunki wstępne/końcowe i niezmienniki (testy, kontrakty), żeby efekty komend były przewidywalne.\n- **Conceptual Contours** — podział na elementy zgodny z naturalnymi „liniami” domeny.\n- **Standalone Classes** — minimalizacja zależności; klasa zrozumiała sama w sobie.\n- **Closure of Operations** — operacje zwracają ten sam typ co argumenty (`Money + Money → Money`).\n- **Declarative Design** / **Declarative Style** — opis reguł zamiast sekwencji kroków (np. specyfikacje kombinowane operatorami).\n\nNa rozmowie: pokaż, że to nie estetyka — to koszt zmian. Kod, który można bezpiecznie składać jak klocki, pozwala szybko eksperymentować z modelem.",
+      "followUps": [
+        "Podaj przykład closure of operations w TypeScript.",
+        "Jak supple design łączy się z TDD?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Martin Fowler: CommandQuerySeparation",
+          "url": "https://martinfowler.com/bliki/CommandQuerySeparation.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "supple-design",
+        "clean-code"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 10"
+    },
+    {
+      "id": "arch-ddd-intention-revealing-side-effect-free",
+      "level": "mid",
+      "question": "Wyjaśnij Intention-Revealing Interfaces i Side-Effect-Free Functions na przykładzie.",
+      "questionEn": "Explain Intention-Revealing Interfaces and Side-Effect-Free Functions with an example.",
+      "answer": "**Intention-Revealing Interfaces**: nazwy klas i metod opisują **efekt i cel** w języku domeny, a nie mechanizm. Klient nie powinien musieć czytać implementacji, żeby wiedzieć, jak użyć obiektu. `policy.isEligibleForRenewal()` zamiast `policy.check2()`, `paint.mixIn(otherPaint)` zamiast `paint.paint(p)`. Evans zaleca pisanie testu najpierw, żeby spojrzeć na interfejs oczami klienta.\n\n**Side-Effect-Free Functions**: operacje dzielimy na **queries** (zwracają wynik, nic nie zmieniają) i **commands** (zmieniają stan, nic nie zwracają) — zgodnie z **CQS**. Złożoną logikę przenosimy do funkcji bez efektów ubocznych, najlepiej na **value objectach** (immutable), bo można je dowolnie łączyć, testować i rozumieć lokalnie. Komendy stają się proste i ich efekt jest łatwo weryfikowalny asercjami.\n\nEfekt łączny: kod czyta się jak opis domeny, mniej zaskoczeń, łatwiejsze testy.",
+      "example": "```ts\n// side-effect-free, intention-revealing, closure of operations\nclass Paint {\n  constructor(readonly volume: number, readonly color: Color) {}\n  mixedWith(other: Paint): Paint {               // query: nie modyfikuje this\n    const v = this.volume + other.volume;\n    return new Paint(v, this.color.blend(other.color, other.volume / v));\n  }\n}\n// command używa query i tylko podmienia stan\nclass Bucket { private paint!: Paint; pourIn(p: Paint) { this.paint = this.paint.mixedWith(p); } }\n```",
+      "followUps": [
+        "Czym różni się CQS od CQRS?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: CommandQuerySeparation",
+          "url": "https://martinfowler.com/bliki/CommandQuerySeparation.html"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "supple-design",
+        "cqs"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 10"
+    },
+    {
+      "id": "arch-ddd-assertions-contours-standalone",
+      "level": "senior",
+      "question": "Czym są Assertions, Conceptual Contours i Standalone Classes w supple design?",
+      "questionEn": "What are Assertions, Conceptual Contours and Standalone Classes in supple design?",
+      "answer": "**Assertions**: skoro komendy mają efekty uboczne, ich wynik trzeba uczynić **jawnym** — przez warunki końcowe operacji i niezmienniki klas/agregatów. W językach bez wbudowanych kontraktów wyrażamy je testami jednostkowymi i dokumentacją; w kodzie — guard clauses i typy (np. branded types, `NonEmptyArray`). Dzięki temu developer może rozumować o efekcie bez śledzenia implementacji.\n\n**Conceptual Contours**: rozkładaj model na elementy zgodnie z **naturalnymi granicami pojęć w domenie**, a nie arbitralnie (za grubo = monolityczne klasy, których nie da się ponownie złożyć; za drobno = mnóstwo detali do ogarnięcia). Wskazówka: jeśli kolejne zmiany wymagań dotykają zawsze tych samych, stabilnych „kształtów” w kodzie — kontury są dobre; jeśli każda zmiana rozcina istniejące klasy — trzeba je przemyśleć.\n\n**Standalone Classes**: każda zależność zwiększa obciążenie poznawcze. Staraj się, by kluczowe, złożone klasy miały **minimum zależności** (najlepiej tylko od prymitywów i value objectów), żeby można je było zrozumieć i przetestować w izolacji. Low coupling w skrajnej postaci.\n\nRazem z intention-revealing interfaces i closure of operations tworzą kod, który można składać jak klocki.",
+      "example": "```ts\n// assertion jako postcondition w teście\nit('withdraw reduces balance and never below overdraft', () => {\n  const acc = Account.open(Money.pln(100), { overdraft: Money.pln(50) });\n  acc.withdraw(Money.pln(120));\n  expect(acc.balance()).toEqual(Money.pln(-20));\n  expect(() => acc.withdraw(Money.pln(40))).toThrow(OverdraftExceeded);\n});\n```",
+      "followUps": [
+        "Jak typy w TypeScript mogą zastąpić część asercji?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "supple-design"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 10"
+    },
+    {
+      "id": "arch-ddd-closure-of-operations",
+      "level": "mid",
+      "question": "Czym jest Closure of Operations i jaki daje zysk?",
+      "questionEn": "What is Closure of Operations and what is the benefit?",
+      "answer": "**Closure of Operations** (domknięcie operacji — pojęcie z matematyki) oznacza projektowanie operacji tak, aby **typ wyniku był taki sam jak typ argumentów**: `Money.add(Money): Money`, `DateRange.intersect(DateRange): DateRange`, `Specification.and(Specification): Specification`.\n\nZysk: operacje można **łączyć w łańcuchy i kompozycje** bez wprowadzania nowych pojęć, a interfejs pozostaje mały. Nie trzeba znać dodatkowych typów pośrednich, więc obciążenie poznawcze spada. Najczęściej stosuje się to na **value objectach**, bo są immutable i bezpieczne do składania.\n\nTypowe przykłady w praktyce: arytmetyka pieniężna, operacje na zbiorach/zakresach, łączenie specyfikacji, budowanie zapytań (fluent API). Na rozmowie dobrze pokazać związek z FP (monoidy, funkcje `T -> T -> T`).",
+      "example": "```ts\nclass DateRange {\n  constructor(readonly from: Date, readonly to: Date) { if (from > to) throw new Error('Invalid range'); }\n  intersect(o: DateRange): DateRange | null {\n    const from = new Date(Math.max(+this.from, +o.from)), to = new Date(Math.min(+this.to, +o.to));\n    return from <= to ? new DateRange(from, to) : null;\n  }\n}\n```",
+      "followUps": [
+        "Jak to się ma do monoidów w programowaniu funkcyjnym?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "supple-design",
+        "value-object"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 10"
+    },
+    {
+      "id": "arch-ddd-implicit-concepts",
+      "level": "senior",
+      "question": "Jak „uczynić niejawne pojęcia jawnymi” (making implicit concepts explicit)?",
+      "questionEn": "How do you make implicit concepts explicit?",
+      "answer": "Evans zauważa, że przełomy w modelu często polegają na **nazwaniu pojęcia, które dotąd istniało tylko niejawnie** — rozproszone w `if`-ach, flagach, komentarzach albo w tym, co eksperci mówią mimochodem.\n\nSygnały, że brakuje pojęcia:\n- eksperci używają słowa, którego nie ma w kodzie („to zamówienie jest **na gwarancji**”),\n- skomplikowane warunki powtarzane w wielu miejscach,\n- niezręczność w ubiquitous language, sprzeczności między ekspertami,\n- logika „dziwnie” rozłożona — metoda robi zbyt wiele rzeczy naraz.\n\nTechniki: słuchaj języka, czytaj literaturę branżową, eksperymentuj z modelami, wydobywaj **ograniczenia (constraints)** do osobnych metod/obiektów, **procesy** do obiektów (np. `RoutingService`, gdy eksperci mówią o procesie jako o czymś), reguły do **Specification**. Przykład z książki: overbooking w systemie wysyłkowym — z ukrytego `if (cargo.size + booked > capacity * 1.1)` powstaje jawna `OverbookingPolicy`.\n\nSeniorska odpowiedź łączy to z refaktoryzacją: po wydobyciu pojęcia kod się upraszcza, a rozmowy z biznesem stają się precyzyjniejsze.",
+      "example": "```ts\n// przed: if (voyage.bookedCargoSize() + cargo.size() > voyage.capacity() * 1.1) throw ...\nclass OverbookingPolicy {\n  isAllowed(cargo: Cargo, voyage: Voyage) {\n    return voyage.bookedCargoSize() + cargo.size() <= voyage.capacity() * 1.1;\n  }\n}\n```",
+      "followUps": [
+        "Jak wyłapać ukryte pojęcia podczas code review?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Evans & Fowler: Specifications (PDF)",
+          "url": "https://martinfowler.com/apsupp/spec.pdf"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "modeling",
+        "refactoring"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 9"
+    },
+    {
+      "id": "arch-ddd-refactoring-deeper-insight",
+      "level": "senior",
+      "question": "Czym jest Refactoring Toward Deeper Insight i czym się różni od zwykłej refaktoryzacji?",
+      "questionEn": "What is Refactoring Toward Deeper Insight and how does it differ from ordinary refactoring?",
+      "answer": "Zwykła refaktoryzacja (Fowler) to małe, techniczne przekształcenia kodu zachowujące zachowanie — usuwanie duplikacji, ekstrakcja metod itp. Evans dodaje poziom wyżej: **refaktoryzację modelu**, motywowaną **nowym, głębszym zrozumieniem domeny**. Kod zmienia się, bo zmieniło się to, jak rozumiemy biznes — a nie dlatego, że jest „brzydki”.\n\nCharakterystyka:\n- Ciągła, drobna praca nad modelem, która co jakiś czas prowadzi do **breakthrough** — nagłego przełomu, gdy model staje się znacznie prostszy i bardziej wyrazisty (przykład Evansa: przemodelowanie udziałów w kredycie syndykowanym jako `Share Pie`).\n- Przełom często wymaga **dużej refaktoryzacji** — trzeba zdecydować, czy ją zrobić teraz (koszt, ryzyko) czy później. Evans zachęca do odwagi, ale z dobrym pokryciem testami.\n- Inspiracje: rozmowy z ekspertami, **analysis patterns**, **design patterns** użyte jako wzorce domenowe (Strategy jako Policy, Composite).\n\nSeniorsko: pokaż, że umiesz argumentować biznesowo, dlaczego warto przebudować model (szybsze zmiany, mniej bugów), i że robisz to iteracyjnie (np. *parallel change* / expand-contract), a nie big-bang.",
+      "followUps": [
+        "Jak przekonasz PO do refaktoryzacji modelu bez nowych funkcji?",
+        "Jak migrujesz dane przy zmianie modelu?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        },
+        {
+          "title": "Martin Fowler: ParallelChange",
+          "url": "https://martinfowler.com/bliki/ParallelChange.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "refactoring",
+        "modeling"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 8 i 13"
+    },
+    {
+      "id": "arch-ddd-design-patterns-in-domain",
+      "level": "senior",
+      "question": "Jak klasyczne wzorce projektowe (Strategy, Composite) wykorzystuje się w modelu domeny według Evansa?",
+      "questionEn": "How can classic design patterns (Strategy, Composite) be applied in the domain model according to Evans?",
+      "answer": "Evans pokazuje, że niektóre wzorce GoF mogą być nie tylko technicznym rozwiązaniem, ale **pojęciami domeny** — pod warunkiem, że ich nazwy i znaczenie wpisują się w ubiquitous language.\n\n- **Strategy (Policy)** — w domenie często występują wymienne reguły: polityki cenowe, routingu, naliczania odsetek. Modelujemy je jako `PricingPolicy`, `RoutingPolicy` z wieloma implementacjami. Eksperci mówią o „polityce”, więc wzorzec jest jawny w języku.\n- **Composite** — gdy domena ma hierarchie części-całość traktowane jednolicie: trasa transportu złożona z odcinków, które same mogą być trasami; struktura organizacyjna; pakiety produktów. Operacje (np. `cost()`, `duration()`) działają tak samo na liściach i kompozytach.\n\nInne: **Specification** (wzorzec Evansa i Fowlera), **Flyweight** — Evans ostrzega, że nie każdy wzorzec ma sens domenowy (Flyweight to czysta optymalizacja). Kluczowe kryterium: czy wzorzec pomaga **wyrazić domenę**, a nie tylko zoptymalizować kod.",
+      "example": "```ts\ninterface ShippingLeg { duration(): number; cost(): Money; }\nclass Leg implements ShippingLeg { /* pojedynczy odcinek */ duration() { return this.hours; } cost() { return this.price; } constructor(private hours: number, private price: Money) {} }\nclass Route implements ShippingLeg {\n  constructor(private legs: ShippingLeg[]) {}\n  duration() { return this.legs.reduce((s, l) => s + l.duration(), 0); }\n  cost() { return this.legs.reduce((s, l) => s.add(l.cost()), Money.zero('PLN')); }\n}\n```",
+      "followUps": [
+        "Jakie analysis patterns Fowlera znasz?"
+      ],
+      "links": [
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "design-patterns"
+      ],
+      "source": "DDD (Evans), część III, rozdz. 11–12"
+    },
+    {
+      "id": "arch-ddd-entity-identity-generation",
+      "level": "mid",
+      "question": "Jak generować tożsamość encji/agregatów i kiedy ją nadawać?",
+      "questionEn": "How should entity/aggregate identity be generated and when should it be assigned?",
+      "answer": "Opcje:\n- **Natural key** z domeny (numer PESEL, ISBN, numer rejestracyjny) — kuszące, ale ryzykowne: wartości bywają zmienne, niepełne lub nieunikalne w praktyce.\n- **ID generowane przez aplikację** (UUID v4/v7, ULID) — można je nadać **przed zapisem**, w konstruktorze/fabryce; agregat jest kompletny od początku, można go odwołać w eventach przed commitem, łatwo w systemach rozproszonych. UUIDv7/ULID są sortowalne czasowo, co pomaga indeksom.\n- **ID z bazy** (autoincrement/sequence) — proste, ale ID znane dopiero po zapisie, co komplikuje domain events i testy; repozytorium może wystawić `nextId()` korzystające z sekwencji.\n- **ID z innego kontekstu** (np. `customerId` nadany przez system CRM).\n\nDobra praktyka: opakuj ID w **typed value object** (`OrderId`, `CustomerId`) zamiast gołych `string` — kompilator złapie pomyłkę przekazania `CustomerId` tam, gdzie oczekiwano `OrderId`. W TypeScript: klasa lub *branded type*.",
+      "example": "```ts\ntype Brand<T, B> = T & { readonly __brand: B };\ntype OrderId = Brand<string, 'OrderId'>;\nconst OrderId = { new: (): OrderId => crypto.randomUUID() as OrderId };\n```",
+      "followUps": [
+        "Jakie są wady UUIDv4 jako klucza głównego w PostgreSQL?"
+      ],
+      "links": [
+        {
+          "title": ".NET Microservices: Designing a microservice domain model",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/microservice-domain-model"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "entity",
+        "identity"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 5"
+    },
+    {
+      "id": "arch-ddd-persisting-aggregates",
+      "level": "senior",
+      "question": "Jak persystować agregaty w relacyjnej bazie i z ORM-em, nie psując modelu domeny?",
+      "questionEn": "How do you persist aggregates in a relational database with an ORM without corrupting the domain model?",
+      "answer": "Główne napięcie: ORM-y (TypeORM, Prisma, Hibernate) zachęcają do modelu odzwierciedlającego tabele, publicznych setterów, lazy loadingu i nawigowania po relacjach między agregatami — co łamie enkapsulację i granice agregatów.\n\nStrategie:\n1. **Osobny model persystencji** (data model) + mapper w repozytorium: domena czysta, ORM operuje na prostych rekordach. Koszt: kod mapowania. Najczystsze rozwiązanie przy złożonej domenie.\n2. **Mapowanie domeny bezpośrednio** z konfiguracją ORM (prywatne pola, value objects jako embedded/owned types, brak nawigacji między agregatami — tylko ID). Mniej kodu, ale model częściowo dopasowany do ORM.\n3. **Dokument/JSONB** — cały agregat jako jeden dokument (dobrze pasuje do granic agregatu), z kolumnami indeksowanymi dla wyszukiwania.\n4. **Event sourcing** — persystujesz eventy zamiast stanu.\n\nZasady niezależnie od wyboru: repozytorium ładuje i zapisuje **cały agregat**, brak lazy loadingu przez granicę agregatu, value objects mapowane jako kolumny/embedded, wersja dla optimistic locking, zapytania do list/raportów poza repozytorium (read model). Prisma w TS nie wspiera prywatnych pól → zwykle opcja 1.",
+      "followUps": [
+        "Jak zapisujesz kolekcję wewnętrznych encji przy zmianie (diff vs delete/insert)?",
+        "Kiedy JSONB jest dobrym wyborem?"
+      ],
+      "links": [
+        {
+          "title": ".NET Microservices: Persistence layer (repositories)",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/infrastructure-persistence-layer-design"
+        },
+        {
+          "title": "Martin Fowler (PoEAA): Repository",
+          "url": "https://martinfowler.com/eaaCatalog/repository.html"
+        },
+        {
+          "title": "Martin Fowler: DDD_Aggregate",
+          "url": "https://martinfowler.com/bliki/DDD_Aggregate.html"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "persistence",
+        "orm"
+      ],
+      "source": "DDD (Evans), część II, rozdz. 6; Vernon, IDDD"
+    },
+    {
+      "id": "arch-ddd-validation-where",
+      "level": "mid",
+      "question": "Gdzie w architekturze DDD powinna być walidacja?",
+      "questionEn": "Where should validation live in a DDD architecture?",
+      "answer": "Walidacja ma kilka poziomów i każdy ma swoje miejsce:\n- **Walidacja wejścia / formatu** (czy pole jest liczbą, czy JSON ma wymagane pola) — na brzegu: kontroler, DTO schema (zod, class-validator), w warstwie aplikacji. To nie są reguły biznesowe.\n- **Walidacja wartości** (poprawny e-mail, kwota nieujemna, kod pocztowy) — w **konstruktorach/fabrykach value objectów**. Jeśli obiekt istnieje, jest poprawny (\"parse, don't validate\").\n- **Niezmienniki agregatu** (nie można dodać pozycji do wysłanego zamówienia) — w **metodach agregatu**, przed zmianą stanu.\n- **Reguły wymagające danych spoza agregatu** (unikalność e-maila, limit kredytowy z innego kontekstu) — w application service lub domain service, często z akceptacją eventual consistency (unikalność egzekwuje też constraint w bazie).\n\nPułapka: walidowanie reguł biznesowych tylko w kontrolerze/formularzu — wtedy inny punkt wejścia (np. konsument kolejki, skrypt) je omija. Druga pułapka: rzucanie wyjątków dla przewidywalnych błędów biznesowych — rozważ `Result<T, E>`.",
+      "example": "```ts\nconst PlaceOrderDto = z.object({ customerId: z.string().uuid(), items: z.array(z.object({ sku: z.string(), qty: z.number().int().positive() })).min(1) });\n// app layer: parse DTO -> VO -> wywołanie agregatu, który pilnuje niezmienników\n```",
+      "followUps": [
+        "Jak egzekwować unikalność e-maila między agregatami?",
+        "Wyjątki czy Result types w domenie?"
+      ],
+      "links": [
+        {
+          "title": ".NET Microservices: Designing a microservice domain model",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/microservice-domain-model"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "validation"
+      ],
+      "source": "DDD (Evans), część II"
+    },
+    {
+      "id": "arch-ddd-functional-ddd-ts",
+      "level": "senior",
+      "question": "Jak wygląda DDD w stylu funkcyjnym w TypeScript i czym różni się od podejścia OOP?",
+      "questionEn": "What does functional-style DDD look like in TypeScript and how does it differ from OOP?",
+      "answer": "W podejściu funkcyjnym (popularyzowanym m.in. przez Scotta Wlaschina) model domeny wyrażamy przez **typy** i **czyste funkcje**:\n- **Algebraic data types**: union types do modelowania stanów (`UnvalidatedOrder | ValidatedOrder | PricedOrder`) — „make illegal states unrepresentable”.\n- Value objects jako **branded/opaque types** z smart constructorami zwracającymi `Result`.\n- Zachowanie jako funkcje `(state, command) => Result<Event[], Error>` (decider pattern), a stan jako `(state, event) => state` — naturalnie pasuje do event sourcingu.\n- Efekty (I/O) wypchnięte na brzegi: *functional core, imperative shell*.\n\nRóżnice vs OOP: brak enkapsulacji przez prywatne pola — niezmienniki chronią typy i konstruktory; dane i funkcje są rozdzielone, ale **nie jest to anemic model**, bo funkcje domenowe żyją w module domeny, wyrażone w ubiquitous language, a typy uniemożliwiają nielegalne stany. Zalety: łatwe testy, kompozycja, jawne przejścia stanów. Wady: mniej znane w zespołach, łatwo rozlać logikę po wielu modułach bez dyscypliny.",
+      "example": "```ts\ntype Order =\n  | { kind: 'draft'; id: OrderId; lines: Line[] }\n  | { kind: 'placed'; id: OrderId; lines: NonEmpty<Line>; placedAt: Date };\n\ntype OrderEvent = { type: 'OrderPlaced'; id: OrderId; at: Date };\n\nconst place = (o: Order, now: Date): Result<OrderEvent[], 'AlreadyPlaced' | 'Empty'> =>\n  o.kind !== 'draft' ? err('AlreadyPlaced')\n  : o.lines.length === 0 ? err('Empty')\n  : ok([{ type: 'OrderPlaced', id: o.id, at: now }]);\n```",
+      "followUps": [
+        "Czym jest decider pattern?",
+        "Jak w tym podejściu egzekwujesz granice agregatu?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture: Tactical DDD",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/tactical-ddd"
+        },
+        {
+          "title": "Eric Evans: DDD Reference (domainlanguage.com)",
+          "url": "https://www.domainlanguage.com/ddd/reference/"
+        }
+      ],
+      "tags": [
+        "ddd",
+        "functional-programming",
+        "typescript"
+      ],
+      "source": "DDD (Evans), część II; społeczność DDD (FP)"
+    }
+  ]
+}

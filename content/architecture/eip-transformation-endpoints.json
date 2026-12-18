@@ -1,0 +1,706 @@
+{
+  "domain": "architecture",
+  "category": "EIP: Transformacje, endpointy i zarządzanie systemem",
+  "categorySlug": "eip-transformation-endpoints",
+  "questions": [
+    {
+      "id": "arch-eip-envelope-wrapper",
+      "level": "mid",
+      "question": "Czym jest Envelope Wrapper?",
+      "questionEn": "What is an Envelope Wrapper?",
+      "answer": "**Envelope Wrapper** opakowuje dane aplikacji w **kopertę** zgodną z wymaganiami infrastruktury messagingowej (nagłówki bezpieczeństwa, routing, szyfrowanie, kompresja, metadane), a po drugiej stronie kopertę się zdejmuje i odbiorca dostaje oryginalny payload. Analogia: list w kopercie pocztowej — poczta czyta adres na kopercie, nie treść listu. Koperty mogą być zagnieżdżane (np. kolejne warstwy protokołów sieciowych).\n\nPrzykłady: SOAP Envelope z WS-Security, **CloudEvents** jako standardowa koperta (atrybuty `id`, `source`, `type`, `time` + `data`), envelope EventBridge (`detail-type`, `source`, `detail`), SNS → SQS (wiadomość SQS zawiera JSON koperty SNS z polem `Message` — chyba że włączysz *raw message delivery*), szyfrowany payload z kluczem w nagłówku.\n\nPraktyka: trzymaj metadane infrastrukturalne (correlation ID, tracing, wersja schematu, tenant) w kopercie, a dane domenowe w `data`; zapewnij spójną kopertę w całej organizacji, żeby wszyscy konsumenci mogli bezpiecznie ją parsować.",
+      "followUps": [
+        "Dlaczego konsument SQS subskrybujący SNS widzi „podwójny” JSON?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Envelope Wrapper",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/EnvelopeWrapper.html"
+        },
+        {
+          "title": "CloudEvents",
+          "url": "https://cloudevents.io/"
+        },
+        {
+          "title": "AWS SNS: Fanout to SQS",
+          "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "transformation"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 8"
+    },
+    {
+      "id": "arch-eip-content-enricher",
+      "level": "junior",
+      "question": "Czym jest Content Enricher?",
+      "questionEn": "What is a Content Enricher?",
+      "answer": "**Content Enricher** uzupełnia wiadomość o **brakujące dane**, których potrzebuje odbiorca, a których nadawca nie ma lub nie powinien wysyłać. Enricher pobiera je z zewnętrznego źródła (baza, API, cache, inny serwis) na podstawie klucza w wiadomości i publikuje wzbogaconą wiadomość dalej.\n\nPrzykład: event `OrderPlaced` zawiera tylko `customerId`; enricher dociąga adres i preferencje dostawy klienta, zanim wiadomość trafi do systemu kurierskiego, który nie zna naszego modelu klienta.\n\nKwestie projektowe: enricher wprowadza **zależność czasową** od źródła danych (jego awaria blokuje pipeline → retry/DLQ), latencję, problem **aktualności danych** (dane z momentu wzbogacenia mogą różnić się od tych z momentu zdarzenia). Alternatywy: nadawca publikuje „grubszy” event (event-carried state transfer), odbiorca utrzymuje lokalną kopię danych referencyjnych (replikowanych eventami). Odpowiedniki: Camel `enrich()/pollEnrich()`, EventBridge Pipes enrichment (Lambda/API), Kafka Streams join strumienia z KTable — najwydajniejszy wariant.",
+      "followUps": [
+        "Enricher w potoku czy lokalna kopia danych u konsumenta — co wybierasz?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Content Enricher",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DataEnricher.html"
+        },
+        {
+          "title": "Apache Camel: Enrich",
+          "url": "https://camel.apache.org/components/latest/eips/enrich-eip.html"
+        },
+        {
+          "title": "AWS EventBridge Pipes",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "transformation",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 8"
+    },
+    {
+      "id": "arch-eip-content-filter",
+      "level": "junior",
+      "question": "Czym jest Content Filter i czym różni się od Message Filter?",
+      "questionEn": "What is a Content Filter and how does it differ from a Message Filter?",
+      "answer": "**Content Filter** **usuwa lub upraszcza części zawartości** wiadomości — zostawia tylko pola potrzebne odbiorcy, spłaszcza strukturę, usuwa dane wrażliwe. Wiadomość idzie dalej, tylko „lżejsza”.\n\n**Message Filter** decyduje, czy **cała wiadomość** przechodzi dalej czy jest odrzucana — nie zmienia jej treści.\n\nZastosowania Content Filter: ograniczenie rozmiaru payloadu, **ochrona danych** (usunięcie PESEL, numeru karty, danych osobowych przed wysłaniem do systemu analitycznego lub partnera zewnętrznego — RODO), uproszczenie skomplikowanej struktury z systemu legacy, ukrycie wewnętrznych szczegółów modelu przed innymi kontekstami.\n\nOdpowiedniki: EventBridge **input transformer** (wybór pól do targetu), Kafka Connect SMT `ReplaceField`/`MaskField`, mapowanie w translatorze. Content Filter to w praktyce wyspecjalizowany Message Translator.",
+      "followUps": [
+        "Jak użyłbyś content filtera, by spełnić wymagania RODO w pipeline analitycznym?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Content Filter",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ContentFilter.html"
+        },
+        {
+          "title": "EIP: Message Filter",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Filter.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "transformation",
+        "basics",
+        "privacy"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 8"
+    },
+    {
+      "id": "arch-eip-claim-check",
+      "level": "mid",
+      "question": "Czym jest Claim Check i kiedy go stosować?",
+      "questionEn": "What is the Claim Check pattern and when should you use it?",
+      "answer": "**Claim Check** (w EIP strona *StoreInLibrary*) to sposób na **duże lub wrażliwe payloady**: zamiast przesyłać dane kanałem, zapisujesz je w zewnętrznym magazynie (S3, Blob Storage, baza), a w wiadomości wysyłasz tylko **referencję (claim check)** — klucz/URL. Odbiorca, który potrzebuje danych, pobiera je na podstawie referencji. Jak kwit w szatni.\n\nKiedy: wiadomość przekracza limity brokera (SQS: 256 KB — rozszerzalne do większych rozmiarów przez Extended Client Library z S3; Kafka domyślnie ~1 MB; Service Bus standard 256 KB), duże pliki (PDF, obrazy, wsady), dane wrażliwe, które nie powinny krążyć po brokerze i jego logach, lub gdy po drodze nie wszystkie kroki potrzebują całej zawartości.\n\nKwestie: **cykl życia** danych w magazynie (kto i kiedy usuwa — TTL/lifecycle policy, zwłaszcza przy pub-sub z wieloma konsumentami), **uprawnienia** do magazynu dla konsumentów, dostępność magazynu jako nowa zależność, spójność (zapis do magazynu przed wysłaniem wiadomości). Odpowiedniki: Azure Claim-Check pattern, AWS SQS Extended Client, Camel `claimCheck()`.",
+      "followUps": [
+        "Kto usuwa dane z S3 przy wielu subskrybentach?",
+        "Jak zapewnisz, że plik istnieje, zanim konsument go pobierze?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Claim Check",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/StoreInLibrary.html"
+        },
+        {
+          "title": "Azure Architecture: Claim-Check pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/claim-check"
+        },
+        {
+          "title": "AWS SQS: Large messages via S3",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-s3-messages.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "transformation",
+        "large-messages"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 8"
+    },
+    {
+      "id": "arch-eip-normalizer-cdm",
+      "level": "mid",
+      "question": "Czym są Normalizer i Canonical Data Model?",
+      "questionEn": "What are the Normalizer and the Canonical Data Model?",
+      "answer": "**Normalizer** przyjmuje wiadomości o **tym samym znaczeniu, ale w różnych formatach** (np. zamówienia od partnerów w CSV, XML, JSON, EDI) i sprowadza je do **jednego wspólnego formatu**. Składa się z routera wykrywającego format (Format Indicator / content-based router) i zestawu translatorów — po jednym na format źródłowy.\n\n**Canonical Data Model (CDM)** to **wspólny, niezależny od aplikacji format danych**, do którego/z którego każda aplikacja tłumaczy swoje dane. Zmniejsza liczbę translatorów z n·(n−1) (każdy z każdym) do 2n (każda aplikacja ↔ model kanoniczny) i izoluje aplikacje od siebie.\n\nTrade-offy CDM: trudno uzgodnić jeden model dla całej organizacji (to ta sama pułapka, którą DDD opisuje jako „jeden model dla całej firmy” — kończy się modelem ogólnym, ogromnym i wolno ewoluującym); dodatkowa podwójna translacja. Nowoczesne podejście: **Published Language per bounded context** (kontrakty integracyjne konkretnych domen) zamiast korporacyjnego CDM; CDM bywa sensowny w ograniczonym obszarze lub branżowo (HL7 FHIR, ISO 20022).",
+      "followUps": [
+        "Jak CDM ma się do bounded contextów w DDD?",
+        "Kiedy Normalizer jest lepszy niż wymaganie jednego formatu od partnerów?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Normalizer",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Normalizer.html"
+        },
+        {
+          "title": "EIP: Canonical Data Model",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/CanonicalDataModel.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "transformation",
+        "canonical-model",
+        "ddd"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 8"
+    },
+    {
+      "id": "arch-eip-cdm-vs-ddd",
+      "level": "senior",
+      "question": "Czy Canonical Data Model z EIP kłóci się z bounded contextami z DDD? Jak to pogodzić?",
+      "questionEn": "Does EIP's Canonical Data Model conflict with DDD's bounded contexts? How do you reconcile them?",
+      "answer": "Na pierwszy rzut oka tak: **CDM** zakłada jeden wspólny model danych wymienianych między aplikacjami, a **DDD** twierdzi, że jeden model dla całego przedsiębiorstwa jest nieosiągalny i szkodliwy, więc dzieli system na konteksty z własnymi modelami.\n\nJak pogodzić:\n- CDM w EIP to model **wymiany (integracyjny)**, nie model wewnętrzny aplikacji — aplikacje tłumaczą do niego na granicy. W języku DDD to **Published Language**, a translatory to **Anticorruption Layers / Open Host Services**.\n- Problem pojawia się, gdy CDM próbuje objąć **całe przedsiębiorstwo** („kanoniczny Klient” z 200 polami dla wszystkich) — wtedy dziedziczy wady jednolitego modelu: wolne zmiany, komitety uzgadniające, rozmyta semantyka.\n- Rozwiązanie: **wiele mniejszych published languages** — jeden per kontekst-producent lub per domena biznesowa (np. kontrakty zdarzeń Sprzedaży, kontrakty Logistyki), wersjonowanych niezależnie; standardy branżowe tam, gdzie istnieją.\n- Konsumenci nadal tłumaczą na swój model przez ACL.\n\nSeniorska odpowiedź: CDM jest dobry dla ograniczonego zakresu i stabilnych pojęć (adres, waluta, identyfikatory), zły jako globalny „model wszystkiego”.",
+      "followUps": [
+        "Kto w organizacji powinien być właścicielem kontraktów integracyjnych?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Canonical Data Model",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/CanonicalDataModel.html"
+        },
+        {
+          "title": "ddd-crew: Context Mapping",
+          "url": "https://github.com/ddd-crew/context-mapping"
+        },
+        {
+          "title": "Martin Fowler: BoundedContext",
+          "url": "https://martinfowler.com/bliki/BoundedContext.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "ddd",
+        "canonical-model",
+        "architecture"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 8; DDD (Evans), rozdz. 14"
+    },
+    {
+      "id": "arch-eip-messaging-gateway",
+      "level": "mid",
+      "question": "Czym jest Messaging Gateway i jak go zaimplementować w TypeScript?",
+      "questionEn": "What is a Messaging Gateway and how would you implement it in TypeScript?",
+      "answer": "**Messaging Gateway** hermetyzuje dostęp do systemu messagingowego za **interfejsem wyrażonym w języku domeny/aplikacji**. Reszta kodu wywołuje np. `orderEvents.publishOrderPlaced(order)` albo `creditCheck.requestScore(customerId)` i nie wie nic o kanałach, nagłówkach, serializacji ani SDK brokera.\n\nWarianty: **synchroniczny** (ukrywa request-reply: wysyła request, czeka na reply z timeoutem, zwraca wynik/Promise) i **asynchroniczny** (fire-and-forget lub callback).\n\nKorzyści: testowalność (w testach podmieniasz gateway na fake), możliwość zmiany brokera (RabbitMQ → SQS) bez dotykania logiki, jedno miejsce na serializację, nagłówki (correlation ID, tracing), retry, obsługę błędów brokera. W języku architektury heksagonalnej gateway to **port + adapter wyjściowy**.\n\nPułapka: gateway, który udaje synchroniczne wywołanie lokalne i ukrywa fakt, że to sieć (bez timeoutów i obsługi błędów).",
+      "example": "```ts\nexport interface OrderEventsGateway { orderPlaced(e: OrderPlaced): Promise<void>; }\n\nexport class SnsOrderEventsGateway implements OrderEventsGateway {\n  constructor(private sns: SNSClient, private topicArn: string) {}\n  async orderPlaced(e: OrderPlaced) {\n    await this.sns.send(new PublishCommand({\n      TopicArn: this.topicArn,\n      Message: JSON.stringify(e),\n      MessageAttributes: { type: { DataType: 'String', StringValue: 'OrderPlaced.v1' } },\n    }));\n  }\n}\n```",
+      "followUps": [
+        "Jak testujesz kod używający gatewaya?",
+        "Czym gateway różni się od Messaging Mapper?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Messaging Gateway",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessagingGateway.html"
+        },
+        {
+          "title": "EIP: Messaging Mapper",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessagingMapper.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "typescript"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-messaging-mapper",
+      "level": "mid",
+      "question": "Czym jest Messaging Mapper?",
+      "questionEn": "What is a Messaging Mapper?",
+      "answer": "**Messaging Mapper** przenosi dane między **obiektami domeny a wiadomościami**, tak aby ani obiekty domeny nie znały formatu wiadomości/messagingu, ani infrastruktura messagingowa nie znała obiektów domeny. To odpowiednik **Data Mappera** (PoEAA) dla messagingu.\n\nOdpowiedzialności: serializacja/deserializacja (JSON, Avro, Protobuf), mapowanie struktur (np. obiekt z referencjami → płaska wiadomość z ID), wybór pól publikowanych (nie cały stan agregatu!), ustawianie nagłówków wynikających z danych (typ, wersja, klucz partycji). W drugą stronę: z wiadomości tworzy komendę/obiekt domeny, walidując format.\n\nRóżnica vs **Messaging Gateway**: gateway ukrywa **mechanikę wysyłania/odbierania** (kanały, API brokera), mapper ukrywa **transformację danych**. Często współpracują: gateway używa mappera. W DDD mapper to miejsce tłumaczenia domain events na integration events.",
+      "followUps": [
+        "Gdzie umieścisz walidację schematu przy deserializacji?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Messaging Mapper",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessagingMapper.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "mapping"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-transactional-client",
+      "level": "senior",
+      "question": "Czym jest Transactional Client i jak realizuje się go dzisiaj (Kafka transactions, outbox, inbox)?",
+      "questionEn": "What is a Transactional Client and how is it realized today (Kafka transactions, outbox, inbox)?",
+      "answer": "**Transactional Client** to endpoint, który kontroluje **transakcje** w interakcji z systemem messagingowym: wysłanie wiadomości staje się widoczne dopiero przy commicie, a odebrana wiadomość jest usunięta z kanału dopiero przy commicie (rollback = wiadomość wraca). Pozwala to grupować kilka operacji (np. odbierz request + wyślij reply, lub odbierz + zapisz do bazy) w jednej jednostce pracy.\n\nProblem współcześnie: transakcje **obejmujące bazę i broker** (XA/2PC) są rzadko dostępne lub drogie. Dlatego stosuje się:\n- **Kafka transactions** — atomowy read-process-write *w obrębie Kafki*: producent transakcyjny zapisuje wyniki i offsety konsumenta w jednej transakcji; konsumenci z `isolation.level=read_committed`. Daje exactly-once dla strumieni Kafka→Kafka.\n- **Transactional Outbox** (wysyłanie): zmiana stanu + wiadomość w jednej transakcji DB, relay publikuje.\n- **Inbox / Idempotent Receiver** (odbieranie): zapis ID przetworzonej wiadomości i efekt biznesowy w jednej transakcji DB, ack do brokera po commicie; duplikat po awarii zostanie rozpoznany.\n- RabbitMQ: transakcje kanału istnieją, ale są wolne — zalecane **publisher confirms** + manual acks.\n\nWniosek: lokalne transakcje + at-least-once + idempotencja = praktyczny substytut rozproszonych transakcji.",
+      "followUps": [
+        "Dlaczego Kafka exactly-once nie obejmuje zapisu do PostgreSQL?",
+        "Jak zaimplementować inbox w PostgreSQL?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Transactional Client",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/TransactionalClient.html"
+        },
+        {
+          "title": "Confluent: Exactly-once semantics in Kafka",
+          "url": "https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/"
+        },
+        {
+          "title": "microservices.io: Transactional Outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "transactions",
+        "kafka"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-polling-vs-event-driven",
+      "level": "junior",
+      "question": "Czym różni się Polling Consumer od Event-Driven Consumer?",
+      "questionEn": "What is the difference between a Polling Consumer and an Event-Driven Consumer?",
+      "answer": "**Polling Consumer** sam **decyduje, kiedy pobrać** kolejną wiadomość — wywołuje `receive()` (blokująco lub z timeoutem). Kontroluje tempo przetwarzania, łatwo ograniczyć współbieżność (throttling), naturalnie pasuje do przetwarzania wsadowego. Wady: jeśli kanał jest pusty, marnuje zasoby na zapytania lub czeka; opóźnienie zależy od częstotliwości pollingu.\n\n**Event-Driven Consumer** **reaguje** na wiadomość, gdy ta dotrze — broker/biblioteka wywołuje callback (push). Wiadomości są przetwarzane natychmiast, bez aktywnego czekania. Wady: trudniej kontrolować tempo (trzeba prefetch/limitów współbieżności), ryzyko przeciążenia.\n\nNowoczesne przykłady: **SQS** to polling (z *long polling* do 20 s, by ograniczyć puste odpowiedzi) — ale **Lambda z event source mapping** wygląda dla Ciebie jak event-driven (AWS polluje za Ciebie). **Kafka consumer** to polling (`poll()` w pętli). **RabbitMQ** `basic.consume` to push (event-driven) z `prefetch` do kontroli, `basic.get` to polling. W Node.js oba modele kończą się callbackiem/async iteratorem.",
+      "followUps": [
+        "Czym jest long polling w SQS i po co?",
+        "Jak kontrolujesz backpressure w event-driven consumer?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Polling Consumer",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/PollingConsumer.html"
+        },
+        {
+          "title": "EIP: Event-Driven Consumer",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/EventDrivenConsumer.html"
+        },
+        {
+          "title": "AWS SQS: Short and long polling",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-competing-consumers",
+      "level": "junior",
+      "question": "Czym są Competing Consumers?",
+      "questionEn": "What are Competing Consumers?",
+      "answer": "**Competing Consumers** to wiele konsumentów czytających z **tego samego point-to-point channel**; każda wiadomość trafia tylko do jednego z nich. Pozwala to **skalować przetwarzanie horyzontalnie** — dodajesz instancje workerów, gdy kolejka rośnie — oraz zwiększa dostępność (awaria jednego workera nie zatrzymuje przetwarzania).\n\nKonsekwencje:\n- **Brak gwarancji kolejności** między wiadomościami (różni konsumenci kończą w różnym czasie).\n- **Duplikaty**: przy at-least-once wiadomość może zostać przetworzona dwa razy (np. worker padł po przetworzeniu, przed ackiem; visibility timeout w SQS wygasł) → konsumenci muszą być idempotentni.\n- Skalowanie: autoscaling po długości kolejki / wieku najstarszej wiadomości (KEDA, SQS + ECS/Lambda).\n\nOdpowiedniki: wielu konsumentów jednej kolejki RabbitMQ/SQS/Service Bus; w Kafce — **consumer group**, ale równoległość ograniczona do liczby partycji (konsument na partycję), co zachowuje kolejność per partycja.",
+      "followUps": [
+        "Dlaczego w Kafce nie przyspieszysz przetwarzania, dodając więcej konsumentów niż partycji?",
+        "Jak ustawić visibility timeout w SQS?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Competing Consumers",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/CompetingConsumers.html"
+        },
+        {
+          "title": "Azure Architecture: Competing Consumers pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers"
+        },
+        {
+          "title": "AWS SQS: Visibility timeout",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "scalability",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-message-dispatcher",
+      "level": "senior",
+      "question": "Czym jest Message Dispatcher i czym różni się od Competing Consumers?",
+      "questionEn": "What is a Message Dispatcher and how does it differ from Competing Consumers?",
+      "answer": "**Message Dispatcher** to **jeden konsument** pobierający wiadomości z kanału i **rozdzielający je do wielu wykonawców (performers)** w ramach jednej aplikacji — np. puli wątków/workerów — na podstawie kryteriów (typ wiadomości, klucz) lub po prostu round-robin.\n\nRóżnica vs **Competing Consumers**: w competing consumers to **broker** dzieli wiadomości między niezależnych konsumentów; w dispatcherze podział odbywa się **wewnątrz aplikacji**, broker widzi jednego konsumenta. Zalety dispatchera: kontrola nad przydziałem (np. wszystkie wiadomości tego samego klucza do tego samego workera — kolejność per klucz przy równoległości), działa, gdy broker nie wspiera wielu konsumentów jednego kanału, lub gdy chcesz współdzielić zasoby (połączenia, cache).\n\nRyzyko: dispatcher pobrał wiadomości i potwierdził je brokerowi, a worker nie skończył → utrata przy awarii; trzeba wiązać ack z zakończeniem pracy. Przykład nowoczesny: **Confluent Parallel Consumer** dla Kafki (równoległość ponad liczbę partycji z kolejnością per klucz), worker pool w konsumencie Node.js z `p-limit`/kolejką per klucz.",
+      "followUps": [
+        "Jak zachować kolejność per klucz w dispatcherze?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Dispatcher",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageDispatcher.html"
+        },
+        {
+          "title": "EIP: Competing Consumers",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/CompetingConsumers.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "concurrency"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-durable-subscriber",
+      "level": "mid",
+      "question": "Czym jest Durable Subscriber?",
+      "questionEn": "What is a Durable Subscriber?",
+      "answer": "W zwykłym publish-subscribe subskrybent dostaje tylko wiadomości opublikowane **w czasie, gdy jest podłączony** — jeśli jest offline, traci je. **Durable Subscriber** to subskrypcja, dla której system messagingowy **przechowuje wiadomości** w czasie niedostępności subskrybenta i dostarcza je po ponownym połączeniu.\n\nOdpowiedniki:\n- **SNS → SQS** — każda subskrybująca kolejka SQS przechowuje wiadomości (sam SNS ich nie trzyma),\n- **RabbitMQ** — durable queue zbindowana do exchange (wiadomości czekają w kolejce),\n- **Kafka** — naturalnie: każda **consumer group** ma swój offset, wiadomości czekają w logu przez czas retencji,\n- **Azure Service Bus topics** — subskrypcje są trwałe,\n- JMS durable subscriptions (oryginalny kontekst książki).\n\nKwestie: subskrypcje „porzucone” (konsument zniknął na zawsze) gromadzą wiadomości i koszty — potrzebny monitoring i polityka wygasania; retencja ogranicza, jak długo subskrybent może być offline (Kafka: po przekroczeniu retencji traci dane).",
+      "followUps": [
+        "Co się stanie w Kafce, gdy consumer group będzie offline dłużej niż retencja?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Durable Subscriber",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DurableSubscription.html"
+        },
+        {
+          "title": "AWS SNS: Fanout to SQS",
+          "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html"
+        },
+        {
+          "title": "Confluent: Kafka consumer design",
+          "url": "https://docs.confluent.io/kafka/design/consumer-design.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "pub-sub"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-idempotent-receiver",
+      "level": "mid",
+      "question": "Czym jest Idempotent Receiver i jak go zaimplementować?",
+      "questionEn": "What is an Idempotent Receiver and how do you implement it?",
+      "answer": "**Idempotent Receiver** to odbiorca, który może **bezpiecznie otrzymać tę samą wiadomość wielokrotnie**, a efekt będzie taki jak przy jednym przetworzeniu. Jest niezbędny, bo praktycznie wszystkie systemy messagingowe gwarantują **at-least-once** — duplikaty pojawiają się przy retry producenta, redelivery po awarii konsumenta, redrive z DLQ, rebalancingu w Kafce.\n\nDwie strategie:\n1. **Deduplikacja** — zapamiętujesz ID przetworzonych wiadomości (tabela `processed_messages` z unique constraint, Redis `SET NX` z TTL) i pomijasz duplikaty. Kluczowe: zapis ID i efekt biznesowy w **tej samej transakcji** (inbox pattern), inaczej awaria między nimi daje utratę lub duplikat.\n2. **Naturalnie idempotentne operacje** — „ustaw status na X”, upsert z wersją (`WHERE version < :v`), zamiast „dodaj 10 zł”. Często najprostsze i najtańsze.\n\nUwagi: ID wiadomości musi być stabilne przy retry (nadawane przez producenta, nie broker przy każdym wysłaniu); deduplikacja ma okno czasowe (SQS FIFO: 5 min, Service Bus: konfigurowalne) — nie zastąpi idempotencji aplikacyjnej. Side-effecty zewnętrzne (płatności, maile) — przekazuj **idempotency key** do API dostawcy.",
+      "example": "```ts\nawait db.tx(async t => {\n  const inserted = await t.oneOrNone('INSERT INTO inbox(message_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING 1', [msg.id]);\n  if (!inserted) return;                // duplikat - pomijamy\n  await applyPayment(t, msg.payload);   // efekt biznesowy w tej samej transakcji\n});\n// ack do brokera dopiero po commicie\n```",
+      "followUps": [
+        "Jak długo przechowywać ID przetworzonych wiadomości?",
+        "Jak zapewnić idempotencję przy wysyłce maila?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Idempotent Receiver",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html"
+        },
+        {
+          "title": "microservices.io: Idempotent Consumer",
+          "url": "https://microservices.io/patterns/communication-style/idempotent-consumer.html"
+        },
+        {
+          "title": "Patterns of Distributed Systems: Idempotent Receiver",
+          "url": "https://martinfowler.com/articles/patterns-of-distributed-systems/idempotent-receiver.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "idempotency",
+        "reliability"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-exactly-once-senior",
+      "level": "senior",
+      "question": "Rekruter pyta: „Jak zagwarantujesz exactly-once processing w systemie opartym o Kafkę i PostgreSQL?”. Jak odpowiesz?",
+      "questionEn": "Interviewer asks: 'How do you guarantee exactly-once processing in a system based on Kafka and PostgreSQL?' How do you answer?",
+      "answer": "Zaczynam od doprecyzowania: **exactly-once delivery** przez sieć do dowolnego systemu nie istnieje ogólnie; dążymy do **exactly-once effect** (effectively-once) = at-least-once delivery + idempotentne/transakcyjne przetwarzanie.\n\nRozwiązanie warstwami:\n1. **Producent → Kafka**: `enable.idempotence=true`, `acks=all` (brak duplikatów przy retry producenta, zachowana kolejność per partycja). Jeśli źródłem jest DB → **transactional outbox** + Debezium, a nie dual write.\n2. **Kafka → Kafka** (strumienie): **Kafka transactions** / Kafka Streams `processing.guarantee=exactly_once_v2` — wynik i offset commitowane atomowo.\n3. **Kafka → PostgreSQL** (sink): Kafka nie obejmie DB transakcją, więc:\n   - **inbox/dedup**: w jednej transakcji PG zapisz efekt + ID wiadomości (lub `topic-partition-offset`) z unique constraint, potem commit offsetu w Kafce; po awarii duplikat zostanie odrzucony;\n   - albo **przechowuj offsety w PG** w tej samej transakcji i przy starcie seekuj do nich (`seek()`), zamiast commitować w Kafce;\n   - albo idempotentne upserty z wersją.\n4. **Efekty zewnętrzne** (API płatności, maile): idempotency keys u dostawcy lub outbox + deduplikacja po stronie dostawcy.\n\nDodaję trade-offy: transakcje Kafki zwiększają latencję; `read_committed` u konsumentów; monitoring duplikatów i lagów.",
+      "followUps": [
+        "Co się stanie przy rebalancingu w trakcie przetwarzania?",
+        "Czy idempotentny producent wystarczy?"
+      ],
+      "links": [
+        {
+          "title": "Confluent: Exactly-once semantics in Kafka",
+          "url": "https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/"
+        },
+        {
+          "title": "Kafka: Message delivery semantics",
+          "url": "https://kafka.apache.org/documentation/#semantics"
+        },
+        {
+          "title": "EIP: Idempotent Receiver",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "kafka",
+        "exactly-once",
+        "distributed-systems"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10; dokumentacja Kafka"
+    },
+    {
+      "id": "arch-eip-service-activator",
+      "level": "mid",
+      "question": "Czym jest Service Activator?",
+      "questionEn": "What is a Service Activator?",
+      "answer": "**Service Activator** łączy kanał wiadomości z **istniejącym serwisem/usługą aplikacji**, który sam nie wie nic o messagingu. Aktywator odbiera wiadomość (jako polling lub event-driven consumer), wyciąga z niej dane, **wywołuje zwykłą metodę/usługę** (synchronicznie) i — jeśli to request-reply — pakuje wynik w odpowiedź i wysyła na return address.\n\nDzięki temu ta sama logika biznesowa może być wywoływana zarówno synchronicznie (np. przez HTTP), jak i przez messaging — usługa jest niezależna od transportu. W architekturze heksagonalnej to **adapter wejściowy (driving adapter)** dla kolejki, symetryczny do kontrolera HTTP.\n\nPrzykłady: handler Lambda podpięty do SQS wywołujący application service; `@RabbitListener`/`@KafkaListener` w Spring delegujące do serwisu; Camel `bean()`. Dobre praktyki: aktywator robi tylko deserializację, mapowanie na komendę, obsługę ack/błędów i korelacji — **żadnej logiki biznesowej**.",
+      "example": "```ts\n// Lambda SQS handler jako Service Activator\nexport const handler: SQSHandler = async (event) => {\n  for (const record of event.Records) {\n    const cmd = parseCapturePaymentCommand(record.body);  // mapper\n    await capturePaymentService.execute(cmd);             // zwykła usługa aplikacji\n  }\n};\n```",
+      "followUps": [
+        "Jak obsłużysz częściowe niepowodzenie batcha w Lambda + SQS?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Service Activator",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessagingAdapter.html"
+        },
+        {
+          "title": "EIP: Messaging Gateway",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessagingGateway.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "hexagonal"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-endpoint-design-senior",
+      "level": "senior",
+      "question": "Jak zaprojektujesz solidnego konsumenta wiadomości (endpoint) w Node.js dla SQS lub RabbitMQ?",
+      "questionEn": "How would you design a robust message consumer (endpoint) in Node.js for SQS or RabbitMQ?",
+      "answer": "Checklista, którą realizuję:\n1. **Architektura**: Service Activator (adapter) → mapper/walidacja schematu → application service. Logika biznesowa niezależna od brokera.\n2. **Ack po przetworzeniu** (manual ack / `deleteMessage` po sukcesie), nigdy przed — at-least-once.\n3. **Idempotencja**: inbox table lub naturalnie idempotentne operacje.\n4. **Klasyfikacja błędów**: walidacja/deserializacja → od razu invalid channel/DLQ; błędy przejściowe → retry z backoffem i jitterem (SQS: visibility timeout / `ChangeMessageVisibility`; RabbitMQ: DLX + kolejka opóźniająca z TTL); limit prób → DLQ.\n5. **Współbieżność i backpressure**: RabbitMQ `prefetch` (QoS), SQS batch size + limit równoległości (p-limit), heartbeat/rozszerzanie visibility timeout dla długich zadań.\n6. **Kolejność** tylko jeśli potrzebna: FIFO/message groups, single active consumer.\n7. **Graceful shutdown**: przestań pobierać, dokończ w locie, zamknij połączenia (SIGTERM w Kubernetes/ECS).\n8. **Obserwowalność**: propagacja correlation ID / trace context z nagłówków, metryki (przetworzone, błędy, czas, wiek najstarszej wiadomości, rozmiar DLQ), strukturalne logi.\n9. **Konfiguracja infrastruktury**: durable queues, publisher confirms (RabbitMQ), DLQ z alarmem, redrive.\n10. **Testy**: integracyjne z Testcontainers/LocalStack, testy duplikatów i poison messages.",
+      "followUps": [
+        "Jak obsłużysz zadanie trwające 20 minut przy visibility timeout 5 minut?",
+        "Jak wygląda graceful shutdown konsumenta w Kubernetes?"
+      ],
+      "links": [
+        {
+          "title": "RabbitMQ: Reliability Guide",
+          "url": "https://www.rabbitmq.com/docs/reliability"
+        },
+        {
+          "title": "AWS SQS: Visibility timeout",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html"
+        },
+        {
+          "title": "EIP: Idempotent Receiver",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "endpoints",
+        "nodejs",
+        "reliability"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10; dokumentacja AWS/RabbitMQ"
+    },
+    {
+      "id": "arch-eip-control-bus",
+      "level": "senior",
+      "question": "Czym jest Control Bus?",
+      "questionEn": "What is a Control Bus?",
+      "answer": "**Control Bus** to **osobny kanał (lub zestaw kanałów) do zarządzania systemem messagingowym**, oddzielony od kanałów z danymi biznesowymi. Komponenty (filtry, routery, endpointy) nasłuchują na control bus komend administracyjnych i publikują na nim informacje o stanie.\n\nTypowe zastosowania: **konfiguracja w runtime** (zmiana reguł routingu, włączenie detoura/wire tapa, zmiana poziomu logowania), **heartbeat i health** (komponenty raportują, że żyją), **statystyki i metryki** (przepustowość, liczba błędów), **zarządzanie** (start/stop/pauza konsumentów, przełączenie na tryb awaryjny), testy (wstrzykiwanie Test Message).\n\nSeparacja jest ważna: wiadomości kontrolne nie konkurują z ruchem biznesowym i nie są przez niego blokowane. Nowoczesne analogie: control plane vs data plane (Kubernetes, service mesh — Istio), JMX/actuator endpoints, Camel `controlbus` component, feature flagi zmieniane w runtime, operator patterns. Ryzyko: control bus to wektor ataku — wymaga silnej autoryzacji.",
+      "followUps": [
+        "Jak control plane w service mesh odpowiada idei control bus?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Control Bus",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ControlBus.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "system-management",
+        "operations"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 11"
+    },
+    {
+      "id": "arch-eip-wire-tap-detour",
+      "level": "mid",
+      "question": "Czym są Wire Tap i Detour?",
+      "questionEn": "What are Wire Tap and Detour?",
+      "answer": "**Wire Tap** to filtr wpięty w kanał, który **kopiuje każdą przechodzącą wiadomość** na dodatkowy kanał (np. do inspekcji, audytu, logowania, analityki), przepuszczając oryginał bez zmian dalej. Odbiorcy właściwi nie wiedzą o podsłuchu. Zastosowania: debugowanie produkcyjnego przepływu, audyt, zasilanie hurtowni danych, testy porównawcze nowej wersji serwisu (shadow traffic). Koszt: dodatkowy ruch i opóźnienie; uwaga na dane wrażliwe w kopiach.\n\n**Detour** to router z dwoma wyjściami sterowany przez **Control Bus**: w trybie normalnym wiadomości idą prosto do celu, a po włączeniu detoura — przez **dodatkowe kroki** (walidacja, logowanie, debugowanie, testowanie), zanim trafią do celu. Pozwala włączać dodatkowe przetwarzanie bez zmiany konfiguracji całego systemu i bez kosztu, gdy jest wyłączone.\n\nNowoczesne odpowiedniki: Wire Tap → Camel `wireTap()`, dodatkowa subskrypcja SNS/consumer group w Kafce (w pub-sub/logu „podsłuch” to po prostu kolejny subskrybent), traffic mirroring w Istio/Envoy; Detour → feature flag w routerze, przełączanie reguł EventBridge.",
+      "followUps": [
+        "Dlaczego w Kafce wire tap praktycznie nie jest potrzebny jako osobny komponent?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Wire Tap",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/WireTap.html"
+        },
+        {
+          "title": "EIP: Detour",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Detour.html"
+        },
+        {
+          "title": "Apache Camel: Wire Tap",
+          "url": "https://camel.apache.org/components/latest/eips/wireTap-eip.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "system-management",
+        "observability"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 11"
+    },
+    {
+      "id": "arch-eip-message-history-store",
+      "level": "senior",
+      "question": "Czym są Message History i Message Store i jak mają się do distributed tracingu?",
+      "questionEn": "What are Message History and Message Store and how do they relate to distributed tracing?",
+      "answer": "**Message History** — każda wiadomość niesie w nagłówku **listę komponentów, przez które przeszła** (każdy filtr dopisuje swój identyfikator). Pozwala to debugować przepływ w systemie luźno powiązanym, wykrywać pętle (wiadomość wracająca do tego samego routera) i analizować ścieżki. Dzisiejszy odpowiednik: **distributed tracing** (OpenTelemetry) — zamiast listy w wiadomości propaguje się `traceparent`, a każdy krok raportuje span do kolektora; trace odtwarza pełną ścieżkę z czasami.\n\n**Message Store** — centralne **przechowywanie kopii wiadomości** (często zasilane przez wire tapy) do audytu, raportowania i analizy, bez zakłócania luźnego powiązania. Problemy: duży wolumen, różne formaty wiadomości (zapis metadanych + payload), retencja i ochrona danych. Odpowiedniki: Kafka jako log z retencją (sam broker jest message store'em), **EventBridge Archive & Replay**, zrzut do S3/data lake, event store w event sourcingu.\n\nSeniorski niuans: message store umożliwia **replay** (odtworzenie przetwarzania po naprawie buga, budowa nowych projekcji) — ale replay wymaga idempotentnych konsumentów i świadomości efektów ubocznych (nie wysyłaj ponownie maili!).",
+      "followUps": [
+        "Jak propagujesz kontekst OpenTelemetry przez SQS?",
+        "Jakie ryzyka ma replay zdarzeń z archiwum?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message History",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageHistory.html"
+        },
+        {
+          "title": "EIP: Message Store",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageStore.html"
+        },
+        {
+          "title": "AWS EventBridge: Archive and replay",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "system-management",
+        "observability",
+        "tracing"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 11"
+    },
+    {
+      "id": "arch-eip-smart-proxy",
+      "level": "senior",
+      "question": "Czym jest Smart Proxy w kontekście request-reply?",
+      "questionEn": "What is a Smart Proxy in the context of request-reply?",
+      "answer": "Problem: chcesz monitorować/śledzić usługę działającą w trybie **request-reply z Return Address** — ale odpowiedzi idą na różne kanały wskazane przez requestorów, więc zwykły wire tap na kanale requestów nie zobaczy odpowiedzi ani nie zmierzy czasu.\n\n**Smart Proxy** wstawia się między requestorów a usługę: przechwytuje request, **zapamiętuje oryginalny return address** (i correlation ID), **podmienia return address na własny kanał**, przekazuje request do usługi; gdy usługa odpowie na kanał proxy, proxy może zmierzyć czas, zalogować, zweryfikować odpowiedź, a następnie przesyła ją na **oryginalny return address**.\n\nZastosowania: pomiar latencji usług, audyt par request/response, testowanie, kontrola SLA. Wymaga przechowywania stanu (mapa correlation ID → return address) i obsługi utraconych odpowiedzi (timeout/sprzątanie).\n\nNowoczesne analogie: **sidecar proxy** w service mesh (Envoy) dla HTTP — przechwytuje ruch i raportuje metryki; reverse proxy/API gateway z logowaniem; dla messagingu — rzadziej potrzebne dzięki tracingowi OpenTelemetry.",
+      "followUps": [
+        "Jak service mesh realizuje podobną funkcję dla HTTP?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Smart Proxy",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/SmartProxy.html"
+        },
+        {
+          "title": "EIP: Return Address",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ReturnAddress.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "system-management",
+        "request-reply"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 11"
+    },
+    {
+      "id": "arch-eip-test-message-channel-purger",
+      "level": "mid",
+      "question": "Czym są Test Message i Channel Purger?",
+      "questionEn": "What are Test Message and Channel Purger?",
+      "answer": "**Test Message** — sposób na **aktywne monitorowanie** poprawności komponentu w produkcji: **test data generator** wstrzykuje okresowo wiadomości testowe ze znanym oczekiwanym wynikiem, **test message separator** (np. content-based router po znaczniku w nagłówku) oddziela ich wyniki od prawdziwych, a **test data verifier** sprawdza poprawność odpowiedzi. Wykrywa problemy, których nie widać w samym „health check” (np. komponent żyje, ale liczy źle). Nowoczesny odpowiednik: **synthetic monitoring / synthetic transactions**, canary requests. Ryzyko: wiadomości testowe nie mogą wywoływać realnych efektów (płatności!) — trzeba je wyraźnie oznaczać i filtrować.\n\n**Channel Purger** — narzędzie do **usuwania niechcianych wiadomości z kanału**, np. pozostałości po testach, wiadomości z błędnym formatem po wdrożeniu buga, żeby system mógł wystartować z czystym stanem. Odpowiedniki: SQS `PurgeQueue`, RabbitMQ `queue.purge`, w Kafce — przestawienie offsetów consumer group (`kafka-consumer-groups --reset-offsets`) lub usunięcie/zmiana retencji topicu. Uwaga: w produkcji purge to operacja nieodwracalna — lepiej przenieść wiadomości do DLQ/archiwum.",
+      "followUps": [
+        "Jak zaprojektujesz syntetyczne testy end-to-end dla pipeline'u eventów?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Test Message",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/TestMessage.html"
+        },
+        {
+          "title": "EIP: Channel Purger",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ChannelPurger.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "system-management",
+        "testing"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 11"
+    },
+    {
+      "id": "arch-eip-observability-messaging",
+      "level": "senior",
+      "question": "Jak zapewnisz obserwowalność i operowalność systemu opartego o messaging (w duchu rozdziału o System Management)?",
+      "questionEn": "How do you ensure observability and operability of a messaging-based system (in the spirit of the System Management chapter)?",
+      "answer": "Rozdział o zarządzaniu systemem pokazuje, że luźne powiązanie ma cenę: **trudno zobaczyć, co się dzieje**. Mój zestaw praktyk, mapowany na wzorce:\n- **Tracing (Message History)**: OpenTelemetry, propagacja `traceparent` w nagłówkach wiadomości, spany producenta i konsumenta połączone linkami; correlation ID w logach.\n- **Metryki (Control Bus jako źródło statystyk)**: consumer lag (Kafka), liczba i **wiek najstarszej wiadomości** (SQS `ApproximateAgeOfOldestMessage`), throughput, error rate, czas przetwarzania, rozmiar **DLQ** — z alertami.\n- **Audyt i replay (Wire Tap + Message Store)**: archiwizacja eventów (EventBridge Archive, Kafka retencja/tiered storage, S3), procedury replay.\n- **Synthetic monitoring (Test Message)**: syntetyczne transakcje end-to-end oznaczone jako testowe.\n- **Runbooki i narzędzia (Channel Purger, Detour, Control Bus)**: redrive z DLQ, pauza konsumentów, feature flagi do przełączania ścieżek.\n- **Katalog eventów i kontraktów**: AsyncAPI, schema registry, mapa przepływów (kto produkuje, kto konsumuje).\n- **SLO** dla czasu propagacji eventów (np. 99% w < 5 s).\n\nSeniorsko: obserwowalność trzeba projektować od początku — retrofit w choreografii z 20 serwisami jest bardzo kosztowny.",
+      "followUps": [
+        "Jak zmierzysz end-to-end latency procesu biznesowego opartego na eventach?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Control Bus",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ControlBus.html"
+        },
+        {
+          "title": "EIP: Message History",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageHistory.html"
+        },
+        {
+          "title": "AWS EventBridge: Archive and replay",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "observability",
+        "operations"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 11"
+    },
+    {
+      "id": "arch-eip-modern-tech-mapping",
+      "level": "senior",
+      "question": "Zmapuj kluczowe wzorce EIP na nowoczesne technologie i wzorce (outbox, saga, Kafka, Camel, AWS).",
+      "questionEn": "Map key EIP patterns to modern technologies and patterns (outbox, saga, Kafka, Camel, AWS).",
+      "answer": "- **Point-to-Point / Competing Consumers** → SQS, RabbitMQ queue, Service Bus queue; Kafka consumer group (ograniczona partycjami).\n- **Publish-Subscribe / Durable Subscriber** → SNS+SQS fan-out, EventBridge, Kafka topic + consumer groups, RabbitMQ fanout/topic exchange.\n- **Dead Letter / Invalid Message Channel** → SQS DLQ + redrive, RabbitMQ DLX, Service Bus DLQ, Kafka DLQ topic (Spring Kafka, Connect).\n- **Guaranteed Delivery / Transactional Client** → Kafka `acks=all` + idempotent producer + transactions, RabbitMQ publisher confirms; **Transactional Outbox** (Debezium) jako odpowiedź na dual write.\n- **Idempotent Receiver** → inbox table, SQS FIFO dedup, Service Bus duplicate detection.\n- **Content-Based Router / Message Filter** → EventBridge rules, SNS filter policies, Kafka Streams `split()/filter()`, Camel `choice()/filter()`.\n- **Splitter / Aggregator / Scatter-Gather** → Step Functions Map/Parallel, Kafka Streams aggregate + windowing, Camel `split()/aggregate()`.\n- **Process Manager** → **orkiestrowana saga**: Temporal, Step Functions, Camunda; choreografia → eventy + kompensacje.\n- **Channel Adapter / Messaging Bridge** → Kafka Connect, Debezium (CDC), EventBridge Pipes, MirrorMaker 2.\n- **Claim Check** → S3 + referencja (SQS Extended Client).\n- **Canonical Data Model / Format Indicator** → schema registry, CloudEvents, AsyncAPI.\n- **Wire Tap / Message Store / Message History** → dodatkowy consumer group, EventBridge Archive, OpenTelemetry.\n- **Control Bus** → control plane (Kubernetes, service mesh), actuator/admin API.\n\n**Apache Camel** implementuje niemal cały katalog wprost jako DSL. Wniosek: książka z 2003 r. to wciąż słownik, którym opisuje się dzisiejsze architektury event-driven.",
+      "followUps": [
+        "Który wzorzec EIP najczęściej implementujesz sam, bo broker go nie zapewnia?"
+      ],
+      "links": [
+        {
+          "title": "Apache Camel: Enterprise Integration Patterns",
+          "url": "https://camel.apache.org/components/latest/eips/enterprise-integration-patterns.html"
+        },
+        {
+          "title": "microservices.io: Transactional Outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        },
+        {
+          "title": "microservices.io: Saga",
+          "url": "https://microservices.io/patterns/data/saga.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "modern-stack",
+        "kafka",
+        "aws",
+        "camel"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf); microservices.io; dokumentacja Camel/AWS"
+    }
+  ]
+}

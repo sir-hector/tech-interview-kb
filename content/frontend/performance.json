@@ -1,0 +1,473 @@
+{
+  "domain": "frontend",
+  "category": "Wydajność webowa i Core Web Vitals",
+  "categorySlug": "performance",
+  "questions": [
+    {
+      "id": "fe-perf-cwv-overview",
+      "level": "junior",
+      "question": "Czym są Core Web Vitals i jakie mają progi?",
+      "questionEn": "What are the Core Web Vitals and their thresholds?",
+      "answer": "**Core Web Vitals** to zestaw metryk Google mierzących doświadczenie użytkownika, oceniane w danych polowych (CrUX) na **75. percentylu** wizyt, osobno dla mobile i desktop:\n\n- **LCP (Largest Contentful Paint)** — szybkość ładowania: czas wyrenderowania największego elementu treści w viewporcie. Dobre: **≤ 2.5 s**, słabe > 4 s.\n- **INP (Interaction to Next Paint)** — responsywność: opóźnienie od interakcji do następnej klatki, praktycznie najgorsza interakcja w trakcie wizyty. Dobre: **≤ 200 ms**, słabe > 500 ms. Od marca 2024 zastąpiło **FID**.\n- **CLS (Cumulative Layout Shift)** — stabilność wizualna: suma nieoczekiwanych przesunięć layoutu (w najgorszym \"oknie sesji\"). Dobre: **≤ 0.1**, słabe > 0.25.\n\nMetryki pomocnicze: **TTFB**, **FCP**, TBT (lab, koreluje z INP).\n\nRozróżnienie **lab vs field**: Lighthouse (lab) mierzy w kontrolowanych warunkach i nie zna realnych interakcji (INP nie ma w lab — używa się TBT), dane polowe (CrUX, RUM, biblioteka `web-vitals`) pokazują rzeczywistość użytkowników na ich urządzeniach i sieciach. Decyzje opiera się na danych polowych, lab służy do debugowania.",
+      "followUps": [
+        "Dlaczego 75. percentyl, a nie średnia?",
+        "Czym różni się TBT od INP?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Web Vitals",
+          "url": "https://web.dev/vitals/"
+        },
+        {
+          "title": "web.dev: INP is officially a Core Web Vital",
+          "url": "https://web.dev/blog/inp-cwv-launch"
+        }
+      ],
+      "tags": [
+        "performance",
+        "web-vitals",
+        "lcp",
+        "inp",
+        "cls"
+      ]
+    },
+    {
+      "id": "fe-perf-lcp",
+      "level": "mid",
+      "question": "Jak zdiagnozować i poprawić LCP?",
+      "questionEn": "How do you diagnose and improve LCP?",
+      "answer": "LCP dzieli się na 4 części (warto je znać, bo wskazują, gdzie szukać):\n1. **TTFB** — czas do pierwszego bajtu HTML (serwer, CDN, przekierowania).\n2. **Resource load delay** — od TTFB do rozpoczęcia pobierania zasobu LCP (późne odkrycie zasobu!).\n3. **Resource load duration** — czas pobierania (rozmiar obrazu, priorytet).\n4. **Element render delay** — od pobrania do wyrenderowania (render-blocking CSS/JS, hydracja, obraz wstawiany przez JS).\n\nPoprawki:\n- Zasób LCP musi być **odkrywalny w HTML** (nie w CSS `background-image` ani wstawiany przez JS/klienta) — inaczej preload scanner go nie znajdzie. W razie potrzeby `<link rel=\"preload\" as=\"image\">` z `imagesrcset`.\n- **`fetchpriority=\"high\"`** na obrazie LCP; **nigdy `loading=\"lazy\"`** dla obrazu above-the-fold.\n- Optymalizacja obrazu: AVIF/WebP, `srcset`/`sizes`, kompresja, CDN obrazów.\n- Skrócenie TTFB: cache na CDN, SSR/SSG, streaming, unikanie przekierowań, `103 Early Hints`.\n- Usunięcie render-blocking zasobów, inline critical CSS, `preconnect` do originu obrazów/fontów.\n- Gdy LCP to tekst: fonty (`font-display`, preload).\n\nDiagnostyka: Performance panel (LCP marker i breakdown), Lighthouse, `web-vitals` z atrybucją (`attribution.lcpResourceEntry`, podział na fazy).",
+      "example": "```html\n<img src=\"/hero-800.avif\"\n     srcset=\"/hero-800.avif 800w, /hero-1600.avif 1600w\"\n     sizes=\"100vw\" width=\"1600\" height=\"900\"\n     fetchpriority=\"high\" alt=\"...\">\n```",
+      "followUps": [
+        "Dlaczego obraz LCP renderowany po stronie klienta (CSR) zwykle ma słaby LCP?",
+        "Jak działa 103 Early Hints?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Web Vitals",
+          "url": "https://web.dev/vitals/"
+        },
+        {
+          "title": "web.dev: Optimize resource loading with the Fetch Priority API",
+          "url": "https://web.dev/articles/fetch-priority"
+        },
+        {
+          "title": "web.dev: CSS for Web Vitals",
+          "url": "https://web.dev/articles/css-web-vitals"
+        }
+      ],
+      "tags": [
+        "performance",
+        "lcp",
+        "web-vitals",
+        "images"
+      ]
+    },
+    {
+      "id": "fe-perf-cls",
+      "level": "mid",
+      "question": "Jak mierzone jest CLS i jak debugować przesunięcia layoutu?",
+      "questionEn": "How is CLS measured and how do you debug layout shifts?",
+      "answer": "Każde nieoczekiwane przesunięcie widocznego elementu (zmiana pozycji startowej między klatkami) daje **layout shift score = impact fraction × distance fraction** (jaki ułamek viewportu zajmują przesunięte elementy × o jaki ułamek viewportu się przesunęły).\n\n**CLS** to suma przesunięć w **najgorszym oknie sesji**: okno grupuje przesunięcia z przerwami < 1 s, maksymalnie 5 s. Dzięki temu długo otwarte SPA nie są karane za nieskończone sumowanie. Przesunięcia w ciągu 500 ms od interakcji (`hadRecentInput: true`) nie są liczone. Animacje `transform` nie powodują layout shiftów.\n\nTypowe przyczyny: obrazy/iframe/reklamy bez wymiarów, dynamicznie wstrzykiwana treść nad istniejącą (banery, komunikaty), webfonty zmieniające metryki tekstu, animacje `top/height`, treść ładowana po fetchu bez skeletonów, przywracanie scrolla w SPA.\n\nDebugowanie: Performance panel (ścieżka \"Layout shifts\" z podświetleniem), Rendering → \"Layout Shift Regions\", w kodzie `PerformanceObserver({ type: 'layout-shift', buffered: true })` z `entry.sources` (węzły, które się przesunęły), biblioteka `web-vitals` z atrybucją (`largestShiftTarget`).",
+      "example": "```js\nnew PerformanceObserver((list) => {\n  for (const e of list.getEntries()) {\n    if (!e.hadRecentInput) {\n      console.log(e.value, e.sources?.map(s => s.node));\n    }\n  }\n}).observe({ type: 'layout-shift', buffered: true });\n```",
+      "links": [
+        {
+          "title": "web.dev: Web Vitals",
+          "url": "https://web.dev/vitals/"
+        },
+        {
+          "title": "web.dev: CSS for Web Vitals",
+          "url": "https://web.dev/articles/css-web-vitals"
+        }
+      ],
+      "tags": [
+        "performance",
+        "cls",
+        "web-vitals"
+      ]
+    },
+    {
+      "id": "fe-perf-inp",
+      "level": "mid",
+      "question": "Czym jest INP, z jakich faz się składa i jak go poprawić?",
+      "questionEn": "What is INP, what are its phases and how do you improve it?",
+      "answer": "**INP (Interaction to Next Paint)** mierzy opóźnienie interakcji (kliknięcie, tap, klawisz — nie scroll ani hover) od momentu inputu do **wyrenderowania następnej klatki** z wizualną odpowiedzią. Raportowana wartość to w praktyce najgorsza interakcja wizyty (przy dużej liczbie interakcji odrzuca się pojedyncze outliery — ~1 na 50).\n\nTrzy fazy:\n1. **Input delay** — czekanie, aż main thread się zwolni (inne long tasks: hydracja, 3rd party, timery).\n2. **Processing duration** — wykonanie event handlerów (wszystkich listenerów dla tej interakcji).\n3. **Presentation delay** — style, layout, paint i składanie klatki po handlerach (duży DOM, kosztowny re-render).\n\nPoprawki:\n- Rozbijanie long tasks i **yielding** (`scheduler.yield()`, `setTimeout`), mniej JS przy starcie (code splitting, mniej 3rd party, opóźniona hydracja).\n- W handlerze: **najpierw aktualizacja UI** (feedback), ciężka praca odroczona (po następnej klatce) lub w Web Workerze.\n- React: `startTransition`/`useDeferredValue` dla niepilnych aktualizacji, unikanie re-renderu całego drzewa, wirtualizacja list.\n- Ograniczenie kosztu renderu: mniejszy DOM, `content-visibility`, unikanie layout thrashingu.\n- Debounce dla inputów wyzwalających ciężką pracę.\n\nDiagnostyka w polu: `web-vitals` attribution (`interactionTarget`, fazy) + **Long Animation Frames (LoAF)** do znalezienia winnych skryptów.",
+      "example": "```js\nbutton.addEventListener('click', async () => {\n  showSpinner();               // natychmiastowy feedback w tej klatce\n  await scheduler.yield?.();   // pozwól przeglądarce namalować\n  const result = heavyCompute();\n  render(result);\n});\n```",
+      "followUps": [
+        "Dlaczego INP zastąpił FID?",
+        "Jak Long Animation Frames API różni się od Long Tasks API?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Optimize Interaction to Next Paint",
+          "url": "https://web.dev/articles/optimize-inp"
+        },
+        {
+          "title": "web.dev: Optimize long tasks",
+          "url": "https://web.dev/articles/optimize-long-tasks"
+        },
+        {
+          "title": "web.dev: INP is officially a Core Web Vital",
+          "url": "https://web.dev/blog/inp-cwv-launch"
+        }
+      ],
+      "tags": [
+        "performance",
+        "inp",
+        "web-vitals"
+      ]
+    },
+    {
+      "id": "fe-perf-fid-history",
+      "level": "junior",
+      "question": "Czym był FID i dlaczego został zastąpiony przez INP?",
+      "questionEn": "What was FID and why was it replaced by INP?",
+      "answer": "**FID (First Input Delay)** mierzył tylko **input delay pierwszej interakcji** — czas od pierwszego kliknięcia/klawisza do momentu, w którym przeglądarka mogła zacząć wykonywać handler. Nie uwzględniał czasu wykonania handlera ani renderowania odpowiedzi, ani żadnych kolejnych interakcji.\n\nProblemy: większość stron miała dobry FID (np. 90%+ w CrUX), mimo że użytkownicy odczuwali lagi — bo wolne były późniejsze interakcje lub same handlery i rendering. Metryka słabo korelowała z rzeczywistą responsywnością.\n\n**INP** mierzy **wszystkie** interakcje przez całą wizytę i pełne opóźnienie (input delay + processing + presentation delay) aż do następnego paintu. W marcu 2024 INP oficjalnie zastąpił FID jako Core Web Vital, a Chrome wycofał wsparcie dla FID w narzędziach (CrUX, PageSpeed Insights, biblioteka `web-vitals`).\n\nNa rozmowie warto pokazać, że rozumiesz ewolucję metryk: lab-owy odpowiednik to **TBT** (Total Blocking Time), który mierzy sumę \"nadmiarowego\" czasu long tasks podczas ładowania.",
+      "links": [
+        {
+          "title": "web.dev: Chrome ends support for First Input Delay",
+          "url": "https://web.dev/blog/fid"
+        },
+        {
+          "title": "web.dev: INP is officially a Core Web Vital",
+          "url": "https://web.dev/blog/inp-cwv-launch"
+        }
+      ],
+      "tags": [
+        "performance",
+        "fid",
+        "inp",
+        "web-vitals"
+      ]
+    },
+    {
+      "id": "fe-perf-performanceobserver",
+      "level": "mid",
+      "question": "Jak działa PerformanceObserver i jak zbudować własny RUM?",
+      "questionEn": "How does PerformanceObserver work and how would you build your own RUM?",
+      "answer": "`PerformanceObserver` to asynchroniczny mechanizm otrzymywania wpisów **Performance Timeline** bez pollingu. Rejestrujesz typy wpisów: `navigation`, `resource`, `paint`, `largest-contentful-paint`, `layout-shift`, `event` (Event Timing, podstawa INP), `first-input`, `longtask`, `long-animation-frame`, `mark`/`measure` (User Timing), `element`.\n\nKluczowe opcje: `{ type, buffered: true }` — dostajesz też wpisy, które pojawiły się **przed** rejestracją (np. LCP podczas ładowania, gdy skrypt RUM ładuje się późno); `durationThreshold` dla `event`. `PerformanceObserver.supportedEntryTypes` do feature detection.\n\nBudowa RUM:\n- Zbieraj metryki (najlepiej biblioteka **`web-vitals`**, która implementuje subtelności: LCP kończy się przy pierwszej interakcji, CLS session windows, INP z odrzucaniem outlierów, obsługa bfcache i prerenderingu).\n- Wysyłaj przy **`visibilitychange` → `hidden`** przez `navigator.sendBeacon` lub `fetch(..., { keepalive: true })` — `unload` jest zawodny na mobile i blokuje bfcache.\n- Dołącz kontekst: typ urządzenia, `navigator.connection.effectiveType`, wersja aplikacji, route, atrybucja (element LCP, cel interakcji INP).\n- Agreguj percentyle (p75) i segmentuj; sampling dla dużego ruchu.\n- Własne metryki: `performance.mark/measure` (np. czas do interaktywności konkretnego widgetu), Element Timing.",
+      "example": "```js\nconst po = new PerformanceObserver((list) => {\n  for (const e of list.getEntries()) queue.push({ type: e.entryType, name: e.name, value: e.startTime, dur: e.duration });\n});\npo.observe({ type: 'largest-contentful-paint', buffered: true });\npo.observe({ type: 'event', buffered: true, durationThreshold: 40 });\n\naddEventListener('visibilitychange', () => {\n  if (document.visibilityState === 'hidden') navigator.sendBeacon('/rum', JSON.stringify(queue.splice(0)));\n});\n```",
+      "links": [
+        {
+          "title": "MDN: PerformanceLongTaskTiming",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/PerformanceLongTaskTiming"
+        },
+        {
+          "title": "web.dev: Web Vitals",
+          "url": "https://web.dev/vitals/"
+        }
+      ],
+      "tags": [
+        "performance",
+        "rum",
+        "performanceobserver",
+        "monitoring"
+      ]
+    },
+    {
+      "id": "fe-perf-long-tasks",
+      "level": "mid",
+      "question": "Czym jest Long Tasks API i jakie ma ograniczenia? Czym jest Long Animation Frames API?",
+      "questionEn": "What is the Long Tasks API and its limitations? What is the Long Animation Frames API?",
+      "answer": "**Long task** to zadanie na main thread trwające **≥ 50 ms**. Próg wynika z modelu RAIL: aby reagować na input w ~100 ms, zadania muszą być na tyle krótkie, by przeglądarka miała przerwy na obsługę zdarzeń. **Long Tasks API** (`PerformanceObserver` typu `longtask`) raportuje takie zadania z `startTime`, `duration` i `attribution` (`TaskAttributionTiming` — w jakim kontenerze: ramka, iframe).\n\nOgraniczenia: atrybucja jest bardzo zgrubna — **nie mówi, który skrypt/funkcja** był winny; nie obejmuje kosztu renderowania po zadaniu; kilka krótkich zadań przed klatką może i tak opóźnić render; brak wsparcia w Firefox/Safari.\n\n**Long Animation Frames (LoAF)**, typ `long-animation-frame`, mierzy **klatki** dłuższe niż 50 ms (od początku pracy do paintu), uwzględniając rendering, i daje szczegółową atrybucję `scripts[]`: `sourceURL`, `sourceFunctionName`, `invoker` (np. `BUTTON.onclick`, `Promise.then`), `forcedStyleAndLayoutDuration`, `pauseDuration`. To praktyczne narzędzie do znalezienia przyczyn słabego INP w danych polowych (np. który 3rd party skrypt blokuje).\n\nMetryka lab **TBT** = suma (czas zadania − 50 ms) dla long tasks między FCP a TTI.",
+      "example": "```js\nnew PerformanceObserver((list) => {\n  for (const frame of list.getEntries()) {\n    for (const s of frame.scripts) {\n      report({ dur: frame.duration, src: s.sourceURL, fn: s.sourceFunctionName, invoker: s.invoker, forcedLayout: s.forcedStyleAndLayoutDuration });\n    }\n  }\n}).observe({ type: 'long-animation-frame', buffered: true });\n```",
+      "links": [
+        {
+          "title": "MDN: PerformanceLongTaskTiming",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/PerformanceLongTaskTiming"
+        },
+        {
+          "title": "W3C: Long Tasks API",
+          "url": "https://www.w3.org/TR/longtasks/"
+        },
+        {
+          "title": "web.dev: Optimize long tasks",
+          "url": "https://web.dev/articles/optimize-long-tasks"
+        }
+      ],
+      "tags": [
+        "performance",
+        "long-tasks",
+        "loaf",
+        "inp"
+      ]
+    },
+    {
+      "id": "fe-perf-resource-hints",
+      "level": "mid",
+      "question": "Czym różnią się preload, prefetch, preconnect, dns-prefetch i modulepreload?",
+      "questionEn": "What is the difference between preload, prefetch, preconnect, dns-prefetch and modulepreload?",
+      "answer": "- **`preconnect`** — z wyprzedzeniem wykonuje DNS + TCP + TLS do innego originu. Dla krytycznych zewnętrznych originów (CDN obrazów, fonty, API). Dla zasobów CORS (fonty) potrzebny `crossorigin`. Używaj dla 2–4 originów — każde połączenie kosztuje CPU i może marnować pasmo; nieużyte połączenie zamykane jest po ~10 s.\n- **`dns-prefetch`** — tylko DNS lookup; tańszy, dla mniej krytycznych originów lub jako fallback. Nie łącz w jednym `<link>` z preconnect (bug Safari).\n- **`preload`** — pobiera **zasób potrzebny bieżącej stronie** z wysokim priorytetem, zanim parser go odkryje: font z CSS, obraz LCP z `background-image`, krytyczny skrypt. Wymaga `as` (poprawny priorytet, CSP, cache match), dla fontów `crossorigin`. Nadużywany preload konkuruje z ważniejszymi zasobami; nieużyty w ~3 s daje ostrzeżenie w konsoli.\n- **`modulepreload`** — preload dla modułów ES: pobiera, parsuje i kompiluje moduł (i opcjonalnie zależności), unikając waterfalla importów.\n- **`prefetch`** — niski priorytet, pobiera zasób **dla przyszłej nawigacji** (następna strona, chunk kolejnej trasy) do HTTP cache. Może się zmarnować, jeśli użytkownik tam nie pójdzie.\n\nDo całych stron (następna nawigacja) nowocześniej: **Speculation Rules** (prefetch/prerender dokumentu).",
+      "example": "```html\n<link rel=\"preconnect\" href=\"https://img.cdn.example\" crossorigin>\n<link rel=\"dns-prefetch\" href=\"https://analytics.example\">\n<link rel=\"preload\" href=\"/fonts/inter.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n<link rel=\"modulepreload\" href=\"/assets/app.js\">\n<link rel=\"prefetch\" href=\"/assets/checkout.chunk.js\">\n```",
+      "followUps": [
+        "Co się stanie, jeśli preload fontu nie ma atrybutu crossorigin?",
+        "Jak `103 Early Hints` współpracuje z preload/preconnect?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Assist the browser with resource hints",
+          "url": "https://web.dev/learn/performance/resource-hints"
+        },
+        {
+          "title": "web.dev: Establish network connections early (preconnect, dns-prefetch)",
+          "url": "https://web.dev/articles/preconnect-and-dns-prefetch?hl=en"
+        },
+        {
+          "title": "MDN: Speculative loading",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Performance/Speculative_loading"
+        }
+      ],
+      "tags": [
+        "performance",
+        "resource-hints",
+        "preload",
+        "prefetch"
+      ]
+    },
+    {
+      "id": "fe-perf-priority-hints",
+      "level": "mid",
+      "question": "Czym są priority hints (`fetchpriority`) i kiedy ich używać?",
+      "questionEn": "What are priority hints (fetchpriority) and when should you use them?",
+      "answer": "Przeglądarka sama przypisuje zasobom priorytety (np. CSS w head — highest, skrypty async — low, obrazy — low, a widoczne w viewporcie podnoszone do high **dopiero po layoucie**). **Fetch Priority API** (wcześniej \"Priority Hints\") pozwala to skorygować: atrybut `fetchpriority=\"high|low|auto\"` na `<img>`, `<link>`, `<script>`, `<iframe>` oraz opcja `priority` w `fetch()`.\n\nZastosowania:\n- **`high` na obrazie LCP** — zaczyna się pobierać z wysokim priorytetem od razu, nie czekając na layout. Jeden z najprostszych sposobów na lepszy LCP.\n- **`low`** dla obrazów w karuzeli poza pierwszym slajdem, niekrytycznych skryptów, `fetch` analityki / prefetchy danych.\n- `high` dla krytycznego `fetch` danych potrzebnych do pierwszego renderu, `preload` z `fetchpriority` dla zasobu ważniejszego niż inne preloady.\n\nZasady: to **wskazówka**, nie gwarancja; nadużycie (`high` wszędzie) niweluje efekt i może pogorszyć wynik (konkurencja o pasmo przy HTTP/2 multiplexing). Mierz przed i po. Nie myl z `loading=\"lazy\"` (kiedy w ogóle pobrać) — priorytet mówi, jak ważny jest zasób w kolejce.",
+      "example": "```html\n<img src=\"hero.avif\" fetchpriority=\"high\" alt=\"\">\n<img src=\"slide-2.avif\" fetchpriority=\"low\" loading=\"lazy\" alt=\"\">\n<script src=\"widget.js\" async fetchpriority=\"low\"></script>\n<script>\n  fetch('/api/recommendations', { priority: 'low' });\n</script>\n```",
+      "links": [
+        {
+          "title": "web.dev: Optimize resource loading with the Fetch Priority API",
+          "url": "https://web.dev/articles/fetch-priority"
+        },
+        {
+          "title": "MDN: fetchpriority attribute",
+          "url": "https://developer.mozilla.org/docs/Web/HTML/Reference/Attributes/fetchpriority"
+        }
+      ],
+      "tags": [
+        "performance",
+        "fetchpriority",
+        "lcp"
+      ]
+    },
+    {
+      "id": "fe-perf-speculative-prerendering",
+      "level": "senior",
+      "question": "Czym jest speculative prerendering (Speculation Rules API) i jakie ryzyka ze sobą niesie?",
+      "questionEn": "What is speculative prerendering (Speculation Rules API) and what are its risks?",
+      "answer": "**Speculation Rules API** pozwala deklaratywnie (`<script type=\"speculationrules\">` lub nagłówek `Speculation-Rules`) wskazać przeglądarce dokumenty do **prefetch** (pobranie samego HTML) lub **prerender** (pełne załadowanie i wyrenderowanie strony w ukrytej karcie, łącznie z wykonaniem JS i subresources). Nawigacja do prerenderowanej strony jest praktycznie natychmiastowa (LCP bliski 0). Zastępuje przestarzałe `<link rel=\"prerender\">`.\n\nReguły mogą być listą URL-i lub **document rules** (`where: { href_matches: '/product/*' }` z wykluczeniami), z poziomem **eagerness**: `immediate`/`eager` (od razu), `moderate` (hover ~200 ms / pointerdown), `conservative` (pointerdown/touchstart). Chrome ogranicza liczbę równoczesnych spekulacji (np. 2 dla moderate/conservative, FIFO).\n\nRyzyka i pułapki:\n- **Koszt**: zużyte pasmo i CPU, gdy użytkownik nie przejdzie na stronę; obciążenie serwera.\n- **Efekty uboczne**: prerender wykonuje JS — analityka zliczy page view, którego nie było; strona może zmienić stan (np. GET wylogowujący, \"oznacz jako przeczytane\", liczniki). Używaj `document.prerendering` i zdarzenia `prerenderingchange`, by opóźnić analitykę/efekty do aktywacji; wiele API (np. uprawnienia, media) jest odroczonych automatycznie.\n- **Nieaktualne dane**: strona wyrenderowana kilka sekund wcześniej (koszyk, ceny) — odśwież dane po aktywacji.\n- Personalizacja/cookies: prefetch cross-site odbywa się bez cookies; prerender działa tylko same-origin (domyślnie).\n- Serwer może rozpoznać spekulację po nagłówku `Sec-Purpose: prefetch;prerender` i np. odpowiedzieć inaczej lub odrzucić.\n\nWdrożenie: zacznij od `prefetch` z `moderate`, mierz trafność (wskaźnik użytych spekulacji), DevTools → Application → Speculative loads.",
+      "example": "```html\n<script type=\"speculationrules\">\n{\n  \"prerender\": [{\n    \"where\": { \"and\": [\n      { \"href_matches\": \"/product/*\" },\n      { \"not\": { \"selector_matches\": \".no-prerender\" } }\n    ]},\n    \"eagerness\": \"moderate\"\n  }]\n}\n</script>\n<script>\n  if (document.prerendering) {\n    document.addEventListener('prerenderingchange', () => analytics.pageView(), { once: true });\n  } else {\n    analytics.pageView();\n  }\n</script>\n```",
+      "followUps": [
+        "Jak serwer rozpozna żądanie spekulacyjne?",
+        "Jak prerender współdziała z bfcache i SPA routerem?"
+      ],
+      "links": [
+        {
+          "title": "Chrome for Developers: Prerender pages",
+          "url": "https://developer.chrome.com/docs/web-platform/prerender-pages"
+        },
+        {
+          "title": "Chrome for Developers: Implementing speculation rules",
+          "url": "https://developer.chrome.com/docs/web-platform/implementing-speculation-rules?authuser=2"
+        },
+        {
+          "title": "MDN: Speculative loading",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/Performance/Speculative_loading"
+        }
+      ],
+      "tags": [
+        "performance",
+        "speculation-rules",
+        "prerender",
+        "navigation"
+      ]
+    },
+    {
+      "id": "fe-perf-memory-leak-detection",
+      "level": "senior",
+      "question": "Jak wykrywasz i diagnozujesz memory leaki w aplikacji SPA?",
+      "questionEn": "How do you detect and diagnose memory leaks in an SPA?",
+      "answer": "Objawy: rosnące zużycie pamięci przy powtarzaniu tej samej akcji (otwórz/zamknij modal, nawigacja tam i z powrotem), coraz dłuższe przerwy GC (jank), crash karty na mobile.\n\nMetodologia:\n1. **Odtwórz scenariusz** i powtórz go wiele razy — pojedynczy wzrost to nie leak (cache, JIT, lazy init).\n2. **Performance panel z \"Memory\"** — wykres JS heap, węzłów DOM i listenerów: \"piła\" wracająca do bazowego poziomu = OK; rosnące minima po GC = leak.\n3. **Heap snapshots — technika 3 snapshotów**: snapshot bazowy → akcja N razy → powrót do stanu wyjścia → (wymuś GC ikoną kosza) → snapshot; widok **Comparison** pokazuje obiekty utworzone i nie zwolnione. Szukaj klas komponentów, \"Detached\" elementów, rosnących `Array`/`Map`.\n4. **Retainers** — ścieżka referencji od GC roota do obiektu; pokazuje, *kto* trzyma obiekt (listener, closure w context, globalna mapa, store subskrypcji).\n5. **Allocation instrumentation on timeline / Allocation sampling** — gdzie w kodzie alokowane są wyciekające obiekty.\n6. W polu: `performance.measureUserAgentSpecificMemory()` (wymaga cross-origin isolation) do monitorowania trendu na produkcji.\n\nTypowe przyczyny w SPA: brak cleanupu w `useEffect` (listenery, subskrypcje, interwały, observery), globalne cache bez limitu, referencje do węzłów DOM w zmiennych modułowych, biblioteki 3rd party (mapy, wykresy) bez `destroy()`, zamknięcia trzymające duże dane. Narzędzia automatyczne: **memlab** (Meta) do testów regresji leaków w CI.",
+      "followUps": [
+        "Jak odróżnić leak od cache'owania?",
+        "Jak zautomatyzować wykrywanie leaków w CI?"
+      ],
+      "links": [
+        {
+          "title": "Chrome DevTools: Fix memory problems",
+          "url": "https://developer.chrome.com/docs/devtools/memory-problems"
+        },
+        {
+          "title": "Microsoft Edge: Debug DOM memory leaks",
+          "url": "https://learn.microsoft.com/microsoft-edge/devtools-guide-chromium/memory-problems/dom-leaks"
+        }
+      ],
+      "tags": [
+        "performance",
+        "memory",
+        "debugging",
+        "devtools"
+      ]
+    },
+    {
+      "id": "fe-perf-detached-dom",
+      "level": "senior",
+      "question": "Czym są detached DOM nodes, jak powstają i jak je znaleźć?",
+      "questionEn": "What are detached DOM nodes, how do they arise and how do you find them?",
+      "answer": "**Detached node** to węzeł DOM usunięty z drzewa dokumentu, ale wciąż **osiągalny z JavaScriptu**, więc GC nie może go zwolnić. Problem jest poważniejszy niż wygląda: referencja do jednego węzła trzyma przy życiu **całe jego poddrzewo** (węzły mają referencje do rodzica i dzieci), a także powiązane listenery, dane i np. zdekodowane obrazy.\n\nJak powstają:\n- Zmienna/cache przechowująca element (`const rows = document.querySelectorAll(...)` w module, Mapa element → dane), który potem został usunięty przez framework.\n- Event listenery lub closures zamykające element, zarejestrowane na obiekcie żyjącym dłużej (`window`, store, EventBus).\n- Biblioteki 3rd party trzymające referencje do kontenera po unmount komponentu (brak `destroy()`).\n- Observery (`IntersectionObserver`, `ResizeObserver`) bez `disconnect()/unobserve()`.\n- Konsola DevTools (`console.log(el)`) i `$0` — fałszywe alarmy podczas debugowania.\n\nWykrywanie: **Heap snapshot → filtr \"Detached\"** w Class filter (lista detached trees), Retainers pokażą, co trzyma węzeł; Chrome Memory panel ma też widok \"Detached elements\"; licznik \"DOM Nodes\" w Performance monitor rośnie mimo stałego UI.\n\nZapobieganie: `WeakMap`/`WeakRef` dla metadanych per element, konsekwentny cleanup (AbortController do listenerów, `disconnect` observerów), unikanie trzymania węzłów w stanie globalnym, testy memlab.",
+      "example": "```js\n// LEAK: moduł trzyma referencję do węzła usuniętego przez React\nlet lastTooltip;\nfunction show(el) { lastTooltip = el; }\n\n// FIX: słaba referencja / brak globalnej referencji\nconst meta = new WeakMap(); // el → dane, zniknie razem z el\n```",
+      "links": [
+        {
+          "title": "Chrome DevTools: Fix memory problems",
+          "url": "https://developer.chrome.com/docs/devtools/memory-problems"
+        },
+        {
+          "title": "Microsoft Edge: Debug DOM memory leaks",
+          "url": "https://learn.microsoft.com/microsoft-edge/devtools-guide-chromium/memory-problems/dom-leaks"
+        }
+      ],
+      "tags": [
+        "performance",
+        "memory",
+        "dom",
+        "devtools"
+      ]
+    },
+    {
+      "id": "fe-perf-gc-timing",
+      "level": "senior",
+      "question": "Jak działa garbage collection w V8 i jak jego timing wpływa na płynność aplikacji?",
+      "questionEn": "How does garbage collection in V8 work and how does its timing affect app smoothness?",
+      "answer": "V8 (**Orinoco**) to generacyjny GC oparty o hipotezę, że większość obiektów umiera młodo:\n- **Young generation** (kilka–kilkadziesiąt MB): **Scavenger** — kopiujący, szybki, częsty (minor GC); obiekty, które przeżyją 2 cykle, są promowane do starej generacji. Wykonywany równolegle na kilku wątkach, ale z krótką pauzą main thread.\n- **Old generation**: **Mark-Compact** (major GC) — marking jest w dużej mierze **współbieżny** (concurrent, w tle) i **inkrementalny**, sweeping współbieżny, compaction (defragmentacja) częściowo z pauzą.\n- **Idle-time GC**: V8 wykorzystuje okresy bezczynności między klatkami (Blink przekazuje deadline), by wykonać pracę GC bez wpływu na animacje.\n\nKiedy GC następuje, decydują heurystyki (wypełnienie przestrzeni, tempo alokacji) — **moment jest niedeterministyczny**, nie da się go wywołać z JS (poza `--expose-gc` w testach).\n\nWpływ na UI: wysokie **tempo alokacji** w gorących ścieżkach (tworzenie obiektów/tablic/closures w każdej klatce animacji, w scroll handlerze, w pętli renderu dużych list) powoduje częste minor GC i promocje do old gen → okresowe pauzy, widoczne jako jank (w Performance panelu bloki \"Minor GC\"/\"Major GC\"). \n\nPraktyki: ogranicz alokacje w pętlach klatek (reużywaj obiekty, typed arrays, object pooling w grach/canvas), unikaj tworzenia ogromnych tymczasowych struktur (np. `JSON.parse` wielkiego payloadu na main thread — przenieś do workera lub streamuj), uważaj na `WeakRef`/finalizery opierające się na timingu GC. Pamiętaj, że to optymalizacja dla wymagających scenariuszy — zawsze najpierw profilowanie.",
+      "links": [
+        {
+          "title": "Chrome DevTools: Fix memory problems",
+          "url": "https://developer.chrome.com/docs/devtools/memory-problems"
+        }
+      ],
+      "tags": [
+        "performance",
+        "gc",
+        "v8",
+        "memory"
+      ]
+    },
+    {
+      "id": "fe-perf-images",
+      "level": "junior",
+      "question": "Jak optymalizujesz obrazy na stronie?",
+      "questionEn": "How do you optimize images on a page?",
+      "answer": "- **Format**: AVIF / WebP zamiast JPEG/PNG (30–50% mniej), SVG dla ikon i grafiki wektorowej, `<picture>` z fallbackiem.\n- **Rozmiar**: nie wysyłaj obrazu 4000 px do slotu 400 px — `srcset` + `sizes` (przeglądarka wybierze wariant wg szerokości i DPR), CDN obrazów generujący warianty.\n- **Wymiary**: zawsze `width`/`height` (lub `aspect-ratio`) → brak CLS.\n- **Lazy loading**: `loading=\"lazy\"` dla obrazów poniżej folda; **nigdy** dla obrazu LCP.\n- **Priorytet**: `fetchpriority=\"high\"` dla obrazu LCP.\n- `decoding=\"async\"` — dekodowanie poza krytyczną ścieżką.\n- Kompresja (jakość ~70–80), usuwanie metadanych, placeholder (blur/LQIP, dominant color).\n- Cache: długi `max-age` + `immutable` dla wersjonowanych URL-i.\n\nFrameworki (`next/image`, Nuxt Image, Astro) automatyzują większość tych kroków.",
+      "example": "```html\n<picture>\n  <source type=\"image/avif\" srcset=\"cat-400.avif 400w, cat-800.avif 800w\">\n  <img src=\"cat-800.jpg\" srcset=\"cat-400.jpg 400w, cat-800.jpg 800w\"\n       sizes=\"(max-width: 600px) 100vw, 50vw\"\n       width=\"800\" height=\"533\" loading=\"lazy\" decoding=\"async\" alt=\"Kot na parapecie\">\n</picture>\n```",
+      "links": [
+        {
+          "title": "web.dev: CSS for Web Vitals",
+          "url": "https://web.dev/articles/css-web-vitals"
+        }
+      ],
+      "tags": [
+        "performance",
+        "images",
+        "lcp"
+      ]
+    },
+    {
+      "id": "fe-perf-bundle-size",
+      "level": "junior",
+      "question": "Jak zmniejszyć rozmiar bundla JavaScript i przyspieszyć ładowanie aplikacji?",
+      "questionEn": "How do you reduce JS bundle size and speed up app loading?",
+      "answer": "JavaScript jest najdroższym zasobem — poza pobraniem trzeba go **sparsować, skompilować i wykonać** na main thread (na słabych telefonach wielokrotnie wolniej niż na laptopie).\n\nTechniki:\n- **Code splitting** — dynamic `import()` per route i dla ciężkich, rzadko używanych komponentów (edytor, wykresy, modale).\n- **Tree shaking** — ESM, `sideEffects: false` w `package.json`, importy nazwane zamiast całych bibliotek (`lodash-es`, `date-fns` zamiast `moment`).\n- **Analiza bundla** (rollup-plugin-visualizer, webpack-bundle-analyzer, source-map-explorer) — znajdź duplikaty i ciężkie zależności; bundlephobia przed dodaniem paczki.\n- Modern build (bez zbędnych polyfilli dla nowych przeglądarek), minifikacja, kompresja **Brotli**.\n- Leniwe ładowanie 3rd party (czaty, analityka) po interakcji lub w idle; rozważ Partytown/worker.\n- SSR/SSG + mniej hydracji (islands, React Server Components), by mniej JS trafiało do klienta.\n- Budżety wydajności w CI (size-limit, Lighthouse CI).",
+      "links": [
+        {
+          "title": "web.dev: Optimize resource loading",
+          "url": "https://web.dev/learn/performance/optimize-resource-loading"
+        }
+      ],
+      "tags": [
+        "performance",
+        "bundle",
+        "javascript",
+        "code-splitting"
+      ]
+    },
+    {
+      "id": "fe-perf-third-party",
+      "level": "mid",
+      "question": "Jak ograniczasz wpływ skryptów third-party (analityka, tag managery, czaty) na wydajność?",
+      "questionEn": "How do you limit the performance impact of third-party scripts?",
+      "answer": "Skrypty zewnętrzne często są największym źródłem long tasks, słabego INP i nieprzewidywalnych regresji, a do tego są poza kontrolą zespołu.\n\nStrategie:\n- **Inwentaryzacja i budżet**: lista wszystkich skryptów, właściciel biznesowy, wartość vs koszt; usuwanie nieużywanych tagów z GTM.\n- **Ładowanie**: `async`/`defer`, opóźnienie do idle lub pierwszej interakcji (czat ładowany po kliknięciu \"pomoc\" — **facade pattern**: lekki placeholder zamiast ciężkiego embeda YouTube/Intercom).\n- **Priorytety**: `fetchpriority=\"low\"`, `preconnect` tylko do krytycznych originów.\n- **Izolacja**: przeniesienie do Web Workera (Partytown), iframe z `sandbox`, `loading=\"lazy\"` dla iframe'ów.\n- **Self-hosting** tam, gdzie licencja pozwala (mniej połączeń, kontrola cache), ale uwaga na aktualizacje.\n- **Bezpieczeństwo**: CSP, SRI (`integrity`) dla wersjonowanych zasobów; third-party ma pełny dostęp do DOM i danych.\n- **Monitoring**: LoAF attribution (`sourceURL`) w RUM pokazuje, który skrypt psuje INP; Lighthouse \"Reduce the impact of third-party code\"; testy A/B z wyłączonym tagiem.",
+      "links": [
+        {
+          "title": "web.dev: Optimize long tasks",
+          "url": "https://web.dev/articles/optimize-long-tasks"
+        },
+        {
+          "title": "web.dev: Optimize Interaction to Next Paint",
+          "url": "https://web.dev/articles/optimize-inp"
+        }
+      ],
+      "tags": [
+        "performance",
+        "third-party",
+        "inp"
+      ]
+    },
+    {
+      "id": "fe-perf-ttfb-caching-ssr",
+      "level": "senior",
+      "question": "Jak zaprojektowałbyś strategię wydajności dla dużej aplikacji e-commerce (budżety, metryki, proces)?",
+      "questionEn": "How would you design a performance strategy for a large e-commerce app (budgets, metrics, process)?",
+      "answer": "Senior powinien pokazać podejście procesowe, nie tylko listę technik:\n\n1. **Cele biznesowe ↔ metryki**: powiązanie CWV z konwersją (A/B lub korelacja w RUM). Cele na p75 dla kluczowych szablonów (home, listing, PDP, checkout), osobno mobile.\n2. **Pomiar**: RUM (`web-vitals` z atrybucją, LoAF) segmentowany po szablonie, urządzeniu, kraju, wersji; CrUX jako weryfikacja; dashboardy i alerty na regresje.\n3. **Budżety w CI**: rozmiar JS per route, Lighthouse CI / WebPageTest na kluczowych ścieżkach, blokada merge przy przekroczeniu; review nowych zależności i tagów 3rd party.\n4. **Architektura**: SSR/SSG + **CDN edge caching** HTML (stale-while-revalidate, cache keys bez personalizacji; personalizacja doładowywana lub na edge), streaming SSR, mniej hydracji (RSC/islands), obrazy przez CDN obrazów, Speculation Rules dla przejść listing → PDP, bfcache-friendly strony.\n5. **Ładowanie**: priorytetyzacja zasobów LCP, preconnect, fonty, code splitting, facades dla 3rd party.\n6. **Responsywność**: kontrola long tasks, yielding, ograniczenie kosztu hydracji, web workery dla ciężkich obliczeń (filtry, wyszukiwanie).\n7. **Kultura**: właściciel wydajności w każdym zespole, performance champions, postmortemy regresji, edukacja.\n\nTrade-offy do omówienia: personalizacja vs cache'owalność, liczba tagów marketingowych vs INP, SPA vs MPA z prerenderingiem, koszt infrastruktury edge.",
+      "links": [
+        {
+          "title": "web.dev: Web Vitals",
+          "url": "https://web.dev/vitals/"
+        },
+        {
+          "title": "Chrome for Developers: Prerender pages",
+          "url": "https://developer.chrome.com/docs/web-platform/prerender-pages"
+        }
+      ],
+      "tags": [
+        "performance",
+        "architecture",
+        "strategy",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-perf-web-workers-offload",
+      "level": "mid",
+      "question": "Kiedy przenieść pracę do Web Workera, aby poprawić responsywność?",
+      "questionEn": "When should you offload work to a Web Worker to improve responsiveness?",
+      "answer": "Web Worker to osobny wątek bez dostępu do DOM. Nadaje się do pracy **CPU-bound**, która nie potrzebuje DOM: parsowanie/transformacja dużych JSON-ów lub CSV, filtrowanie/sortowanie dużych zbiorów, wyszukiwanie pełnotekstowe (indeks), kompresja, kryptografia, przetwarzanie obrazów/audio, diffy, syntax highlighting, WASM.\n\nZysk: main thread zostaje wolny → lepszy INP i płynne animacje.\n\nKoszty i ograniczenia:\n- **Serializacja** przy `postMessage` (structured clone) — dla dużych danych może kosztować tyle, co sama praca. Rozwiązania: **transferable objects** (ArrayBuffer — transfer zero-copy), `SharedArrayBuffer`, przetwarzanie w chunkach.\n- Narzut startu workera (pobranie i parsowanie skryptu) — trzymaj długo żyjący worker zamiast tworzyć na każde zadanie.\n- Asynchroniczny model komunikacji komplikuje kod — biblioteki typu **Comlink** dają RPC przez Proxy.\n- Brak DOM: rendering nadal na main thread (chyba że **OffscreenCanvas**).\n\nZasada: najpierw zmierz, czy problemem jest obliczenie (a nie layout/rendering, którego worker nie przeniesie).",
+      "links": [
+        {
+          "title": "web.dev: Optimize Interaction to Next Paint",
+          "url": "https://web.dev/articles/optimize-inp"
+        }
+      ],
+      "tags": [
+        "performance",
+        "web-workers",
+        "inp"
+      ]
+    },
+    {
+      "id": "fe-perf-lab-vs-field",
+      "level": "junior",
+      "question": "Czym różnią się dane laboratoryjne (lab) od danych polowych (field) w pomiarze wydajności?",
+      "questionEn": "What is the difference between lab and field data in performance measurement?",
+      "answer": "**Lab data** — pomiar w kontrolowanym środowisku: Lighthouse, WebPageTest, Performance panel w DevTools. Zalety: powtarzalność, szczegółowa diagnostyka (waterfall, trace), możliwość testowania przed wdrożeniem (CI). Wady: jedno urządzenie/sieć (symulowane throttling), brak realnych interakcji (INP niemierzalny — zamiast niego TBT), zimny cache, brak personalizacji i realnych danych.\n\n**Field data (RUM)** — pomiar u prawdziwych użytkowników: CrUX (Chrome User Experience Report, dane z Chrome agregowane 28 dni, używane w rankingu Google), własny RUM (`web-vitals`, Datadog, Sentry, SpeedCurve). Zalety: rzeczywistość (urządzenia, sieci, zachowania), rozkład wartości (p75). Wady: mniej szczegółów do debugowania, opóźnienie, szum.\n\nCzęsto wyniki się różnią (np. dobry Lighthouse, słaby CrUX) — bo użytkownicy mają słabsze telefony, wracają z cache, wchodzą na inne podstrony, wchodzą w interakcje podczas ładowania. Używa się obu: field mówi **czy** jest problem i gdzie, lab pomaga zrozumieć **dlaczego** i weryfikować poprawki.",
+      "links": [
+        {
+          "title": "web.dev: Web Vitals",
+          "url": "https://web.dev/vitals/"
+        }
+      ],
+      "tags": [
+        "performance",
+        "measurement",
+        "lighthouse",
+        "rum"
+      ]
+    }
+  ]
+}

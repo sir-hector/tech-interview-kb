@@ -1,0 +1,234 @@
+{
+  "domain": "backend",
+  "category": "Testowanie backendu",
+  "categorySlug": "testing-backend",
+  "questions": [
+    {
+      "id": "be-test-pyramid",
+      "level": "junior",
+      "question": "Czym jest piramida testów i jakie rodzaje testów piszesz dla backendu?",
+      "questionEn": "What is the test pyramid and what kinds of tests do you write for a backend?",
+      "answer": "Piramida testów (Mike Cohn) mówi: dużo szybkich, tanich **testów jednostkowych** u podstawy, mniej **testów integracyjnych** w środku i najmniej wolnych, kruchych **testów end-to-end** na szczycie.\n\nDla backendu:\n- **Unit** – logika domenowa, walidacja, mapowania, czyste funkcje; bez I/O, milisekundy.\n- **Integration** – kod + prawdziwe zależności infrastrukturalne: repozytorium z prawdziwą bazą (testcontainers), endpoint HTTP przez supertest z bazą, konsument z brokerem.\n- **Contract** – zgodność API między konsumentem i dostawcą (Pact, schemat OpenAPI).\n- **E2E** – cały system przez publiczne API/UI w środowisku zbliżonym do produkcji.\n- Dodatkowo: testy wydajnościowe (k6), smoke testy po deployu.\n\nW nowoczesnym backendzie często mówi się o „testing trophy” lub „honeycomb” (mikroserwisy) – nacisk na testy integracyjne serwisu z prawdziwą bazą, bo większość bugów jest na styku kodu z infrastrukturą (SQL, transakcje, serializacja). Ważniejsza od proporcji jest pewność, szybkość feedbacku i niezawodność (brak flaky testów).",
+      "followUps": [
+        "Dlaczego testy E2E są kruche?",
+        "Co to jest testing honeycomb?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: The Practical Test Pyramid",
+          "url": "https://martinfowler.com/articles/practical-test-pyramid.html"
+        },
+        {
+          "title": "JavaScript Testing Best Practices (goldbergyoni)",
+          "url": "https://github.com/goldbergyoni/javascript-testing-best-practices"
+        }
+      ],
+      "tags": [
+        "testing",
+        "test-pyramid"
+      ]
+    },
+    {
+      "id": "be-test-doubles",
+      "level": "junior",
+      "question": "Czym różnią się mock, stub, spy, fake i dummy?",
+      "questionEn": "What is the difference between a mock, stub, spy, fake and dummy?",
+      "answer": "Wszystkie to **test doubles** (terminologia Gerarda Meszarosa):\n- **Dummy** – przekazywany tylko po to, żeby wypełnić sygnaturę; nieużywany.\n- **Stub** – zwraca zaprogramowane odpowiedzi („`getUser` zwraca Jana”); służy do kontrolowania wejścia testowanego kodu. Testujemy **stan/wynik**.\n- **Spy** – stub, który dodatkowo zapamiętuje wywołania (z jakimi argumentami, ile razy) do późniejszej asercji.\n- **Mock** – obiekt z oczekiwaniami co do interakcji, weryfikowanymi w teście („`emailService.send` musi być wywołane raz z X”). Testujemy **zachowanie/interakcje**.\n- **Fake** – działająca, uproszczona implementacja (repozytorium in-memory, fake SMTP).\n\nPraktyka: mockuj na granicach systemu (zewnętrzne API, czas, losowość, wysyłka emaili), nie mockuj własnych klas wewnętrznych ani bazy, gdy możesz użyć prawdziwej w kontenerze. Nadmiar mocków = testy sprzężone z implementacją, które łamią się przy refaktoryzacji i nie łapią prawdziwych bugów.",
+      "followUps": [
+        "Dlaczego nadmierne mockowanie szkodzi?",
+        "Jak testować kod zależny od czasu?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Test Double",
+          "url": "https://martinfowler.com/bliki/TestDouble.html"
+        },
+        {
+          "title": "Martin Fowler: Mocks Aren't Stubs",
+          "url": "https://martinfowler.com/articles/mocksArentStubs.html"
+        },
+        {
+          "title": "Vitest: Mocking",
+          "url": "https://vitest.dev/guide/mocking"
+        }
+      ],
+      "tags": [
+        "testing",
+        "mocks",
+        "test-doubles"
+      ]
+    },
+    {
+      "id": "be-test-integration-testcontainers",
+      "level": "mid",
+      "question": "Jak pisać testy integracyjne z prawdziwą bazą danych? Do czego służy Testcontainers?",
+      "questionEn": "How do you write integration tests with a real database? What is Testcontainers for?",
+      "answer": "**Testcontainers** to biblioteka uruchamiająca z poziomu testów prawdziwe zależności w kontenerach Dockera (PostgreSQL, Redis, Kafka, LocalStack…), z losowymi portami i automatycznym sprzątaniem. Zalety względem SQLite/mocków: testujesz ten sam silnik co na produkcji (te same typy, constrainty, zachowanie transakcji, rozszerzenia), łapiesz błędy SQL i migracji.\n\nOrganizacja:\n- Kontener startuje raz na suite (global setup), migracje uruchamiane raz.\n- **Izolacja testów**: transakcja na test z rollbackiem (szybkie, ale nie działa, gdy kod sam zarządza transakcjami lub używa wielu połączeń), `TRUNCATE` tabel przed testem, albo osobna baza/schemat per worker przy testach równoległych (template database w PG).\n- Dane testowe przez fabryki/buildery, nie wspólne fixture'y, od których zależy wiele testów.\n- Testy przez HTTP (supertest/`fastify.inject`) z prawdziwą bazą dają wysoką pewność przy umiarkowanym koszcie.\n\nW CI potrzebny Docker; czas startu można skrócić reużywalnymi kontenerami lokalnie.",
+      "example": "```ts\nimport { PostgreSqlContainer } from '@testcontainers/postgresql';\nimport request from 'supertest';\n\nlet container, app;\nbeforeAll(async () => {\n  container = await new PostgreSqlContainer('postgres:16-alpine').start();\n  process.env.DATABASE_URL = container.getConnectionUri();\n  await runMigrations();\n  app = await buildApp();\n}, 60_000);\nafterAll(() => container.stop());\nbeforeEach(() => db.query('TRUNCATE orders, customers RESTART IDENTITY CASCADE'));\n\nit('creates an order', async () => {\n  const res = await request(app).post('/orders').send({ productId: 'p1', quantity: 2 });\n  expect(res.status).toBe(201);\n  expect(await db.one('SELECT count(*)::int AS c FROM orders')).toEqual({ c: 1 });\n});\n```",
+      "followUps": [
+        "Jak izolować testy przy równoległym uruchamianiu?",
+        "Dlaczego SQLite in-memory to zły zamiennik PostgreSQL w testach?"
+      ],
+      "links": [
+        {
+          "title": "Testcontainers",
+          "url": "https://testcontainers.com/"
+        },
+        {
+          "title": "Testcontainers for Node.js",
+          "url": "https://node.testcontainers.org/"
+        },
+        {
+          "title": "GitHub: ladjs/supertest",
+          "url": "https://github.com/ladjs/supertest"
+        }
+      ],
+      "tags": [
+        "testing",
+        "integration-tests",
+        "testcontainers",
+        "postgresql"
+      ]
+    },
+    {
+      "id": "be-test-contract",
+      "level": "mid",
+      "question": "Czym są testy kontraktowe (consumer-driven contract tests) i kiedy je stosować?",
+      "questionEn": "What are consumer-driven contract tests and when should you use them?",
+      "answer": "W architekturze z wieloma serwisami testy E2E całego systemu są wolne i kruche, a testy z mockami dostawcy mogą przechodzić mimo że prawdziwy dostawca zmienił API. **Contract testing** weryfikuje zgodność na styku w izolacji.\n\n**Consumer-driven** (Pact): konsument w swoich testach definiuje oczekiwane interakcje („dla `GET /users/1` oczekuję 200 i pól `id`, `email`”) – test działa na mock serwerze Pact i generuje **kontrakt** (pact file). Kontrakt jest publikowany do **Pact Brokera**, a pipeline dostawcy go **weryfikuje** przeciwko prawdziwej implementacji. `can-i-deploy` sprawdza, czy wersje są kompatybilne przed wdrożeniem. Dostawca wie dokładnie, których pól używa który konsument – może bezpiecznie zmieniać resztę.\n\nAlternatywa: provider-driven / schema-based (OpenAPI + walidacja odpowiedzi, diff schematu w CI). Contract testy nie sprawdzają logiki biznesowej – tylko kształt komunikacji. Sprawdzają się dla eventów (message pacts) tak samo jak dla HTTP.",
+      "followUps": [
+        "Czym jest can-i-deploy?",
+        "Contract testy vs walidacja OpenAPI – co wybrać?"
+      ],
+      "links": [
+        {
+          "title": "Pact Docs",
+          "url": "https://docs.pact.io/"
+        },
+        {
+          "title": "Martin Fowler: Contract Test",
+          "url": "https://martinfowler.com/bliki/ContractTest.html"
+        },
+        {
+          "title": "Martin Fowler: Testing Strategies in a Microservice Architecture",
+          "url": "https://martinfowler.com/articles/microservice-testing/"
+        }
+      ],
+      "tags": [
+        "testing",
+        "contract-testing",
+        "microservices"
+      ]
+    },
+    {
+      "id": "be-test-what-to-unit-test",
+      "level": "mid",
+      "question": "Co warto testować jednostkowo w serwisie backendowym, a czego nie? Jak pisać testy, które nie blokują refaktoryzacji?",
+      "questionEn": "What is worth unit testing in a backend service and what isn't? How do you write tests that don't block refactoring?",
+      "answer": "Warto: logikę domenową i reguły biznesowe (wyliczanie cen, rabatów, przejścia stanów), walidację, funkcje czyste, edge case'y (granice, null, puste kolekcje, strefy czasowe, zaokrąglenia kwot), obsługę błędów. Mniej sensu: trywialne gettery, mapowania 1:1, kod „klejowy” (controller wołający serwis wołający repo) – ten lepiej pokryć testem integracyjnym.\n\nTesty odporne na refaktoryzację testują **zachowanie przez publiczny interfejs**, a nie szczegóły implementacji: asercje na wyniku/stanie zamiast na tym, które prywatne metody zostały wywołane; mocki tylko na granicach. Struktura **Arrange–Act–Assert**, jedna przyczyna porażki, czytelne nazwy (`should reject order when stock is insufficient`), deterministyczność (wstrzykiwany zegar, seed losowości), brak współdzielonego stanu między testami.\n\nPokrycie kodu (coverage) to wskaźnik, nie cel – 100% coverage z asercjami typu „nie rzuciło wyjątku” nie daje pewności. Lepszy sygnał: mutation testing (Stryker).",
+      "followUps": [
+        "Czym jest mutation testing?",
+        "Jak wstrzyknąć zegar do testowanego kodu?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: The Practical Test Pyramid",
+          "url": "https://martinfowler.com/articles/practical-test-pyramid.html"
+        },
+        {
+          "title": "JavaScript Testing Best Practices (goldbergyoni)",
+          "url": "https://github.com/goldbergyoni/javascript-testing-best-practices"
+        }
+      ],
+      "tags": [
+        "testing",
+        "unit-tests",
+        "refactoring"
+      ]
+    },
+    {
+      "id": "be-test-strategy-microservices",
+      "level": "senior",
+      "question": "Jak zaprojektujesz strategię testowania dla systemu 15 mikroserwisów, żeby zespoły mogły wdrażać niezależnie?",
+      "questionEn": "How would you design a testing strategy for a system of 15 microservices so teams can deploy independently?",
+      "answer": "Cel: wysoka pewność przy niezależnych deployach – a więc **nie** opieranie się na wspólnym, kruchym środowisku E2E, które blokuje wszystkich.\n\nWarstwy:\n1. **Per serwis**: unit testy domeny + **component/integration tests** serwisu w izolacji (prawdziwa baza i broker w Testcontainers, zależności HTTP zastąpione stubami/WireMock). To główna masa pewności.\n2. **Contract tests** (Pact lub schematy OpenAPI/AsyncAPI z registry) dla każdego styku HTTP i eventów + `can-i-deploy` jako bramka w pipeline.\n3. **Kilka krytycznych testów E2E** (happy path płatności, rejestracja) na stagingu – jako smoke, nie jako główne zabezpieczenie.\n4. **Testowanie na produkcji**: canary + automatyczny rollback po metrykach SLO, feature flags, synthetic monitoring, dark launches/shadow traffic.\n5. Niefunkcjonalne: testy obciążeniowe krytycznych ścieżek, chaos engineering (awarie zależności, opóźnienia), testy migracji danych.\n\nOrganizacyjnie: właściciel testów kontraktowych = zespół konsumenta, szybki pipeline (<10–15 min), kwarantanna i naprawa flaky testów, wspólne biblioteki do fabryk danych i środowisk testowych. Mierz: change failure rate, MTTR, czas pipeline.",
+      "followUps": [
+        "Dlaczego współdzielone środowisko E2E staje się wąskim gardłem?",
+        "Jak automatycznie wycofać canary?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Testing Strategies in a Microservice Architecture",
+          "url": "https://martinfowler.com/articles/microservice-testing/"
+        },
+        {
+          "title": "Pact Docs",
+          "url": "https://docs.pact.io/"
+        },
+        {
+          "title": "Martin Fowler: Canary Release",
+          "url": "https://martinfowler.com/bliki/CanaryRelease.html"
+        }
+      ],
+      "tags": [
+        "testing",
+        "microservices",
+        "strategy",
+        "senior"
+      ]
+    },
+    {
+      "id": "be-test-flaky",
+      "level": "senior",
+      "question": "Jak radzisz sobie z niestabilnymi (flaky) testami w dużym projekcie?",
+      "questionEn": "How do you deal with flaky tests in a large project?",
+      "answer": "Flaky testy niszczą zaufanie do CI: ludzie zaczynają klikać „retry” i ignorować czerwone buildy, przez co prawdziwe regresje przechodzą.\n\nNajczęstsze przyczyny w backendzie: **współdzielony stan** między testami (baza bez czyszczenia, kolejność testów, globalne singletony), **czas** (`new Date()`, strefy czasowe, `setTimeout` w teście, asercje na sleep), **asynchroniczność** (brak `await`, nasłuchiwanie eventów po ich wyemitowaniu, eventual consistency – asercja przed przetworzeniem wiadomości), **równoległość** (porty, te same nazwy zasobów), **niedeterministyczna kolejność** wyników SQL bez `ORDER BY`, zależności sieciowe do prawdziwych usług zewnętrznych, losowe dane bez seeda, zasoby CI (timeouty pod obciążeniem).\n\nProces: wykrywanie (statystyki przebiegów, uruchamianie testu N razy), **kwarantanna** (oznaczenie, osobny job, ticket z właścicielem i terminem) zamiast cichego retry, naprawa przyczyny źródłowej. Techniki naprawy: fake timers / wstrzykiwany zegar, polling z timeoutem (`waitFor`/`eventually`) zamiast sleep, izolacja danych per test (unikalne ID), deterministyczne sortowanie, stuby zewnętrznych API.",
+      "followUps": [
+        "Jak testować kod, który publikuje event i asynchronicznie go przetwarza?",
+        "Czy automatyczny retry testów w CI to dobry pomysł?"
+      ],
+      "links": [
+        {
+          "title": "JavaScript Testing Best Practices (goldbergyoni)",
+          "url": "https://github.com/goldbergyoni/javascript-testing-best-practices"
+        },
+        {
+          "title": "Vitest: Mocking (timers)",
+          "url": "https://vitest.dev/guide/mocking"
+        }
+      ],
+      "tags": [
+        "testing",
+        "flaky-tests",
+        "ci"
+      ]
+    },
+    {
+      "id": "be-test-node-test-runner",
+      "level": "junior",
+      "question": "Jak testować endpoint HTTP w aplikacji Node.js?",
+      "questionEn": "How do you test an HTTP endpoint in a Node.js application?",
+      "answer": "Najpraktyczniej testem integracyjnym, który uruchamia aplikację w procesie testu i wysyła prawdziwe żądania HTTP – bez stawiania serwera na stałym porcie. Narzędzia: **supertest** (Express/dowolny `http.Server`), `fastify.inject()` (bez sieci, bardzo szybko), test runner: Vitest, Jest lub wbudowany `node:test`.\n\nKluczowe: aplikacja powinna być budowana przez funkcję fabryczną (`buildApp(deps)`), oddzieloną od `listen()` – wtedy w teście można wstrzyknąć zależności (np. stub klienta płatności) i prawdziwą testową bazę. Testujemy kody statusu, body, nagłówki, walidację błędnych danych, autoryzację (401/403), a także efekty uboczne (rekord w bazie, wiadomość w kolejce).",
+      "example": "```ts\nimport { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport request from 'supertest';\nimport { buildApp } from '../src/app';\n\ntest('POST /orders returns 422 for invalid quantity', async () => {\n  const app = buildApp({ payments: fakePayments });\n  const res = await request(app).post('/orders').send({ productId: 'p1', quantity: 0 });\n  assert.equal(res.status, 422);\n});\n```",
+      "followUps": [
+        "Dlaczego warto oddzielić tworzenie aplikacji od app.listen()?",
+        "Jak testować endpointy wymagające uwierzytelnienia?"
+      ],
+      "links": [
+        {
+          "title": "GitHub: ladjs/supertest",
+          "url": "https://github.com/ladjs/supertest"
+        },
+        {
+          "title": "Node.js API: Test runner",
+          "url": "https://nodejs.org/api/test.html"
+        }
+      ],
+      "tags": [
+        "testing",
+        "nodejs",
+        "http"
+      ]
+    }
+  ]
+}

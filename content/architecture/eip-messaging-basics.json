@@ -1,0 +1,648 @@
+{
+  "domain": "architecture",
+  "category": "EIP: Messaging basics i kanały",
+  "categorySlug": "eip-messaging-basics",
+  "questions": [
+    {
+      "id": "arch-eip-why-messaging",
+      "level": "junior",
+      "question": "Dlaczego do integracji systemów używa się messagingu (komunikacji asynchronicznej przez kolejki)?",
+      "questionEn": "Why use messaging (asynchronous communication via queues) to integrate systems?",
+      "answer": "**Messaging** to integracja, w której aplikacje wymieniają **wiadomości** przez **kanały** zarządzane przez system messagingowy (broker), zamiast wołać się bezpośrednio. Nadawca nie czeka na odbiorcę.\n\nGłówne korzyści (wg Hohpe i Woolfa):\n- **Luźne powiązanie (decoupling)** w czasie i przestrzeni — nadawca nie musi znać adresu odbiorcy, a odbiorca nie musi być dostępny w momencie wysłania.\n- **Niezawodność** — broker przechowuje wiadomości (store-and-forward) i ponawia dostarczenie.\n- **Throttling / load leveling** — odbiorca przetwarza we własnym tempie, kolejka buforuje szczyty.\n- **Asynchroniczność** — nadawca nie blokuje się, lepsza responsywność.\n- **Mediacja i transformacja** — po drodze można routować, filtrować, tłumaczyć formaty.\n\nKoszty: złożoność modelu programowania (callbacki, korelacja), **eventual consistency**, trudniejsze debugowanie, problemy z kolejnością i duplikatami, dodatkowa infrastruktura. Współcześnie: RabbitMQ, Kafka, AWS SQS/SNS/EventBridge, Azure Service Bus, Google Pub/Sub.",
+      "followUps": [
+        "Kiedy wybrałbyś synchroniczne REST zamiast messagingu?",
+        "Czym jest store-and-forward?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Messaging",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Messaging.html"
+        },
+        {
+          "title": "Enterprise Integration Patterns (strona główna)",
+          "url": "https://www.enterpriseintegrationpatterns.com/"
+        },
+        {
+          "title": "Azure Architecture: Queue-Based Load Leveling",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling"
+        }
+      ],
+      "tags": [
+        "eip",
+        "messaging",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 2"
+    },
+    {
+      "id": "arch-eip-integration-styles",
+      "level": "junior",
+      "question": "Jakie są cztery style integracji opisane w Enterprise Integration Patterns?",
+      "questionEn": "What are the four integration styles described in Enterprise Integration Patterns?",
+      "answer": "1. **File Transfer** — jedna aplikacja zapisuje plik (CSV, XML), druga go odczytuje. Proste, uniwersalne, dobre do wsadów; ale dane są nieaktualne między eksportami, trzeba ustalić format, nazewnictwo, sprzątanie plików.\n2. **Shared Database** — aplikacje korzystają z jednej bazy. Dane zawsze spójne i aktualne; ale silne powiązanie przez schemat (zmiana kolumny łamie wszystkich), trudno zaprojektować schemat pasujący wszystkim, wąskie gardło wydajności.\n3. **Remote Procedure Invocation** (RPC) — aplikacja wystawia funkcje wywoływane zdalnie (dziś REST, gRPC, SOAP). Enkapsulacja danych za interfejsem; ale synchroniczne, ścisłe powiązanie w czasie, awaria/wolność jednej usługi propaguje się kaskadowo, złudzenie lokalnego wywołania.\n4. **Messaging** — asynchroniczna wymiana wiadomości przez kanały. Luźne powiązanie, niezawodność, ale złożoność modelu asynchronicznego.\n\nAutorzy pokazują je jako spektrum kompromisów i (to cała książka) skupiają się na messagingu jako najbardziej elastycznym. W realnych systemach style się **mieszają**: REST do zapytań, eventy do propagacji zmian, pliki do raportów/hurtowni.",
+      "followUps": [
+        "Dlaczego shared database jest uznawana za antywzorzec w mikroserwisach?",
+        "Jakie są wady RPC w systemach rozproszonych?"
+      ],
+      "links": [
+        {
+          "title": "EIP: File Transfer",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/FileTransferIntegration.html"
+        },
+        {
+          "title": "EIP: Shared Database",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/SharedDataBaseIntegration.html"
+        },
+        {
+          "title": "EIP: Remote Procedure Invocation",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/EncapsulatedSynchronousIntegration.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "integration-styles",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 2"
+    },
+    {
+      "id": "arch-eip-shared-db-tradeoffs",
+      "level": "mid",
+      "question": "Jakie są trade-offy Shared Database jako stylu integracji i kiedy bywa akceptowalna?",
+      "questionEn": "What are the trade-offs of Shared Database integration and when can it be acceptable?",
+      "answer": "**Zalety**: natychmiastowa spójność (jedna transakcja ACID), brak duplikacji danych, dobrze znane narzędzia (SQL), brak potrzeby synchronizacji ani brokerów.\n\n**Wady**:\n- **Coupling przez schemat** — schemat staje się publicznym kontraktem; każda migracja wymaga koordynacji wszystkich aplikacji; nikt nie wie, kto czyta którą kolumnę.\n- **Brak enkapsulacji** — inne aplikacje omijają logikę biznesową i niezmienniki, zapisując bezpośrednio.\n- **Wydajność i contention** — wspólne blokady, jedna baza jako wąskie gardło i single point of failure.\n- **Trudny wspólny schemat** — różne aplikacje potrzebują różnych modeli (patrz bounded context).\n\n**Kiedy akceptowalna**: kilka modułów w ramach jednego zespołu/monolitu; read-only replica lub **widoki** dla raportowania; okres przejściowy przy migracji (z planem wyjścia); małe systemy o niskim tempie zmian. W mikroserwisach dominuje zasada **database per service** — dane innych udostępniane przez API lub eventy.",
+      "followUps": [
+        "Jak wyjść ze współdzielonej bazy krok po kroku?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Shared Database",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/SharedDataBaseIntegration.html"
+        },
+        {
+          "title": "Martin Fowler & James Lewis: Microservices",
+          "url": "https://martinfowler.com/articles/microservices.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "integration-styles",
+        "databases"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 2"
+    },
+    {
+      "id": "arch-eip-message-channel",
+      "level": "junior",
+      "question": "Czym są Message Channel i Message w EIP?",
+      "questionEn": "What are a Message Channel and a Message in EIP?",
+      "answer": "**Message Channel** to logiczny „rurociąg” łączący nadawcę z odbiorcą — nadawca zapisuje wiadomość do kanału, odbiorca z niego czyta; żaden nie musi znać drugiego. W praktyce: kolejka (SQS, RabbitMQ queue), topic (Kafka, SNS), exchange+queue. Kanały są zwykle tworzone statycznie i nazwane; projekt kanałów to projekt „API” systemu messagingowego.\n\n**Message** to jednostka danych przesyłana kanałem, złożona z dwóch części:\n- **header** — metadane używane przez system messagingowy i infrastrukturę: ID, timestamp, correlation ID, return address, typ, TTL, priorytet,\n- **body (payload)** — właściwe dane aplikacji, dla systemu messagingowego nieprzezroczyste.\n\nTe dwa elementy plus **Pipes and Filters**, **Message Router**, **Message Translator** i **Message Endpoint** tworzą podstawowy słownik książki. W Kafka: rekord = key + value + headers + timestamp; w RabbitMQ: properties + headers + body; w CloudEvents: atrybuty kontekstowe + data.",
+      "followUps": [
+        "Co powinno trafić do nagłówka, a co do body?",
+        "Czym różni się kolejka od topicu?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageChannel.html"
+        },
+        {
+          "title": "EIP: Message",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/Message.html"
+        },
+        {
+          "title": "CloudEvents",
+          "url": "https://cloudevents.io/"
+        }
+      ],
+      "tags": [
+        "eip",
+        "channels",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 3"
+    },
+    {
+      "id": "arch-eip-pipes-filters",
+      "level": "mid",
+      "question": "Na czym polega architektura Pipes and Filters w kontekście EIP?",
+      "questionEn": "What is the Pipes and Filters architecture in the context of EIP?",
+      "answer": "**Pipes and Filters** dzieli większe przetwarzanie na sekwencję **niezależnych kroków (filters)** połączonych **kanałami (pipes)**. Każdy filtr ma prosty interfejs: odbiera wiadomość z wejścia, przetwarza ją (np. deszyfruje, waliduje, wzbogaca, transformuje) i publikuje na wyjście. Filtry nie wiedzą o sobie nawzajem.\n\nZalety: **komponowalność** (kroki można dodawać, usuwać, przestawiać), reużywalność, testowalność, możliwość **niezależnego skalowania** wolnych kroków (więcej instancji filtra = competing consumers), równoległość (pipeline). Wady: narzut komunikacji i serializacji między krokami, trudniejsze śledzenie całego przepływu, obsługa błędów w środku łańcucha, latencja.\n\nTo architektoniczny fundament niemal wszystkich wzorców routingu i transformacji z książki. Nowoczesne odpowiedniki: Kafka Streams/Flink topologies, Apache Camel routes, Unix pipes, AWS Step Functions / EventBridge Pipes, middleware w Express.",
+      "followUps": [
+        "Jak obsłużysz błąd w trzecim z pięciu filtrów?",
+        "Kiedy łączyć filtry w jednym procesie zamiast przez broker?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Pipes and Filters",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/PipesAndFilters.html"
+        },
+        {
+          "title": "Azure Architecture: Pipes and Filters",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/pipes-and-filters"
+        },
+        {
+          "title": "AWS EventBridge Pipes",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "architecture",
+        "pipes-and-filters"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 3"
+    },
+    {
+      "id": "arch-eip-router-translator-endpoint",
+      "level": "mid",
+      "question": "Jaką rolę pełnią Message Router, Message Translator i Message Endpoint?",
+      "questionEn": "What roles do Message Router, Message Translator and Message Endpoint play?",
+      "answer": "To trzy podstawowe „klocki” z rozdziału o systemach messagingowych, rozwijane potem w całych rozdziałach:\n\n- **Message Router** — specjalny filtr, który **nie zmienia treści** wiadomości, tylko decyduje, do którego kanału wyjściowego ją przekazać, na podstawie warunków. Pozwala oddzielić logikę decyzji o przepływie od nadawców i odbiorców. Warianty: content-based router, filter, recipient list, splitter, aggregator itd.\n- **Message Translator** — przekształca wiadomość z formatu jednej aplikacji na format drugiej (struktura, typy danych, reprezentacja, transport). Odpowiednik wzorca Adapter na poziomie danych. Warianty: envelope wrapper, content enricher, content filter, normalizer.\n- **Message Endpoint** — kod łączący aplikację z systemem messagingowym: hermetyzuje API brokera, wysyłanie i odbieranie. Aplikacja nie powinna być pełna wywołań SDK brokera. Warianty: gateway, polling/event-driven consumer, competing consumers, service activator itp.\n\nNa rozmowie dobrze pokazać, że rozumiesz podział odpowiedzialności: endpoint = *styk*, router = *dokąd*, translator = *w jakim formacie*.",
+      "followUps": [
+        "Gdzie w AWS/Kafka znajdziesz odpowiedniki routera i translatora?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Router",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageRouter.html"
+        },
+        {
+          "title": "EIP: Message Translator",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageTranslator.html"
+        },
+        {
+          "title": "EIP: Message Endpoint",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageEndpoint.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 3"
+    },
+    {
+      "id": "arch-eip-p2p-vs-pubsub",
+      "level": "junior",
+      "question": "Czym różni się Point-to-Point Channel od Publish-Subscribe Channel?",
+      "questionEn": "What is the difference between a Point-to-Point Channel and a Publish-Subscribe Channel?",
+      "answer": "**Point-to-Point Channel** gwarantuje, że **każdą wiadomość odbierze dokładnie jeden konsument**. Jeśli konsumentów jest wielu, rywalizują o wiadomości (competing consumers) — to sposób na skalowanie przetwarzania. Typowe dla **komend/zadań**: „przetwórz zamówienie”, „wygeneruj PDF”. Przykłady: kolejka SQS, RabbitMQ queue, Azure Service Bus queue.\n\n**Publish-Subscribe Channel** dostarcza **kopię każdej wiadomości każdemu subskrybentowi**. Nadawca nie wie, ilu jest odbiorców. Typowe dla **eventów**: „zamówienie złożone” interesuje fakturowanie, magazyn i analitykę. Przykłady: SNS topic, RabbitMQ fanout/topic exchange z wieloma kolejkami, Kafka topic z wieloma consumer groups, EventBridge.\n\nKafka łączy oba: w obrębie jednej **consumer group** partycje są dzielone (point-to-point), a różne grupy dostają każdą wiadomość (pub-sub). Wzorzec **SNS → wiele SQS (fan-out)** daje pub-sub z trwałymi kolejkami per subskrybent.",
+      "example": "AWS: `OrderPlaced` publikowany do SNS topic → subskrypcje: SQS `billing-queue`, SQS `inventory-queue`, SQS `analytics-queue`. Każda kolejka ma kilku workerów (competing consumers) — pub-sub między usługami, point-to-point wewnątrz usługi.",
+      "followUps": [
+        "Jak w Kafce osiągnąć semantykę kolejki?",
+        "Co się stanie z wiadomością pub-sub, gdy subskrybent jest offline?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Point-to-Point Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/PointToPointChannel.html"
+        },
+        {
+          "title": "EIP: Publish-Subscribe Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/PublishSubscribeChannel.html"
+        },
+        {
+          "title": "AWS SNS: Fanout to SQS",
+          "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "channels",
+        "basics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4"
+    },
+    {
+      "id": "arch-eip-datatype-channel",
+      "level": "mid",
+      "question": "Czym jest Datatype Channel i jak się ma do Format Indicator / schema registry?",
+      "questionEn": "What is a Datatype Channel and how does it relate to Format Indicator / schema registry?",
+      "answer": "**Datatype Channel** to zasada, by **każdy kanał przenosił jeden typ danych** (np. kanał `orders.placed` tylko z wiadomościami `OrderPlaced`). Dzięki temu odbiorca wie, jak zinterpretować payload, bez zgadywania.\n\nAlternatywa — jeden kanał dla wielu typów — wymaga, by wiadomość niosła **Format Indicator** / pole typu, a odbiorca robił dispatch (często przez Content-Based Router lub Selective Consumer). To bywa praktyczne (mniej kanałów, zachowanie kolejności eventów jednego agregatu w jednym kanale), ale komplikuje konsumentów.\n\nNowoczesne praktyki: w Kafce często „topic per event type” (datatype channel) albo „topic per aggregate/entity” z wieloma typami eventów (by zachować kolejność per klucz) — wtedy z **Schema Registry** i strategią `TopicRecordNameStrategy`. W SNS/EventBridge typ wiadomości to atrybut (`detail-type`), po którym filtrują reguły. Trade-off: prostota konsumentów vs kolejność i liczba kanałów.",
+      "followUps": [
+        "Topic per event type czy per aggregate w Kafce — co wybierasz?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Datatype Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DatatypeChannel.html"
+        },
+        {
+          "title": "EIP: Format Indicator",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/FormatIndicator.html"
+        },
+        {
+          "title": "Confluent Schema Registry",
+          "url": "https://docs.confluent.io/platform/current/schema-registry/index.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "channels",
+        "schemas"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4"
+    },
+    {
+      "id": "arch-eip-invalid-vs-dead-letter",
+      "level": "mid",
+      "question": "Czym różnią się Invalid Message Channel i Dead Letter Channel?",
+      "questionEn": "What is the difference between an Invalid Message Channel and a Dead Letter Channel?",
+      "answer": "Oba to kanały „na odrzuty”, ale z różnych powodów i z inną odpowiedzialnością:\n\n- **Invalid Message Channel** — trafiają tu wiadomości, które **dotarły do odbiorcy, ale odbiorca nie umie ich przetworzyć**: zły format, brak wymaganych pól, nieznany typ, niepoprawne dane. Decyzję podejmuje **aplikacja-odbiorca**. Wiadomość jest „trująca” z punktu widzenia aplikacji.\n- **Dead Letter Channel** — trafiają tu wiadomości, których **system messagingowy nie był w stanie dostarczyć**: przekroczona liczba prób dostarczenia, wygasł TTL (message expiration), kanał nie istnieje, przepełnienie. Decyzję podejmuje **broker**.\n\nW nowoczesnych brokerach granica się zaciera: **SQS DLQ** (`maxReceiveCount` — po N nieudanych przetworzeniach), **RabbitMQ DLX** (nack/reject bez requeue, TTL, przepełnienie), **Azure Service Bus DLQ** (MaxDeliveryCount, TTL, ręczne dead-lettering przez aplikację). Dobre praktyki: monitoring i alerty na DLQ, zapis przyczyny w nagłówkach, narzędzie do **redrive** (ponownego wpuszczenia po naprawie), odróżnianie błędów trwałych (od razu do invalid/DLQ) od przejściowych (retry z backoffem).",
+      "example": "```ts\n// SQS consumer: błędy walidacji od razu do kanału invalid, przejściowe -> retry (DLQ po maxReceiveCount)\ntry { const cmd = parseOrder(msg.Body); await handle(cmd); await sqs.deleteMessage(...); }\ncatch (e) {\n  if (e instanceof ValidationError) { await sqs.sendMessage({ QueueUrl: INVALID_Q, MessageBody: msg.Body, MessageAttributes: { reason: { DataType: 'String', StringValue: e.message } } }); await sqs.deleteMessage(...); }\n  else throw e; // wiadomość wróci po visibility timeout\n}\n```",
+      "followUps": [
+        "Jak zaprojektujesz redrive z DLQ?",
+        "Jak odróżnić błąd trwały od przejściowego?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Invalid Message Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/InvalidMessageChannel.html"
+        },
+        {
+          "title": "EIP: Dead Letter Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DeadLetterChannel.html"
+        },
+        {
+          "title": "AWS SQS: Dead-letter queues",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "channels",
+        "error-handling"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4"
+    },
+    {
+      "id": "arch-eip-poison-message",
+      "level": "senior",
+      "question": "Jak radzisz sobie z „poison message”, która blokuje przetwarzanie kolejki lub partycji?",
+      "questionEn": "How do you deal with a poison message that blocks processing of a queue or partition?",
+      "answer": "**Poison message** to wiadomość, której przetworzenie zawsze kończy się błędem. W kolejkach z ponowieniami krąży w nieskończoność, a w systemach z uporządkowaniem (Kafka partition, SQS FIFO message group, Service Bus session) **blokuje wszystkie kolejne** wiadomości.\n\nStrategie:\n- **Limit prób + DLQ**: SQS `maxReceiveCount` z redrive policy, RabbitMQ DLX + licznik w `x-death`, Service Bus `MaxDeliveryCount`. W Kafce brak natywnego DLQ — implementujesz sam (Spring Kafka `DeadLetterPublishingRecoverer`, Kafka Connect `errors.deadletterqueue.topic.name`) z retry topics.\n- **Klasyfikacja błędów**: błędy deserializacji/walidacji → natychmiast do DLQ (bez retry); błędy przejściowe (timeout, 503) → retry z **exponential backoff + jitter**, opcjonalnie przez osobne retry kolejki/topici z opóźnieniem.\n- **Kolejność**: jeśli wymagana per klucz, przeniesienie poison message do DLQ może złamać spójność kolejnych wiadomości tego klucza — czasem lepiej „zaparkować” cały klucz (parking lot) do czasu naprawy.\n- **Operacje**: alert na wiek najstarszej wiadomości i rozmiar DLQ, metadane błędu w nagłówkach, narzędzie do redrive, idempotentni konsumenci, by redrive był bezpieczny.",
+      "followUps": [
+        "Jak zaimplementujesz retry z opóźnieniem w Kafce?",
+        "Co z kolejnością przy redrive?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Dead Letter Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DeadLetterChannel.html"
+        },
+        {
+          "title": "RabbitMQ: Dead Letter Exchanges",
+          "url": "https://www.rabbitmq.com/docs/dlx"
+        },
+        {
+          "title": "Azure Service Bus: Dead-letter queues",
+          "url": "https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-dead-letter-queues"
+        }
+      ],
+      "tags": [
+        "eip",
+        "error-handling",
+        "kafka",
+        "sqs"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4; praktyka nowoczesnych brokerów"
+    },
+    {
+      "id": "arch-eip-guaranteed-delivery",
+      "level": "mid",
+      "question": "Na czym polega Guaranteed Delivery i jakie semantyki dostarczania znasz?",
+      "questionEn": "What is Guaranteed Delivery and which delivery semantics do you know?",
+      "answer": "**Guaranteed Delivery** oznacza, że system messagingowy **persystuje wiadomości na dysku** (store-and-forward) w każdym kroku, dzięki czemu przetrwają restart brokera czy awarię sieci, a wiadomość zostaje usunięta dopiero po potwierdzeniu jej przyjęcia przez kolejny węzeł/odbiorcę. Koszt: wydajność (zapis na dysk, replikacja) i miejsce.\n\nSemantyki dostarczania:\n- **At-most-once** — wiadomość może zginąć, ale nigdy nie będzie zduplikowana (ack przed przetworzeniem, brak retry).\n- **At-least-once** — wiadomość nie zginie, ale może przyjść wielokrotnie (ack po przetworzeniu, retry). **Standard w praktyce** — wymaga idempotentnych konsumentów.\n- **Exactly-once** — w systemach rozproszonych end-to-end praktycznie nieosiągalne ogólnie; Kafka oferuje exactly-once **w obrębie Kafki** (idempotent producer + transakcje read-process-write). Na zewnątrz osiągasz *effectively-once* przez at-least-once + idempotencję/deduplikację.\n\nKonfiguracje: RabbitMQ — durable queues, persistent messages, **publisher confirms** + manual consumer acks; Kafka — `acks=all`, `min.insync.replicas`, replication factor ≥3, `enable.idempotence`; SQS — wiadomości replikowane między AZ, at-least-once (standard) / deduplikacja (FIFO).",
+      "followUps": [
+        "Dlaczego exactly-once jest tak trudne?",
+        "Jak skonfigurujesz Kafkę, żeby nie tracić wiadomości?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Guaranteed Delivery",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/GuaranteedMessaging.html"
+        },
+        {
+          "title": "Kafka: Message delivery semantics",
+          "url": "https://kafka.apache.org/documentation/#semantics"
+        },
+        {
+          "title": "RabbitMQ: Consumer Acknowledgements and Publisher Confirms",
+          "url": "https://www.rabbitmq.com/docs/confirms"
+        }
+      ],
+      "tags": [
+        "eip",
+        "reliability",
+        "delivery-semantics"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4"
+    },
+    {
+      "id": "arch-eip-dual-write-outbox",
+      "level": "senior",
+      "question": "Czym jest problem dual write i jak rozwiązuje go Transactional Outbox? Jak to się ma do EIP?",
+      "questionEn": "What is the dual-write problem and how does the Transactional Outbox solve it? How does it relate to EIP?",
+      "answer": "**Dual write**: serwis musi w jednym use case zapisać stan w bazie **i** wysłać wiadomość do brokera. Bez rozproszonej transakcji (2PC, której brokery i bazy zwykle nie wspierają lub jest kosztowna) zawsze jest okno awarii: zapis w DB się udał, publikacja nie (utracony event) albo odwrotnie (fantomowy event dla wycofanej transakcji).\n\n**Transactional Outbox**: w tej samej lokalnej transakcji DB zapisujesz zmianę stanu **oraz** rekord wiadomości do tabeli `outbox`. Osobny **message relay** odczytuje outbox i publikuje do brokera, oznaczając wysłane wpisy. Dwie implementacje relay: **polling publisher** (okresowe SELECT ... FOR UPDATE SKIP LOCKED) lub **transaction log tailing / CDC** (Debezium czyta WAL/binlog, Outbox Event Router kieruje do topiców). Gwarancja: **at-least-once** → konsumenci muszą być idempotentni. Kolejność: publikuj w kolejności wstawienia per agregat.\n\nZwiązek z EIP: to nowoczesna realizacja **Transactional Client** + **Guaranteed Delivery** + **Channel Adapter** (CDC jako adapter bazy do kanału). Lustrzany wzorzec po stronie odbiorcy: **inbox / Idempotent Receiver** (tabela przetworzonych ID w tej samej transakcji co efekt biznesowy).",
+      "example": "```sql\nBEGIN;\nUPDATE orders SET status='placed', version=version+1 WHERE id=$1 AND version=$2;\nINSERT INTO outbox(id, aggregate_type, aggregate_id, type, payload) VALUES (gen_random_uuid(), 'Order', $1, 'OrderPlaced', $3);\nCOMMIT;\n-- relay: SELECT * FROM outbox WHERE published_at IS NULL ORDER BY seq LIMIT 100 FOR UPDATE SKIP LOCKED;\n```",
+      "followUps": [
+        "Polling czy CDC — kiedy co?",
+        "Jak sprzątać tabelę outbox?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Transactional Outbox",
+          "url": "https://microservices.io/patterns/data/transactional-outbox.html"
+        },
+        {
+          "title": "Debezium: Outbox Event Router",
+          "url": "https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html"
+        },
+        {
+          "title": "EIP: Transactional Client",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/TransactionalClient.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "outbox",
+        "reliability",
+        "microservices"
+      ],
+      "source": "microservices.io; Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 10"
+    },
+    {
+      "id": "arch-eip-channel-adapter",
+      "level": "mid",
+      "question": "Czym jest Channel Adapter i podaj nowoczesne przykłady.",
+      "questionEn": "What is a Channel Adapter? Give modern examples.",
+      "answer": "**Channel Adapter** łączy z systemem messagingowym aplikację, która **sama nie umie z nim rozmawiać** (legacy, SaaS, baza danych, system plików). Adapter działa jak klient messagingu w imieniu aplikacji: nasłuchuje zdarzeń/zmian w aplikacji (lub ją odpytuje) i publikuje wiadomości do kanału, albo odbiera wiadomości i wywołuje API aplikacji.\n\nRodzaje wg miejsca podłączenia: **UI adapter** (scraping — ostateczność), **business logic adapter** (wywołuje API aplikacji — najlepszy), **database adapter** (triggery, CDC — dane bez logiki biznesowej, ryzyko coupling do schematu).\n\nNowoczesne przykłady:\n- **Kafka Connect** source/sink connectors (JDBC, S3, Elasticsearch), **Debezium** (CDC z PostgreSQL/MySQL),\n- **AWS EventBridge** partner event sources / API destinations, **EventBridge Pipes** (SQS/DynamoDB Streams → target),\n- komponenty **Apache Camel** (file, ftp, http, jms…),\n- webhook receiver tłumaczący webhook SaaS (Stripe, GitHub) na wiadomość w kolejce.\n\nCzęsto łączony z **Message Translator**, by nie wpuszczać do kanału wewnętrznego formatu legacy (analogia do ACL w DDD).",
+      "followUps": [
+        "Jakie ryzyka niesie database adapter (CDC) jako źródło eventów?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Channel Adapter",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/ChannelAdapter.html"
+        },
+        {
+          "title": "AWS EventBridge Pipes",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html"
+        },
+        {
+          "title": "Apache Camel: Enterprise Integration Patterns",
+          "url": "https://camel.apache.org/components/latest/eips/enterprise-integration-patterns.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "channels",
+        "integration",
+        "cdc"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4"
+    },
+    {
+      "id": "arch-eip-messaging-bridge",
+      "level": "senior",
+      "question": "Czym jest Messaging Bridge i kiedy jest potrzebny?",
+      "questionEn": "What is a Messaging Bridge and when is it needed?",
+      "answer": "**Messaging Bridge** łączy **dwa różne systemy messagingowe** (np. dwa brokery różnych dostawców lub dwie instancje w różnych centrach danych/chmurach), tak by wiadomość wysłana do kanału w jednym była dostępna w odpowiadającym kanale drugiego. Bridge to zestaw channel adapterów: konsumuje z kanału A i publikuje do kanału B (często 1:1 per kanał).\n\nKiedy potrzebny: fuzje firm z różnymi brokerami (IBM MQ ↔ RabbitMQ), migracja z jednego brokera na drugi (stopniowe przenoszenie producentów i konsumentów), hybrydowa chmura (on-prem ↔ AWS), replikacja między regionami.\n\nNowoczesne przykłady: **Kafka MirrorMaker 2** / Confluent Cluster Linking (Kafka ↔ Kafka), **RabbitMQ Shovel/Federation**, Kafka Connect z konektorami JMS/MQ, EventBridge cross-account/cross-region event buses. Trade-offy: dodatkowe opóźnienie, potencjalne duplikaty (at-least-once przez most), mapowanie nagłówków/semantyk (różne gwarancje kolejności, TTL), monitoring lagu.",
+      "followUps": [
+        "Jak użyłbyś bridge'a do migracji z RabbitMQ na Kafkę?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Messaging Bridge",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessagingBridge.html"
+        },
+        {
+          "title": "Apache Kafka documentation",
+          "url": "https://kafka.apache.org/documentation/"
+        }
+      ],
+      "tags": [
+        "eip",
+        "channels",
+        "migration"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4"
+    },
+    {
+      "id": "arch-eip-message-bus",
+      "level": "mid",
+      "question": "Czym jest Message Bus w EIP i jak różni się od Message Broker?",
+      "questionEn": "What is a Message Bus in EIP and how does it differ from a Message Broker?",
+      "answer": "**Message Bus** to architektura, w której wiele aplikacji komunikuje się przez **wspólną infrastrukturę messagingową** z ustalonymi elementami: wspólnym zestawem kanałów (np. per typ danych), **canonical data model** (wspólny format) i wspólnym zestawem komend/eventów. Każda aplikacja podłącza się adapterem i może zostać dodana/usunięta bez wpływu na inne — analogia do magistrali sprzętowej (PCI). To fundament idei ESB i dzisiejszych **event busów** (EventBridge, Kafka jako „central nervous system”).\n\n**Message Broker** (z rozdziału o routingu) to **centralny komponent przyjmujący wiadomości z wielu źródeł i kierujący je do właściwych odbiorców**, zawierający logikę routingu i często transformacji — wzorzec hub-and-spoke. Oddziela nadawców od odbiorców kosztem centralizacji.\n\nRóżnica: Bus = **wspólna konwencja/szkielet** (kanały + format + adaptery), Broker = **centralny router z logiką**. W praktyce „broker” w mowie potocznej (RabbitMQ, Kafka) to oprogramowanie messagingowe — warto to rozróżnić od wzorca. Uwaga na ryzyko: centralny broker z dużą logiką biznesową staje się „smart pipe” — microservices preferują *smart endpoints, dumb pipes*.",
+      "followUps": [
+        "Czym jest „smart endpoints, dumb pipes”?",
+        "Czy EventBridge to message bus czy broker?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Bus",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageBus.html"
+        },
+        {
+          "title": "EIP: Message Broker",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageBroker.html"
+        },
+        {
+          "title": "Martin Fowler & James Lewis: Microservices",
+          "url": "https://martinfowler.com/articles/microservices.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "architecture",
+        "esb"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 4 i 7"
+    },
+    {
+      "id": "arch-eip-smart-endpoints-dumb-pipes",
+      "level": "senior",
+      "question": "Jak EIP i era ESB mają się do zasady „smart endpoints, dumb pipes” w mikroserwisach?",
+      "questionEn": "How do EIP and the ESB era relate to the 'smart endpoints, dumb pipes' principle in microservices?",
+      "answer": "W latach 2000. wzorce EIP często implementowano w **ESB** (Enterprise Service Bus — Mule, IBM, TIBCO, BizTalk) — centralnej platformie, która realizowała routing, transformacje, orkiestrację i coraz więcej **logiki biznesowej**. Problem: ESB stawał się wąskim gardłem organizacyjnym (zespół integracji jako bramka zmian), single point of failure i miejscem ukrytej logiki biznesowej rozproszonej poza serwisami.\n\nMikroserwisy (Lewis & Fowler) odpowiadają: **smart endpoints, dumb pipes** — infrastruktura messagingowa ma tylko niezawodnie przenosić wiadomości (Kafka, RabbitMQ, SQS), a logika (transformacje, routing biznesowy, orkiestracja) żyje w serwisach należących do zespołów domenowych.\n\nWażne: **wzorce EIP nadal obowiązują** — zmieniło się tylko *gdzie* są implementowane. Content-based routing to filtr subskrypcji SNS/EventBridge lub kod w konsumencie; aggregator to Kafka Streams lub stan w serwisie; process manager to Temporal/Step Functions należące do zespołu. Seniorska odpowiedź: niektóre „inteligentne” funkcje w pipes są OK, jeśli są **konfigurowalne i bez logiki biznesowej** (filtry po atrybutach, DLQ, retry, schema validation).",
+      "followUps": [
+        "Jakie funkcje infrastruktury messagingowej uważasz za akceptowalne w „dumb pipe”?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler & James Lewis: Microservices",
+          "url": "https://martinfowler.com/articles/microservices.html"
+        },
+        {
+          "title": "EIP: Message Bus",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageBus.html"
+        },
+        {
+          "title": "AWS EventBridge: What is EventBridge",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "microservices",
+        "esb",
+        "architecture"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf); Lewis & Fowler, Microservices"
+    },
+    {
+      "id": "arch-eip-queue-vs-log",
+      "level": "senior",
+      "question": "Czym różni się model kolejki (RabbitMQ/SQS) od modelu logu (Kafka) w kontekście wzorców EIP?",
+      "questionEn": "How does the queue model (RabbitMQ/SQS) differ from the log model (Kafka) in terms of EIP patterns?",
+      "answer": "**Kolejka (RabbitMQ, SQS, Service Bus)**: wiadomość jest **usuwana po potwierdzeniu**; broker śledzi stan każdej wiadomości (in-flight, ack, redelivery). Naturalnie realizuje Point-to-Point z Competing Consumers, per-message ack/nack, DLQ, TTL, priorytety, opóźnienia, selective consumer (routing keys). Brak odtwarzania historii.\n\n**Log (Kafka, Kinesis, Pulsar)**: wiadomości są **dopisywane do partycjonowanego, trwałego logu** i przechowywane przez czas retencji niezależnie od konsumpcji; konsument śledzi tylko **offset**. Konsekwencje:\n- **Publish-Subscribe + Durable Subscriber za darmo** (każda consumer group ma swój offset), możliwy **replay** (nowe projekcje, naprawa bugów) — log jako Message Store.\n- **Kolejność per partycja**, równoległość ograniczona liczbą partycji (competing consumers = partycje w grupie).\n- Brak per-message ack: jedna problematyczna wiadomość blokuje partycję; DLQ, retry z opóźnieniem, TTL trzeba budować samemu.\n- **Log compaction** — ostatnia wartość per klucz (jak tabela).\n\nDobór: kolejka dla **zadań/komend** z indywidualną obsługą błędów; log dla **strumieni eventów**, wielu niezależnych konsumentów, event sourcingu/analityki i wysokiej przepustowości.",
+      "followUps": [
+        "Jak zaimplementujesz opóźnione ponowienie w Kafce?",
+        "Kiedy RabbitMQ Streams lub SQS FIFO wystarczą?"
+      ],
+      "links": [
+        {
+          "title": "Apache Kafka documentation",
+          "url": "https://kafka.apache.org/documentation/"
+        },
+        {
+          "title": "RabbitMQ: Consumers",
+          "url": "https://www.rabbitmq.com/docs/consumers"
+        },
+        {
+          "title": "Confluent: Kafka consumer design",
+          "url": "https://docs.confluent.io/kafka/design/consumer-design.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "kafka",
+        "rabbitmq",
+        "sqs"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf); dokumentacja Kafka/RabbitMQ"
+    },
+    {
+      "id": "arch-eip-async-rpc-tradeoffs",
+      "level": "mid",
+      "question": "Dlaczego Hohpe ostrzega przed traktowaniem zdalnych wywołań jak lokalnych? Jakie są „fallacies” RPC?",
+      "questionEn": "Why does Hohpe warn against treating remote calls like local ones? What are the RPC fallacies?",
+      "answer": "W stylu **Remote Procedure Invocation** łatwo zapomnieć, że wywołanie przez sieć to coś zupełnie innego niż wywołanie funkcji w procesie. Książka (i słynne *Fallacies of Distributed Computing*) wskazuje problemy:\n- **Latencja** — wywołanie jest o rzędy wielkości wolniejsze; „chatty” interfejsy (wiele małych wywołań) zabijają wydajność.\n- **Częściowe awarie** — odbiorca może być niedostępny, wolny albo wykonać operację i nie odpowiedzieć (nie wiesz, czy się udało → potrzeba idempotencji).\n- **Temporal coupling** — obie strony muszą działać jednocześnie; awarie kaskadują (łańcuch synchronicznych wywołań = mnożenie się niedostępności).\n- **Sieć nie jest bezpieczna, topologia się zmienia, przepustowość nie jest nieskończona**.\n\nMessaging nie znosi tych problemów, ale **czyni je jawnymi** (asynchroniczność, kolejki, retry, korelacja). Gdy RPC jest potrzebne: timeouty, retry z backoffem, circuit breaker, bulkhead, idempotency keys, coarse-grained API. Esej Hohpe'a o kawiarni Starbucks to świetna ilustracja asynchronicznej, korelowanej współpracy bez 2PC.",
+      "followUps": [
+        "Jak opisałbyś przykład kawiarni Starbucks Hohpe'a?",
+        "Jak chronisz się przed kaskadowymi awariami w RPC?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Remote Procedure Invocation",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/EncapsulatedSynchronousIntegration.html"
+        },
+        {
+          "title": "Gregor Hohpe: Your Coffee Shop Doesn't Use Two-Phase Commit",
+          "url": "https://www.enterpriseintegrationpatterns.com/ramblings/18_starbucks.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "rpc",
+        "distributed-systems"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 2"
+    },
+    {
+      "id": "arch-eip-starbucks",
+      "level": "senior",
+      "question": "Czego uczy esej Hohpe'a „Your Coffee Shop Doesn't Use Two-Phase Commit”?",
+      "questionEn": "What does Hohpe's essay 'Your Coffee Shop Doesn't Use Two-Phase Commit' teach?",
+      "answer": "Esej używa kawiarni jako metafory systemu asynchronicznego: kasjer przyjmuje zamówienie i płatność, wpisuje je na kubek i przekazuje do baristy przez „kolejkę” kubków, po czym od razu obsługuje kolejnego klienta. Barista przygotowuje napoje w swoim tempie, niekoniecznie w kolejności.\n\nWnioski integracyjne:\n- **Asynchroniczność dla przepustowości** — kasjer nie czeka na baristę (nie blokuje się na synchronicznym wywołaniu).\n- **Correlation** — imię/zamówienie na kubku to correlation identifier łączący płatność z napojem, mimo że napoje wychodzą w innej kolejności.\n- **Obsługa wyjątków bez 2PC**: zamiast rozproszonej transakcji stosuje się **write-off** (wyrzuć napój, gdy coś poszło nie tak), **retry** (zrób jeszcze raz), **compensating action** (zwrot pieniędzy). Biznes świadomie akceptuje pewne straty, bo koszt koordynacji (2PC) byłby wyższy — i zmniejszyłby przepustowość.\n- **Conversation patterns** — interakcja między uczestnikami ma swój protokół (np. timeout, gdy klient nie odbiera).\n\nNa rozmowie: argument za sagami, eventual consistency i kompensacjami zamiast distributed transactions.",
+      "followUps": [
+        "Jak przełożysz te strategie (write-off, retry, compensation) na system zamówień e-commerce?"
+      ],
+      "links": [
+        {
+          "title": "Gregor Hohpe: Your Coffee Shop Doesn't Use Two-Phase Commit",
+          "url": "https://www.enterpriseintegrationpatterns.com/ramblings/18_starbucks.html"
+        },
+        {
+          "title": "EIP: Conversation Patterns",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/conversation/"
+        },
+        {
+          "title": "Azure Architecture: Compensating Transaction pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction"
+        }
+      ],
+      "tags": [
+        "eip",
+        "distributed-transactions",
+        "saga"
+      ],
+      "source": "Gregor Hohpe, Your Coffee Shop Doesn't Use Two-Phase Commit (2005)"
+    },
+    {
+      "id": "arch-eip-modern-mapping-channels",
+      "level": "mid",
+      "question": "Jak zmapujesz wzorce kanałów EIP na AWS (SQS, SNS, EventBridge)?",
+      "questionEn": "How would you map EIP channel patterns to AWS (SQS, SNS, EventBridge)?",
+      "answer": "- **Point-to-Point Channel** → **SQS** queue (standard: at-least-once, best-effort ordering; FIFO: kolejność per `MessageGroupId`, deduplikacja).\n- **Publish-Subscribe Channel** → **SNS** topic (fan-out do SQS, Lambda, HTTP), **EventBridge** event bus.\n- **Durable Subscriber** → SNS → **SQS per subskrybent** (wiadomości czekają, gdy konsument nie działa).\n- **Selective Consumer / Message Filter** → **SNS subscription filter policies**, **EventBridge rules** (event patterns).\n- **Content-Based Router** → EventBridge rules kierujące do różnych targetów.\n- **Dead Letter Channel** → **SQS DLQ** z redrive policy; DLQ dla subskrypcji SNS i targetów EventBridge.\n- **Message Expiration** → SQS `MessageRetentionPeriod`, EventBridge retry policy z maximum event age.\n- **Channel Adapter / Messaging Bridge** → EventBridge **Pipes**, partner event sources, API destinations.\n- **Message Store / replay** → EventBridge **Archive & Replay**.\n- **Process Manager** → **Step Functions**.\n- **Datatype Channel / Format Indicator** → `detail-type` + **Schema Registry** w EventBridge.\n\nWarto zaznaczyć różnice: SNS nie przechowuje wiadomości (stąd SNS+SQS), EventBridge ma bogatsze filtrowanie i transformacje inputu, ale niższe limity przepustowości niż Kinesis/Kafka.",
+      "followUps": [
+        "SNS+SQS czy EventBridge — kiedy co wybierasz?"
+      ],
+      "links": [
+        {
+          "title": "AWS SNS: Fanout to SQS",
+          "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html"
+        },
+        {
+          "title": "AWS EventBridge: What is EventBridge",
+          "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html"
+        },
+        {
+          "title": "AWS SQS: Dead-letter queues",
+          "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "aws",
+        "sqs",
+        "sns",
+        "eventbridge"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf); dokumentacja AWS"
+    },
+    {
+      "id": "arch-eip-channel-design",
+      "level": "senior",
+      "question": "Jak projektujesz kanały (nazewnictwo, granulacja, własność) w systemie event-driven?",
+      "questionEn": "How do you design channels (naming, granularity, ownership) in an event-driven system?",
+      "answer": "Hohpe i Woolf podkreślają, że **projekt kanałów to projekt interfejsu systemu** — kanały są zwykle statyczne, a ich zestaw definiuje, kto z kim może rozmawiać.\n\nDecyzje, które podejmuję:\n- **Granulacja**: kanał per typ danych (Datatype Channel) vs per agregat/strumień (z kolejnością per klucz) vs jeden „bus” z filtrowaniem (EventBridge). Kompromis między liczbą kanałów, kolejnością i złożonością konsumentów.\n- **Własność**: kanał eventów należy do **producenta** (bounded context publikujący integration events), kanał komend — do **konsumenta** (serwis przyjmujący zadania). Właściciel odpowiada za schemat i kompatybilność.\n- **Nazewnictwo**: `<domena>.<kontekst>.<typ>.<wersja>`, np. `sales.orders.order-placed.v1`; odróżnianie eventów od komend; środowisko poza nazwą (osobne klastry/konta).\n- **Schemat i kontrakt**: schema registry, reguły kompatybilności, dokumentacja (AsyncAPI), katalog eventów.\n- **Konfiguracja niezawodności**: retencja, partycje (klucz partycjonowania = ID agregatu), DLQ, ACL/uprawnienia.\n- **Separacja ruchu**: osobne kanały dla ruchu o różnych SLA/priorytetach (zamiast priorytetów w jednej kolejce).\n\nPułapki: kanał per konsument tworzony przez producenta (coupling), „god topic” ze wszystkim, brak właściciela schematów.",
+      "followUps": [
+        "Jak dokumentujesz kanały (AsyncAPI, katalog eventów)?",
+        "Ile partycji dla topicu i jak to zmieniać?"
+      ],
+      "links": [
+        {
+          "title": "EIP: Message Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/MessageChannel.html"
+        },
+        {
+          "title": "EIP: Datatype Channel",
+          "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/DatatypeChannel.html"
+        },
+        {
+          "title": "Confluent Schema Registry",
+          "url": "https://docs.confluent.io/platform/current/schema-registry/index.html"
+        }
+      ],
+      "tags": [
+        "eip",
+        "channels",
+        "design",
+        "kafka"
+      ],
+      "source": "Enterprise Integration Patterns (Hohpe, Woolf), rozdz. 3–4"
+    }
+  ]
+}

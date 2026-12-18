@@ -1,0 +1,194 @@
+{
+  "domain": "backend",
+  "category": "Cache",
+  "categorySlug": "caching",
+  "questions": [
+    {
+      "id": "be-cache-why-where",
+      "level": "junior",
+      "question": "Czym jest cache, gdzie można cache'ować w aplikacji webowej i jakie są ryzyka?",
+      "questionEn": "What is caching, where can you cache in a web application and what are the risks?",
+      "answer": "Cache przechowuje wynik kosztownej operacji (zapytanie do bazy, wywołanie API, render) bliżej konsumenta, by kolejne odczyty były szybsze i odciążały źródło.\n\nWarstwy: **przeglądarka** (HTTP cache), **CDN/edge** (statyki, publiczne odpowiedzi API), **reverse proxy** (Nginx, Varnish), **cache aplikacji in-memory** (Map/LRU w procesie – najszybszy, ale per instancja i niespójny między nimi), **cache rozproszony** (Redis, Memcached – współdzielony przez instancje), cache w bazie (buffer pool, materialized views).\n\nRyzyka: **nieaktualne dane** (stale), trudna **invalidacja**, wyciek danych między użytkownikami (cache'owanie spersonalizowanych odpowiedzi pod wspólnym kluczem), **cache stampede**, cold start po restarcie, dodatkowa infrastruktura i złożoność. Cache powinien być optymalizacją – system musi działać (wolniej) bez niego.",
+      "followUps": [
+        "Kiedy cache in-memory w procesie jest lepszy niż Redis?",
+        "Jak mierzyć skuteczność cache (hit ratio)?"
+      ],
+      "links": [
+        {
+          "title": "AWS: Caching best practices",
+          "url": "https://aws.amazon.com/caching/best-practices/"
+        },
+        {
+          "title": "MDN: HTTP caching",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching"
+        }
+      ],
+      "tags": [
+        "caching",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-cache-strategies",
+      "level": "mid",
+      "question": "Porównaj strategie cache: cache-aside, read-through, write-through, write-behind (write-back).",
+      "questionEn": "Compare caching strategies: cache-aside, read-through, write-through, write-behind (write-back).",
+      "answer": "- **Cache-aside (lazy loading)** – aplikacja najpierw pyta cache; przy miss czyta z bazy i zapisuje do cache. Przy zapisie aktualizuje bazę i **usuwa** (invaliduje) klucz. Najpopularniejsza; cache zawiera tylko to, co czytane; awaria cache = wolniej, ale działa. Wady: pierwszy odczyt zawsze wolny, okno niespójności.\n- **Read-through** – jak cache-aside, ale logikę ładowania ma sama warstwa cache (biblioteka/provider), aplikacja rozmawia tylko z cache.\n- **Write-through** – zapis idzie przez cache do bazy synchronicznie; cache zawsze aktualny dla zapisanych danych, ale wolniejsze zapisy i cache pełen danych, których nikt nie czyta (łączyć z TTL).\n- **Write-behind (write-back)** – zapis trafia do cache, a do bazy asynchronicznie (batchami). Bardzo szybkie zapisy, absorbowanie szczytów; ryzyko **utraty danych** przy awarii cache i złożona spójność.\n- **Refresh-ahead** – odświeżanie gorących kluczy przed wygaśnięciem.\n\nDlaczego przy cache-aside *usuwamy* klucz zamiast go aktualizować: dwa równoległe zapisy mogą zapisać do cache wartości w złej kolejności; delete jest bezpieczniejszy (choć wciąż istnieją rzadkie wyścigi z równoległym odczytem – stąd TTL jako siatka bezpieczeństwa).",
+      "example": "```ts\nasync function getProduct(id: string): Promise<Product> {\n  const key = `product:v1:${id}`;\n  const cached = await redis.get(key);\n  if (cached) return JSON.parse(cached);\n\n  const product = await db.products.findById(id);\n  await redis.set(key, JSON.stringify(product), 'EX', 300 + Math.floor(Math.random() * 60)); // TTL + jitter\n  return product;\n}\n\nasync function updateProduct(id: string, data: Partial<Product>) {\n  await db.products.update(id, data);\n  await redis.del(`product:v1:${id}`);   // invalidate, nie set\n}\n```",
+      "followUps": [
+        "Dlaczego przy zapisie lepiej usunąć klucz niż go nadpisać?",
+        "Kiedy write-behind jest akceptowalny?"
+      ],
+      "links": [
+        {
+          "title": "AWS ElastiCache: Caching strategies",
+          "url": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html"
+        },
+        {
+          "title": "Azure: Cache-Aside pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside"
+        }
+      ],
+      "tags": [
+        "caching",
+        "redis",
+        "patterns"
+      ]
+    },
+    {
+      "id": "be-cache-invalidation",
+      "level": "mid",
+      "question": "Jak podejść do invalidacji cache? Dlaczego mówi się, że to jeden z dwóch najtrudniejszych problemów informatyki?",
+      "questionEn": "How do you approach cache invalidation? Why is it called one of the two hard problems in computer science?",
+      "answer": "Trudność: dane w cache są kopią, a źródło zmienia się niezależnie – trzeba wiedzieć, *które* klucze zależą od zmienionych danych (np. produkt występuje w 50 listach, wynikach wyszukiwania i stronie kategorii), a wszystko dzieje się współbieżnie i w systemie rozproszonym (wiele instancji, wiele warstw cache).\n\nStrategie:\n- **TTL** – najprostsza; akceptujemy maksymalny czas nieaktualności. Zawsze ustawiaj TTL jako siatkę bezpieczeństwa, nawet przy aktywnej invalidacji.\n- **Explicit invalidation** przy zapisie (delete klucza), ewentualnie z **eventami** (zapis publikuje event, konsumenci czyszczą swoje cache – także lokalne in-memory na każdej instancji przez pub/sub).\n- **Versioned keys** – klucz zawiera wersję (`product:42:v17` lub globalny namespace version); zmiana wersji „unieważnia” wszystko bez kasowania, stare klucze wygasają z TTL.\n- **Tagi/zależności** – klucz otagowany zbiorem encji; invalidacja po tagu (CDN-y wspierają surrogate keys).\n- **CDC** – invalidacja sterowana zmianami w bazie (Debezium), niezależnie od ścieżki zapisu.\n\nKluczowe pytanie biznesowe: jak bardzo nieaktualne dane możemy pokazać? Ceny w koszyku – wcale; liczba wyświetleń – minuty.",
+      "followUps": [
+        "Jak invalidować lokalne cache in-memory na 20 instancjach?",
+        "Jak działa invalidacja po tagach w CDN?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Two Hard Things",
+          "url": "https://martinfowler.com/bliki/TwoHardThings.html"
+        },
+        {
+          "title": "AWS Builders' Library: Caching challenges and strategies",
+          "url": "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/"
+        }
+      ],
+      "tags": [
+        "caching",
+        "invalidation"
+      ]
+    },
+    {
+      "id": "be-cache-stampede",
+      "level": "senior",
+      "question": "Czym jest cache stampede (thundering herd) i jak mu zapobiegać?",
+      "questionEn": "What is a cache stampede (thundering herd) and how do you prevent it?",
+      "answer": "Gdy popularny klucz wygasa (lub cache jest zimny po restarcie), setki równoległych żądań jednocześnie dostają miss i wszystkie uderzają do bazy, by przeliczyć tę samą wartość – baza się przeciąża, odpowiedzi zwalniają, kolejne klucze wygasają... kaskada.\n\nTechniki:\n- **Request coalescing / single flight** – tylko jedno żądanie przelicza wartość, pozostałe czekają na jego wynik (w procesie: mapa Promise'ów; rozproszenie: lock w Redis `SET NX PX`).\n- **Stale-while-revalidate** – trzymaj wartość dłużej niż jej „świeżość”; po upływie soft TTL serwuj starą wartość i odśwież ją w tle (jednym żądaniem).\n- **Probabilistic early expiration** (XFetch) – każde żądanie z pewnym, rosnącym przy końcu TTL prawdopodobieństwem odświeża wcześniej.\n- **TTL jitter** – losowy rozrzut TTL, by klucze nie wygasały jednocześnie (np. po masowym rozgrzaniu cache).\n- **Pre-warming** gorących kluczy przed deployem/startem, refresh-ahead dla znanych hot keys.\n- Po stronie bazy: limity współbieżności, circuit breaker, load shedding.",
+      "example": "```ts\nconst inflight = new Map<string, Promise<unknown>>();\n\nasync function singleFlight<T>(key: string, load: () => Promise<T>): Promise<T> {\n  const existing = inflight.get(key);\n  if (existing) return existing as Promise<T>;\n  const p = load().finally(() => inflight.delete(key));\n  inflight.set(key, p);\n  return p;\n}\n\n// użycie: tylko jedno zapytanie do DB na klucz na instancję\nconst value = await singleFlight(`product:${id}`, () => loadAndCache(id));\n```",
+      "followUps": [
+        "Jak zaimplementować single flight między wieloma instancjami?",
+        "Na czym polega probabilistic early expiration?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Cache stampede",
+          "url": "https://en.wikipedia.org/wiki/Cache_stampede"
+        },
+        {
+          "title": "web.dev: Keeping things fresh with stale-while-revalidate",
+          "url": "https://web.dev/articles/stale-while-revalidate"
+        },
+        {
+          "title": "AWS Builders' Library: Caching challenges and strategies",
+          "url": "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/"
+        }
+      ],
+      "tags": [
+        "caching",
+        "stampede",
+        "reliability"
+      ]
+    },
+    {
+      "id": "be-cache-cdn",
+      "level": "mid",
+      "question": "Jak działa CDN i co można przez niego cache'ować w przypadku API?",
+      "questionEn": "How does a CDN work and what can you cache through it for an API?",
+      "answer": "CDN to sieć serwerów brzegowych (edge/PoP) blisko użytkowników. Żądanie trafia do najbliższego PoP; przy hicie odpowiedź jest zwracana od razu, przy missie PoP pobiera ją z **origin** i zapamiętuje zgodnie z nagłówkami (`Cache-Control: s-maxage`, `Surrogate-Control`). Zyski: niższa latencja, odciążenie origin, ochrona przed DDoS, terminacja TLS.\n\nDla API: publiczne, niespersonalizowane odpowiedzi GET (katalog produktów, konfiguracja, kursy walut) z krótkim TTL i `stale-while-revalidate`/`stale-if-error`. Kluczowa jest **cache key** – domyślnie URL; nagłówek `Vary` lub konfiguracja CDN określają, czym jeszcze różnią się warianty (język, waluta). Nigdy nie cache'uj w CDN odpowiedzi zależnych od `Authorization`/cookies bez odpowiedniego klucza – klasyczny wyciek danych jednego użytkownika do innych.\n\nInvalidacja: purge po URL, po tagach (surrogate keys) lub wersjonowanie URL-i (fingerprinting plików statycznych: `app.3f9a1c.js` z `max-age=31536000, immutable`).",
+      "followUps": [
+        "Dlaczego statyczne assety mają hash w nazwie?",
+        "Jak uniknąć cache'owania spersonalizowanej odpowiedzi w CDN?"
+      ],
+      "links": [
+        {
+          "title": "Cloudflare Docs: Cache-Control",
+          "url": "https://developers.cloudflare.com/cache/concepts/cache-control/"
+        },
+        {
+          "title": "MDN: Cache-Control",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control"
+        }
+      ],
+      "tags": [
+        "cdn",
+        "caching",
+        "http"
+      ]
+    },
+    {
+      "id": "be-cache-consistency-senior",
+      "level": "senior",
+      "question": "Masz cache-aside z Redisem i bazą z replikami. Użytkownicy zgłaszają, że po edycji czasem widzą stare dane przez kilka minut. Co może być przyczyną?",
+      "questionEn": "You use cache-aside with Redis and a database with replicas. Users report they sometimes see stale data for minutes after editing. What could be the cause?",
+      "answer": "Klasyczny wyścig: 1) żądanie A ma cache miss i czyta z **repliki** (lub z primary) starą wartość; 2) żądanie B zapisuje nową wartość do primary i usuwa klucz z cache; 3) A (wolniejsze) zapisuje do cache **starą** wartość, którą przeczytało przed zapisem B. Cache zawiera stare dane aż do wygaśnięcia TTL – stąd „kilka minut”. **Replication lag** dramatycznie zwiększa okno: nawet po invalidacji następny miss może przeczytać z repliki, która jeszcze nie ma zmiany, i zapisać to do cache.\n\nInne przyczyny: invalidacja nie obejmuje wszystkich kluczy zależnych (listy, agregaty), błąd przy `DEL` połknięty bez retry, cache lokalny in-memory na instancjach, CDN/HTTP cache przeglądarki, zapis z innej ścieżki (skrypt, inny serwis) bez invalidacji.\n\nRozwiązania: wypełnianie cache po missie danymi z **primary** (lub read-your-writes dla autora), **delayed double delete** (usuń przed i ponownie po kilkuset ms), wersjonowanie wartości (zapis do cache tylko jeśli wersja nowsza – skrypt Lua porównujący `version`), krótszy TTL dla danych edytowalnych, invalidacja przez CDC z bazy (po faktycznym commicie), lease'y jak w Memcached (Facebook „Scaling Memcache”). I metryki: ile odczytów było stale.",
+      "followUps": [
+        "Na czym polega mechanizm lease w Memcached?",
+        "Jak zapewnić read-your-writes autorowi zmiany?"
+      ],
+      "links": [
+        {
+          "title": "AWS Builders' Library: Caching challenges and strategies",
+          "url": "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/"
+        },
+        {
+          "title": "Azure: Cache-Aside pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside"
+        }
+      ],
+      "tags": [
+        "caching",
+        "consistency",
+        "replication",
+        "debugging"
+      ]
+    },
+    {
+      "id": "be-cache-ttl-eviction",
+      "level": "junior",
+      "question": "Czym jest TTL i polityki eviction (LRU, LFU)? Jak dobrać TTL?",
+      "questionEn": "What are TTL and eviction policies (LRU, LFU)? How do you choose a TTL?",
+      "answer": "**TTL** (time to live) – czas, po którym wpis wygasa. **Eviction** – co usunąć, gdy brakuje pamięci: **LRU** (least recently used – najdawniej używane), **LFU** (least frequently used – najrzadziej używane; lepsze, gdy są stałe „gorące” klucze i jednorazowe skany), FIFO, random, `volatile-ttl` (najbliższe wygaśnięcia).\n\nDobór TTL to kompromis: dłuższy = wyższy hit ratio i mniejsze obciążenie źródła, ale dłużej widoczne nieaktualne dane. Kryteria: jak często dane się zmieniają, jak bolesna jest nieaktualność dla biznesu, koszt przeliczenia, czy mamy aktywną invalidację (wtedy TTL może być dłuższy jako siatka bezpieczeństwa). Dodaj **jitter**, by uniknąć masowego wygasania. Monitoruj hit ratio, rozmiar pamięci i liczbę evictions – rosnące evictions oznaczają za mały cache.",
+      "followUps": [
+        "Kiedy LFU jest lepsze od LRU?",
+        "Co oznacza rosnąca liczba evictions w Redisie?"
+      ],
+      "links": [
+        {
+          "title": "Redis: Key eviction",
+          "url": "https://redis.io/docs/latest/develop/reference/eviction/"
+        },
+        {
+          "title": "AWS: Caching best practices",
+          "url": "https://aws.amazon.com/caching/best-practices/"
+        }
+      ],
+      "tags": [
+        "caching",
+        "ttl",
+        "eviction"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,386 @@
+{
+  "domain": "frontend",
+  "category": "Vue 3 i Nuxt",
+  "categorySlug": "vue",
+  "questions": [
+    {
+      "id": "fe-vue-ref-vs-reactive",
+      "level": "junior",
+      "question": "Czym różni się `ref` od `reactive` w Vue 3?",
+      "questionEn": "What is the difference between `ref` and `reactive` in Vue 3?",
+      "answer": "**`ref(value)`** opakowuje dowolną wartość (także prymityw) w obiekt z właściwością `.value`; odczyt/zapis `.value` jest śledzony. W szablonie refy najwyższego poziomu są automatycznie rozpakowywane (bez `.value`). Gdy wartością jest obiekt, jest on głęboko reaktywny (wewnętrznie przez `reactive`).\n\n**`reactive(obj)`** zwraca **Proxy** obiektu – reaktywny głęboko, bez `.value`. Ograniczenia: działa tylko dla obiektów (nie prymitywów); **nie można podmienić całego obiektu** (utrata reaktywności dla miejsc trzymających starą referencję); **destrukturyzacja i przekazanie właściwości do funkcji gubi reaktywność** (`const { count } = state` – zwykła liczba) – pomaga `toRefs`/`toRef`.\n\nDokumentacja Vue zaleca **`ref` jako główne API** do deklarowania stanu ze względu na mniej pułapek. Kompozycje (composables) zwyczajowo zwracają obiekt z refami, który można bezpiecznie destrukturyzować.",
+      "example": "```ts\nconst count = ref(0);\ncount.value++;\nconst state = reactive({ items: [] as string[] });\nstate.items.push(\"a\");\nconst { items } = toRefs(state); // zachowuje reaktywność\n```",
+      "followUps": [
+        "Dlaczego destrukturyzacja reactive gubi reaktywność?",
+        "Co robi toRefs?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity Fundamentals",
+          "url": "https://vuejs.org/guide/essentials/reactivity-fundamentals"
+        },
+        {
+          "title": "Vue docs: Reactivity API: Core",
+          "url": "https://vuejs.org/api/reactivity-core"
+        }
+      ],
+      "tags": [
+        "vue",
+        "reactivity"
+      ]
+    },
+    {
+      "id": "fe-vue-computed-vs-watch",
+      "level": "junior",
+      "question": "Czym różni się `computed` od `watch` i `watchEffect`?",
+      "questionEn": "What is the difference between `computed`, `watch` and `watchEffect`?",
+      "answer": "**`computed`** – wartość **pochodna**, deklaratywna, **cache'owana** (przeliczana leniwie tylko po zmianie zależności), powinna być czystą funkcją bez efektów ubocznych. Odpowiednik „derived state” – zamiast trzymać kopię w osobnym ref.\n\n**`watch(source, cb)`** – wykonuje **efekt uboczny** w reakcji na zmianę konkretnego źródła (ref, getter, tablica źródeł); dostęp do nowej i starej wartości; leniwy domyślnie (`immediate: true` żeby uruchomić od razu), `deep` dla zagnieżdżonych zmian, `flush: 'post'` by działać po aktualizacji DOM, `onCleanup`/`onWatcherCleanup` do anulowania (race conditions!). **`watchEffect(fn)`** – uruchamia się od razu i **automatycznie śledzi** wszystko, co odczytał – wygodne, ale mniej jawne.\n\nZasada: jeśli potrzebujesz *wartości* → `computed`; jeśli *zrobić coś* (fetch, zapis do localStorage, analityka, imperatywne API) → `watch`. Anty-wzorzec jak w React: watcher ustawiający inny ref, który można wyliczyć.",
+      "example": "```ts\nconst fullName = computed(() => `${first.value} ${last.value}`);\nwatch(userId, async (id, _old, onCleanup) => {\n  const ctrl = new AbortController();\n  onCleanup(() => ctrl.abort());\n  user.value = await fetchUser(id, ctrl.signal);\n});\n```",
+      "followUps": [
+        "Dlaczego computed nie powinien mieć efektów ubocznych?",
+        "watch vs watchEffect – kiedy który?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity API: Core",
+          "url": "https://vuejs.org/api/reactivity-core"
+        },
+        {
+          "title": "Vue docs: Reactivity Fundamentals",
+          "url": "https://vuejs.org/guide/essentials/reactivity-fundamentals"
+        }
+      ],
+      "tags": [
+        "vue",
+        "reactivity"
+      ]
+    },
+    {
+      "id": "fe-vue-composition-vs-options",
+      "level": "junior",
+      "question": "Czym Composition API różni się od Options API i dlaczego powstało?",
+      "questionEn": "How does the Composition API differ from the Options API and why was it created?",
+      "answer": "**Options API** organizuje kod komponentu wg **typu opcji**: `data`, `computed`, `methods`, `watch`, lifecycle hooks. Proste dla małych komponentów, ale logika jednej funkcjonalności rozkłada się po wielu opcjach, a współdzielenie logiki przez **mixiny** ma problemy (kolizje nazw, niejasne źródło właściwości, słabe typowanie).\n\n**Composition API** (`setup()` / `<script setup>`) organizuje kod wg **funkcjonalności**: reaktywne prymitywy (`ref`, `computed`, `watch`) i lifecycle (`onMounted`) używa się jak zwykłych funkcji. Korzyści: logikę można wyekstrahować do **composables** (odpowiednik custom hooków), lepsze **wnioskowanie typów TypeScript**, lepsza minifikacja, większa elastyczność. Vue 3 implementuje Options API na bazie Composition API.\n\nOptions API **nie jest przestarzałe** i obie mogą współistnieć. `<script setup>` to zalecany, zwięzły zapis w SFC (kompilator generuje `setup()`, makra `defineProps`, `defineEmits`, `defineModel`).",
+      "followUps": [
+        "Dlaczego mixiny są problematyczne?",
+        "Co robi kompilator z <script setup>?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Composition API FAQ",
+          "url": "https://vuejs.org/guide/extras/composition-api-faq"
+        },
+        {
+          "title": "Vue docs: Composables",
+          "url": "https://vuejs.org/guide/reusability/composables"
+        }
+      ],
+      "tags": [
+        "vue",
+        "composition-api"
+      ]
+    },
+    {
+      "id": "fe-vue-props-emits-vmodel",
+      "level": "junior",
+      "question": "Jak działa komunikacja rodzic–dziecko w Vue (props, emits, v-model)?",
+      "questionEn": "How does parent–child communication work in Vue (props, emits, v-model)?",
+      "answer": "**Props** płyną w dół i są **read-only** w dziecku (mutacja propsa daje ostrzeżenie – jednokierunkowy przepływ danych). Deklarowane przez `defineProps<{ title: string }>()`. **Emits** – dziecko informuje rodzica o zdarzeniach: `const emit = defineEmits<{ (e: 'save', id: number): void }>()`, rodzic nasłuchuje `@save=\"handler\"`.\n\n**`v-model`** na komponencie to cukier składniowy na prop `modelValue` + zdarzenie `update:modelValue`; można mieć wiele (`v-model:title`) i modyfikatory. Od Vue 3.4 makro **`defineModel()`** zwraca ref, który czyta prop i emituje update przy zapisie – najprostszy sposób na komponenty formularzowe.\n\nInne mechanizmy: **slots** (kompozycja treści, scoped slots przekazujące dane do rodzica), **provide/inject** dla głębokiego przekazywania (odpowiednik Context), **Pinia** dla stanu globalnego, `defineExpose` + template ref dla imperatywnego API.",
+      "example": "```vue\n<script setup lang=\"ts\">\nconst model = defineModel<string>({ required: true });\n</script>\n<template><input v-model=\"model\" /></template>\n<!-- rodzic: <TextField v-model=\"name\" /> -->\n```",
+      "followUps": [
+        "Czym są scoped slots?",
+        "Kiedy provide/inject zamiast props?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity Fundamentals",
+          "url": "https://vuejs.org/guide/essentials/reactivity-fundamentals"
+        }
+      ],
+      "tags": [
+        "vue",
+        "components"
+      ]
+    },
+    {
+      "id": "fe-vue-lifecycle-nexttick",
+      "level": "junior",
+      "question": "Jakie są hooki cyklu życia w Vue 3 i do czego służy `nextTick`?",
+      "questionEn": "What are Vue 3 lifecycle hooks and what is `nextTick` for?",
+      "answer": "W Composition API: `onBeforeMount`, **`onMounted`** (DOM dostępny – integracja z bibliotekami, pomiary, template refs), `onBeforeUpdate`, `onUpdated` (po re-renderze), `onBeforeUnmount`, **`onUnmounted`** (sprzątanie: listenery, timery, subskrypcje), `onErrorCaptured` (łapanie błędów potomków – odpowiednik error boundary), `onActivated`/`onDeactivated` (dla `<KeepAlive>`), `onServerPrefetch` (SSR). Kod w samym `setup` wykonuje się przed montowaniem (i na serwerze przy SSR – nie dotykaj tam `window`).\n\n**`nextTick()`**: Vue **batchuje** zmiany stanu i aktualizuje DOM asynchronicznie (w kolejce microtasków), więc zaraz po `count.value++` DOM jeszcze ma starą wartość. `await nextTick()` czeka na zakończenie aktualizacji DOM – np. by przewinąć do nowo dodanego elementu listy albo ustawić fokus na polu, które właśnie się pojawiło (`v-if`).",
+      "example": "```ts\nitems.value.push(newItem);\nawait nextTick();\nlistEl.value?.lastElementChild?.scrollIntoView();\n```",
+      "followUps": [
+        "Dlaczego Vue aktualizuje DOM asynchronicznie?",
+        "Gdzie sprzątać subskrypcje w composable?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        },
+        {
+          "title": "Vue docs: Reactivity API: Core",
+          "url": "https://vuejs.org/api/reactivity-core"
+        }
+      ],
+      "tags": [
+        "vue",
+        "lifecycle"
+      ]
+    },
+    {
+      "id": "fe-vue-v-if-v-show-keys",
+      "level": "junior",
+      "question": "Czym różni się `v-if` od `v-show` i dlaczego `key` w `v-for` jest ważny?",
+      "questionEn": "What is the difference between `v-if` and `v-show` and why does `key` matter in `v-for`?",
+      "answer": "**`v-if`** – warunkowe **renderowanie**: przy `false` element/komponent nie istnieje w DOM (komponent jest odmontowany, traci state, uruchamiają się hooki). Koszt przy przełączaniu, tani przy starcie, gdy warunek fałszywy. **`v-show`** – element zawsze renderowany, przełączane jest tylko `display: none`. Tani przy częstym przełączaniu (zakładki, dropdown), ale zawsze płacisz za początkowy render. `v-show` nie działa z `<template>` i `v-else`.\n\n**`key` w `v-for`** pełni tę samą rolę co w React: pozwala algorytmowi diff dopasować elementy po tożsamości, a nie pozycji. Bez stabilnego klucza Vue stosuje strategię „in-place patch” – przy zmianie kolejności state komponentów i inputów trafia do złych elementów. Używaj id z danych, nie indeksu. Zmiana `key` wymusza ponowne utworzenie komponentu (reset). Nie łącz `v-if` z `v-for` na tym samym elemencie (w Vue 3 `v-if` ma wyższy priorytet i nie widzi zmiennej pętli) – filtruj przez `computed` lub owiń `<template>`.",
+      "followUps": [
+        "Dlaczego nie łączyć v-if i v-for?",
+        "Kiedy v-show jest lepszy?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity Fundamentals",
+          "url": "https://vuejs.org/guide/essentials/reactivity-fundamentals"
+        }
+      ],
+      "tags": [
+        "vue",
+        "templates",
+        "rendering"
+      ]
+    },
+    {
+      "id": "fe-vue-reactivity-internals",
+      "level": "mid",
+      "question": "Jak działa system reaktywności Vue 3 od środka (Proxy, track, trigger)?",
+      "questionEn": "How does Vue 3's reactivity system work internally (Proxy, track, trigger)?",
+      "answer": "`reactive()` owija obiekt w **Proxy** z pułapkami `get`/`set`/`deleteProperty`/`has`/`ownKeys`. Mechanizm:\n1. **Aktywny efekt** – gdy wykonuje się *effect* (render komponentu, `computed`, `watch`), Vue ustawia go jako bieżącego subskrybenta.\n2. **track** – pułapka `get` rejestruje zależność: w strukturze `WeakMap<target, Map<key, Dep>>` dodaje bieżący efekt do zbioru subskrybentów danej właściwości. Zagnieżdżone obiekty są owijane leniwie przy odczycie.\n3. **trigger** – pułapka `set` (przy faktycznej zmianie wartości) powiadamia efekty zapisane dla tej właściwości; efekty komponentów nie wykonują się od razu, tylko trafiają do **schedulera** (kolejka deduplikowana, flush w microtasku – stąd batching i `nextTick`).\n4. `ref` robi to samo przez getter/setter `.value` (dlatego działa dla prymitywów). `computed` to leniwy efekt z flagą „dirty” – przelicza się przy odczycie po zmianie zależności.\n\nVue 3.4–3.5 przepisało rdzeń: wersjonowanie zależności, lepszy computed (mniej zbędnych przeliczeń), wydajniejsza pamięć (zależności jako linked list). Konsekwencje: reaktywność śledzi tylko **odczyty w trakcie efektu** (warunkowo nieodczytana właściwość nie jest zależnością), działa na poziomie właściwości (granularnie), a re-render obejmuje tylko komponenty, których efekt renderu zależał od zmienionych danych – bez potrzeby `memo` jak w React. Pułapki: utrata reaktywności przy destrukturyzacji, porównanie `===` proxy z obiektem surowym (`toRaw`), `markRaw`/`shallowRef` dla dużych niemutowalnych struktur i instancji klas zewnętrznych.",
+      "example": "```ts\n// uproszczona idea\nlet activeEffect: (() => void) | null = null;\nconst deps = new WeakMap<object, Map<PropertyKey, Set<() => void>>>();\nfunction reactive<T extends object>(t: T): T {\n  return new Proxy(t, {\n    get(o, k, r) { track(o, k); return Reflect.get(o, k, r); },\n    set(o, k, v, r) { const ok = Reflect.set(o, k, v, r); trigger(o, k); return ok; },\n  });\n}\n```",
+      "followUps": [
+        "Dlaczego Vue nie potrzebuje memo jak React?",
+        "Kiedy używać shallowRef/markRaw?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        },
+        {
+          "title": "Vue docs: Reactivity API: Core",
+          "url": "https://vuejs.org/api/reactivity-core"
+        }
+      ],
+      "tags": [
+        "vue",
+        "reactivity",
+        "internals",
+        "proxy"
+      ]
+    },
+    {
+      "id": "fe-vue-composables",
+      "level": "mid",
+      "question": "Jak pisać dobre composables w Vue?",
+      "questionEn": "How do you write good composables in Vue?",
+      "answer": "Composable to funkcja (konwencja `useX`), która używa Composition API, by enkapsulować **logikę stanową** do ponownego użycia (odpowiednik custom hooka). Dobre praktyki z dokumentacji i praktyki:\n- **Zwracaj zwykły obiekt z refami** (nie `reactive`) – konsument może destrukturyzować bez utraty reaktywności.\n- **Przyjmuj argumenty jako ref/getter lub wartość** (`MaybeRefOrGetter`) i normalizuj przez `toValue()` wewnątrz `watchEffect`/`watch` – composable reaguje na zmiany wejścia.\n- **Sprzątaj efekty uboczne** w `onUnmounted`/`onScopeDispose` (listenery, interwały); efekty DOM tylko w `onMounted` (SSR).\n- Wywołuj composables **synchronicznie w `setup`** (nie po `await` bez kontekstu – lifecycle hooki i `inject` muszą wiedzieć, do której instancji należą).\n- Obsługuj race conditions przy async (`onCleanup` w watch, AbortController).\n- Rozważ gotowe implementacje (VueUse) zanim napiszesz własne.\n\nRóżnica względem React hooks: `setup` wykonuje się **raz**, więc nie ma problemu stale closures ani tablic zależności – reaktywność śledzi zależności automatycznie; nie ma też reguły o kolejności wywołań przy re-renderze.",
+      "example": "```ts\nexport function useFetch<T>(url: MaybeRefOrGetter<string>) {\n  const data = ref<T | null>(null), error = ref<unknown>(null);\n  watchEffect(async (onCleanup) => {\n    const ctrl = new AbortController(); onCleanup(() => ctrl.abort());\n    try { data.value = await (await fetch(toValue(url), { signal: ctrl.signal })).json(); }\n    catch (e) { if ((e as Error).name !== \"AbortError\") error.value = e; }\n  });\n  return { data, error };\n}\n```",
+      "followUps": [
+        "Dlaczego composable nie powinien być wywołany po await?",
+        "Composables vs React hooks – różnice?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Composables",
+          "url": "https://vuejs.org/guide/reusability/composables"
+        },
+        {
+          "title": "Vue docs: Composition API FAQ",
+          "url": "https://vuejs.org/guide/extras/composition-api-faq"
+        }
+      ],
+      "tags": [
+        "vue",
+        "composables",
+        "patterns"
+      ]
+    },
+    {
+      "id": "fe-vue-pinia",
+      "level": "mid",
+      "question": "Czym jest Pinia i czym różni się od Vuex?",
+      "questionEn": "What is Pinia and how does it differ from Vuex?",
+      "answer": "**Pinia** to oficjalny store dla Vue (następca Vuex). Store definiuje się przez `defineStore` – w stylu **options** (`state`, `getters`, `actions`) lub **setup** (funkcja z `ref`, `computed` i funkcjami – jak composable). Używa się go w komponencie `const cart = useCartStore()`.\n\nRóżnice względem Vuex: brak **mutations** (tylko actions, mogą być async; zmiany stanu bezpośrednio lub przez `$patch`), brak zagnieżdżonych modułów – zamiast tego **wiele płaskich store'ów**, które mogą się nawzajem używać, pełne **wnioskowanie typów TypeScript** bez boilerplate'u, mniejszy rozmiar, wsparcie DevTools (time-travel, inspekcja), pluginy (np. persist), **SSR-safe** (store per request), HMR store'ów.\n\nPułapki: destrukturyzacja store'a gubi reaktywność stanu – używaj `storeToRefs(store)` (akcje można destrukturyzować normalnie); nie wrzucaj tam server state bez potrzeby (w Nuxt `useFetch`/`useAsyncData` lub TanStack Vue Query); w SSR nie twórz store'a poza kontekstem aplikacji (współdzielony stan między requestami = wyciek danych użytkowników).",
+      "example": "```ts\nexport const useCartStore = defineStore(\"cart\", () => {\n  const items = ref<Item[]>([]);\n  const total = computed(() => items.value.reduce((s, i) => s + i.price, 0));\n  function add(i: Item) { items.value.push(i); }\n  return { items, total, add };\n});\n// w komponencie\nconst cart = useCartStore();\nconst { items, total } = storeToRefs(cart);\n```",
+      "followUps": [
+        "Dlaczego destrukturyzacja store'a wymaga storeToRefs?",
+        "Jak uniknąć wycieku stanu między requestami w SSR?"
+      ],
+      "links": [
+        {
+          "title": "Pinia: Introduction",
+          "url": "https://pinia.vuejs.org/introduction"
+        }
+      ],
+      "tags": [
+        "vue",
+        "pinia",
+        "state"
+      ]
+    },
+    {
+      "id": "fe-vue-provide-inject",
+      "level": "mid",
+      "question": "Jak działa provide/inject i jak go typować?",
+      "questionEn": "How does provide/inject work and how do you type it?",
+      "answer": "`provide(key, value)` w przodku udostępnia wartość wszystkim potomkom, a `inject(key, default?)` ją pobiera – bez prop drillingu (odpowiednik React Context). Można też `app.provide` na poziomie aplikacji (pluginy: router, i18n).\n\nReaktywność: jeśli przekażesz `ref`/`reactive`, potomkowie dostaną reaktywne dane (w przeciwieństwie do React Context nie ma problemu z re-renderem wszystkich konsumentów – aktualizują się tylko te, które czytają zmienione pole). Dobra praktyka: mutacje trzymaj w providerze i udostępniaj funkcje, a dane jako `readonly()`, by nie mutować stanu z dowolnego potomka.\n\nTypowanie: klucz jako **`InjectionKey<T>`** (Symbol) – `inject` zwraca poprawny typ (`T | undefined`); helper rzucający błąd, gdy brak providera. Typowe zastosowania: compound components (Tabs/TabPanel), konfiguracja formularza, motyw, zależności w bibliotekach komponentów.",
+      "example": "```ts\nexport const TabsKey: InjectionKey<{ active: Ref<string>; select(id: string): void }> = Symbol(\"Tabs\");\n// Tabs.vue\nprovide(TabsKey, { active: readonly(active), select: id => (active.value = id) });\n// TabPanel.vue\nconst tabs = inject(TabsKey);\nif (!tabs) throw new Error(\"TabPanel must be used inside Tabs\");\n```",
+      "followUps": [
+        "Czym provide/inject różni się od React Context pod kątem wydajności?",
+        "Dlaczego udostępniać readonly?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity API: Core",
+          "url": "https://vuejs.org/api/reactivity-core"
+        }
+      ],
+      "tags": [
+        "vue",
+        "dependency-injection"
+      ]
+    },
+    {
+      "id": "fe-vue-nuxt-basics",
+      "level": "mid",
+      "question": "Jakie są podstawy Nuxt 3/4 (routing, pobieranie danych, rendering)?",
+      "questionEn": "What are Nuxt 3/4 basics (routing, data fetching, rendering)?",
+      "answer": "**Routing** oparty na plikach w `pages/` (dynamiczne `[id].vue`, catch-all `[...slug].vue`), layouty w `layouts/`, middleware tras (`defineNuxtRouteMiddleware`), **auto-importy** komponentów, composables i API Vue.\n\n**Pobieranie danych**: `useFetch(url)` i `useAsyncData(key, fn)` wykonują się podczas SSR, a wynik jest **serializowany do payloadu** i reużywany przy hydracji (bez podwójnego requestu – w przeciwieństwie do gołego `fetch` w `setup`); zwracają `data`, `status`, `error`, `refresh`; opcje `lazy`, `server: false`, `watch`, `pick`, `transform`. `$fetch` (ofetch) do wywołań w handlerach zdarzeń. Klucz `useAsyncData` musi być unikalny i stabilny.\n\n**Rendering**: domyślnie **universal rendering** (SSR + hydracja), per trasa przez `routeRules` (`prerender`, `swr`/`isr`, `ssr: false`, nagłówki, redirecty). **Nitro** jako serwer: API w `server/api/`, deploy na Node, serverless, edge, static. Komponenty `<ClientOnly>`, `.client.vue`/`.server.vue`, `<NuxtIsland>` dla server components. `useState` – SSR-safe współdzielony stan (nie `ref` na poziomie modułu – wyciek między requestami). `runtimeConfig` do sekretów (prywatne tylko na serwerze, `public` trafia do klienta).",
+      "example": "```vue\n<script setup lang=\"ts\">\nconst route = useRoute();\nconst { data: product, status } = await useFetch(() => `/api/products/${route.params.id}`);\n</script>\n```",
+      "followUps": [
+        "Dlaczego fetch w setup bez useFetch pobiera dane dwa razy?",
+        "Czym useState w Nuxt różni się od ref w module?"
+      ],
+      "links": [
+        {
+          "title": "Nuxt docs: Rendering Modes",
+          "url": "https://nuxt.com/docs/guide/concepts/rendering"
+        },
+        {
+          "title": "Nuxt docs: defineRouteRules",
+          "url": "https://nuxt.com/docs/4.x/api/utils/define-route-rules"
+        }
+      ],
+      "tags": [
+        "vue",
+        "nuxt",
+        "ssr"
+      ]
+    },
+    {
+      "id": "fe-vue-vue-vs-react",
+      "level": "mid",
+      "question": "Porównaj Vue i React – model reaktywności, renderowanie, ekosystem.",
+      "questionEn": "Compare Vue and React – reactivity model, rendering, ecosystem.",
+      "answer": "**Reaktywność**: React – niemutowalny state, ponowne wykonanie funkcji komponentu i dzieci przy zmianie, optymalizacja przez memoizację (dziś React Compiler). Vue – mutowalny stan opakowany w Proxy, **automatyczne śledzenie zależności**; re-renderuje się tylko komponent, którego render czytał zmienione dane; `setup` wykonuje się raz (brak stale closures i tablic zależności).\n\n**Szablony**: React – JSX (pełny JS); Vue – szablony HTML-podobne z dyrektywami, kompilowane z optymalizacjami (**static hoisting, patch flags, block tree** – diff pomija statyczne części), JSX opcjonalnie. Vue **Vapor mode** kompiluje szablony do bezpośrednich operacji DOM bez VDOM.\n\n**Ekosystem**: React – większy, bardziej fragmentaryczny („wybierz sam” router, state, fetching), meta-frameworki Next.js/React Router; RSC i concurrent rendering. Vue – oficjalne, spójne biblioteki (Vue Router, Pinia, Vite, DevTools), Nuxt; łagodniejsza krzywa wejścia, SFC (template + script + scoped style w jednym pliku).\n\nNa rozmowie: nie ma lepszego – trade-off między jawnością/elastycznością (React) a ergonomią i wydajnością „z pudełka” (Vue). Doświadczenie z oboma jest atutem: pokazuje rozumienie modeli reaktywności.",
+      "followUps": [
+        "Jak kompilator Vue optymalizuje diff?",
+        "Czym Vapor mode różni się od klasycznego Vue?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        },
+        {
+          "title": "Vue docs: Composition API FAQ",
+          "url": "https://vuejs.org/guide/extras/composition-api-faq"
+        }
+      ],
+      "tags": [
+        "vue",
+        "react",
+        "comparison"
+      ]
+    },
+    {
+      "id": "fe-vue-vue-compiler-optimizations",
+      "level": "senior",
+      "question": "Jakie optymalizacje stosuje kompilator szablonów Vue 3 (patch flags, hoisting, block tree) i czym jest Vapor mode?",
+      "questionEn": "What optimizations does Vue 3's template compiler apply (patch flags, hoisting, block tree) and what is Vapor mode?",
+      "answer": "Vue ma przewagę, że szablon jest **analizowalny statycznie**, więc kompilator przekazuje runtime'owi wskazówki (*compiler-informed VDOM*):\n- **Static hoisting / caching** – statyczne poddrzewa (bez bindingów) są tworzone raz i reużywane; duże statyczne bloki mogą być zserializowane do HTML (`innerHTML`) – w diffie pomijane całkowicie.\n- **Patch flags** – każdy dynamiczny węzeł dostaje bitową flagę, *co* w nim jest dynamiczne (`TEXT`, `CLASS`, `STYLE`, `PROPS` z listą nazw, `NEED_HYDRATION`…), więc runtime sprawdza tylko te aspekty zamiast porównywać wszystkie atrybuty.\n- **Block tree** – węzeł-blok (root szablonu, `v-if`, `v-for`) zbiera **płaską tablicę dynamicznych potomków**; diff przechodzi tylko po niej, a nie po całym drzewie – koszt zależy od liczby dynamicznych węzłów, nie od rozmiaru szablonu. Struktury niestabilne (`v-if`/`v-for`) tworzą nowe bloki.\n- **Cache handlerów** – inline `@click` nie tworzą nowych funkcji co render (brak zbędnych re-renderów dzieci, w przeciwieństwie do React bez memo).\n- SSR: kompilacja do konkatenacji stringów zamiast VDOM; hydracja z flagami pozwala pomijać statyczne węzły.\n\n**Vapor mode** (Vue 3.6+, opt-in per komponent) idzie dalej: kompiluje szablon do **bezpośrednich operacji DOM sterowanych reaktywnością** (jak Solid) – bez VDOM, mniejszy runtime i mniejsze zużycie pamięci, szybsze aktualizacje; może współistnieć z komponentami VDOM. Ograniczenia: tylko `<script setup>`/Composition API, część funkcji (np. niektóre render functions) niedostępna.\n\nPrzy JSX/render functions w Vue tracisz te optymalizacje (brak informacji statycznych) – dlatego szablony są preferowane.",
+      "followUps": [
+        "Dlaczego render functions w Vue są wolniejsze niż szablony?",
+        "Jak block tree zmienia złożoność diffu?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        }
+      ],
+      "tags": [
+        "vue",
+        "compiler",
+        "performance",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-vue-vue-ssr-hydration-pitfalls",
+      "level": "senior",
+      "question": "Jakie są pułapki SSR i hydracji w Vue/Nuxt i jak je rozwiązywać?",
+      "questionEn": "What are the SSR and hydration pitfalls in Vue/Nuxt and how do you solve them?",
+      "answer": "1. **Cross-request state pollution** – stan zdefiniowany na poziomie modułu (`const user = ref()` poza `setup`) jest współdzielony między wszystkimi requestami na serwerze → wyciek danych między użytkownikami. Rozwiązanie: `useState` w Nuxt, Pinia (instancja per request), tworzenie stanu w kontekście aplikacji.\n2. **Hydration mismatch** – `Date.now()`, losowe id, `window`/`localStorage` w renderze, różne strefy czasowe, nieprawidłowe zagnieżdżenie HTML. Vue w dev ostrzega i „łata” niezgodność (od 3.4 lepsze komunikaty; `data-allow-mismatch` w 3.5 dla świadomych różnic). Rozwiązania: `useId()`, wartości klienckie w `onMounted`, `<ClientOnly>`, przekazanie danych przez payload.\n3. **Podwójne pobieranie danych** – fetch w `setup`/`onMounted` zamiast `useFetch`/`useAsyncData` (brak transferu przez payload); duplikujące się klucze `useAsyncData` dające złe dane.\n4. **Kod tylko-przeglądarkowy** w `setup` (dostęp do `document`) – crash na serwerze; używaj `onMounted`, `import.meta.client`, wtyczek `.client`.\n5. **Lifecycle** – `onMounted`/`onUnmounted` nie wykonują się na serwerze; efekty z `setup` (setInterval) na serwerze wyciekają.\n6. **Wydajność** – duży payload (serializujesz całe obiekty z API – użyj `pick`/`transform`), koszt hydracji całej strony → lazy hydration (Vue 3.5 `hydrateOnVisible`/`hydrateOnIdle` dla async components, Nuxt `hydrate-on-visible` na komponentach lazy), `<NuxtIsland>`/server components dla statycznych części.\n7. **Sekrety** – `runtimeConfig.public` trafia do klienta.",
+      "followUps": [
+        "Dlaczego ref na poziomie modułu jest niebezpieczny w SSR?",
+        "Jak działa lazy hydration w Vue 3.5?"
+      ],
+      "links": [
+        {
+          "title": "Nuxt docs: Rendering Modes",
+          "url": "https://nuxt.com/docs/guide/concepts/rendering"
+        },
+        {
+          "title": "Pinia: Introduction",
+          "url": "https://pinia.vuejs.org/introduction"
+        },
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        }
+      ],
+      "tags": [
+        "vue",
+        "nuxt",
+        "ssr",
+        "hydration"
+      ]
+    },
+    {
+      "id": "fe-vue-vue-performance",
+      "level": "mid",
+      "question": "Jak optymalizować wydajność aplikacji Vue?",
+      "questionEn": "How do you optimize the performance of a Vue app?",
+      "answer": "- **Stabilne propsy** – Vue re-renderuje dziecko, gdy jego propsy się zmienią; przekazuj prymitywy/stabilne obiekty zamiast nowych obiektów i całych struktur (np. `:active=\"item.id === activeId\"` zamiast `:activeId` dla każdego wiersza – wtedy zmiana aktywnego elementu re-renderuje tylko dwa wiersze).\n- **`v-once`, `v-memo`** – pominięcie aktualizacji statycznych lub rzadko zmienianych poddrzew (np. duże listy z `v-memo=\"[item.selected]\"`).\n- **`shallowRef`/`shallowReactive`/`markRaw`** dla dużych niemutowalnych danych i instancji bibliotek (mapy, edytory) – unika kosztu głębokiego proxowania.\n- **`computed` zamiast metod w szablonie** (cache); unikanie kosztownych getterów.\n- **Wirtualizacja** długich list (vue-virtual-scroller, TanStack Virtual).\n- **Lazy loading** – `defineAsyncComponent`, lazy routes, lazy hydration w SSR.\n- **`<KeepAlive>`** dla kosztownych widoków przełączanych w zakładkach (z limitem `max`).\n- Unikanie zbędnych komponentów-abstrakcji w gorących ścieżkach (każda instancja ma koszt).\n- Mierzenie: Vue DevTools (performance timeline, render counts), Chrome Performance, Lighthouse.",
+      "followUps": [
+        "Kiedy shallowRef zamiast ref?",
+        "Jak działa v-memo?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        },
+        {
+          "title": "Vue docs: Reactivity API: Core",
+          "url": "https://vuejs.org/api/reactivity-core"
+        }
+      ],
+      "tags": [
+        "vue",
+        "performance"
+      ]
+    }
+  ]
+}

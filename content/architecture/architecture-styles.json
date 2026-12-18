@@ -1,0 +1,603 @@
+{
+  "domain": "architecture",
+  "category": "Style architektoniczne",
+  "categorySlug": "architecture-styles",
+  "questions": [
+    {
+      "id": "arch-styles-monolith-vs-microservices",
+      "level": "junior",
+      "question": "Czym różni się monolit od architektury mikroserwisowej?",
+      "questionEn": "What is the difference between a monolith and a microservices architecture?",
+      "answer": "**Monolit** to aplikacja wdrażana jako **jedna jednostka** (jeden proces/artefakt, zwykle jedna baza). Moduły komunikują się wywołaniami funkcji w pamięci.\n\n**Mikroserwisy** to zestaw małych, niezależnie wdrażanych usług, każda odpowiada za jedną zdolność biznesową, ma **własne dane** i komunikuje się przez sieć (HTTP/gRPC, wiadomości).\n\nMonolit — zalety: prostota developmentu, debugowania, testów i deploymentu; transakcje ACID; brak opóźnień sieciowych. Wady przy dużej skali: wszyscy wdrażają jedno, długie buildy, skalowanie całości zamiast części, ryzyko \"big ball of mud\".\n\nMikroserwisy — zalety: niezależne deploye i skalowanie, autonomia zespołów, izolacja awarii, swoboda technologiczna. Wady: złożoność systemu rozproszonego (sieć zawodzi, eventual consistency, distributed tracing), koszty operacyjne (CI/CD, monitoring, infra), trudniejsze testy end-to-end.\n\nDobra odpowiedź juniora: mikroserwisy to nie \"lepsza wersja\" monolitu, tylko kompromis rozwiązujący głównie **problemy organizacyjne** dużych zespołów. Fowler mówi o \"microservice premium\" — koszt, który opłaca się dopiero przy odpowiedniej złożoności.",
+      "followUps": [
+        "Co to jest modular monolith?",
+        "Od czego zacząłbyś nowy projekt startupowy i dlaczego?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Microservices",
+          "url": "https://martinfowler.com/articles/microservices.html"
+        },
+        {
+          "title": "Martin Fowler: Microservice Premium",
+          "url": "https://martinfowler.com/bliki/MicroservicePremium.html"
+        },
+        {
+          "title": "microservices.io: Microservice Architecture",
+          "url": "https://microservices.io/patterns/microservices.html"
+        }
+      ],
+      "tags": [
+        "monolith",
+        "microservices",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-styles-layered",
+      "level": "junior",
+      "question": "Opisz architekturę warstwową (layered / n-tier). Jakie są jej zalety i typowe problemy?",
+      "questionEn": "Describe layered (n-tier) architecture. What are its benefits and typical problems?",
+      "answer": "Architektura warstwowa dzieli aplikację na poziome warstwy o różnych odpowiedzialnościach, np.:\n1. **Presentation** (kontrolery, UI, API),\n2. **Application / Service** (przypadki użycia, orkiestracja),\n3. **Domain / Business** (reguły biznesowe),\n4. **Data Access / Persistence** (repozytoria, ORM, baza).\n\nZasada: warstwa wyższa zależy tylko od niższej (w wersji **strict** — tylko od bezpośrednio niższej; w **relaxed** — od dowolnej niższej).\n\nZalety: prosta, powszechnie znana, dobra separacja odpowiedzialności, łatwy start, naturalne mapowanie na frameworki (MVC, Spring, NestJS).\n\nProblemy:\n- domena zależy od warstwy danych (ORM-owe encje \"przeciekają\" do logiki), więc trudno testować bez bazy — to adresują hexagonal/clean (odwrócenie zależności),\n- **sinkhole anti-pattern** — żądania przechodzą przez warstwy, które nic nie robią (kontroler → serwis → repo, każdy tylko przekazuje),\n- organizacja kodu po warstwach technicznych (`controllers/`, `services/`) zamiast po funkcjach biznesowych utrudnia zmiany w obrębie jednej funkcji (stąd vertical slices / package by feature).",
+      "followUps": [
+        "Czym różni się strict od relaxed layering?",
+        "Package by layer vs package by feature — co wybierasz?"
+      ],
+      "links": [
+        {
+          "title": "Thoughtworks: Demystify software architecture patterns",
+          "url": "https://www.thoughtworks.com/insights/blog/architecture/demystify-software-architecture-patterns"
+        },
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        }
+      ],
+      "tags": [
+        "layered",
+        "n-tier",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-styles-event-driven-basics",
+      "level": "junior",
+      "question": "Czym jest architektura sterowana zdarzeniami (event-driven architecture)?",
+      "questionEn": "What is event-driven architecture?",
+      "answer": "W **event-driven architecture (EDA)** komponenty komunikują się przez **zdarzenia** — komunikaty o fakcie, który już zaszedł (`OrderPlaced`, `PaymentFailed`). Producent publikuje zdarzenie (zwykle do brokera: Kafka, RabbitMQ, SNS/SQS, EventBridge), a konsumenci, którzy są nim zainteresowani, reagują asynchronicznie. Producent nie wie, kto i ile osób konsumuje.\n\nZalety: luźne powiązanie (dodanie nowego konsumenta nie wymaga zmiany producenta), skalowalność i buforowanie szczytów, odporność (konsument może być chwilowo niedostępny), naturalny audyt.\n\nWyzwania: **eventual consistency**, trudniejsze debugowanie i śledzenie przepływu (potrzebny correlation ID i distributed tracing), duplikaty wiadomości (**at-least-once** → konsumenci muszą być idempotentni), kolejność zdarzeń, wersjonowanie schematów.\n\nFowler zwraca uwagę, że \"event-driven\" to kilka różnych wzorców: **event notification**, **event-carried state transfer**, **event sourcing** i **CQRS** — warto je rozróżniać.",
+      "followUps": [
+        "Czym różni się komenda od zdarzenia?",
+        "Co znaczy at-least-once delivery i jak sobie z tym radzić?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: What do you mean by Event-Driven?",
+          "url": "https://martinfowler.com/articles/201701-event-driven.html"
+        },
+        {
+          "title": ".NET microservices: Asynchronous message-based communication",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/architect-microservice-container-applications/asynchronous-message-based-communication"
+        }
+      ],
+      "tags": [
+        "event-driven",
+        "messaging",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-styles-hexagonal",
+      "level": "mid",
+      "question": "Wyjaśnij architekturę heksagonalną (Ports & Adapters). Czym są porty driving i driven?",
+      "questionEn": "Explain hexagonal architecture (Ports & Adapters). What are driving and driven ports?",
+      "answer": "Architektura heksagonalna (Alistair Cockburn, 2005) stawia **logikę aplikacji w centrum** i izoluje ją od technologii. Rdzeń komunikuje się ze światem przez **porty** (interfejsy zdefiniowane przez rdzeń), a konkretne technologie podłącza się przez **adaptery**.\n\n- **Driving (primary) ports** — przez nie świat steruje aplikacją: przypadki użycia wywoływane przez adaptery wejściowe (REST controller, CLI, consumer kolejki, testy).\n- **Driven (secondary) ports** — przez nie aplikacja korzysta ze świata: `OrderRepository`, `PaymentGateway`, `EmailSender`; implementowane przez adaptery wyjściowe (Postgres, Stripe, SES, in-memory fake).\n\nKluczowa zasada: **zależności wskazują do środka** — rdzeń nie importuje frameworka, ORM ani SDK. Kształt sześciokąta nie ma znaczenia — chodzi o to, że \"wszystkie strony\" są równorzędne (nie ma \"góry\" i \"dołu\" jak w warstwach).\n\nKorzyści: testowanie logiki bez infrastruktury (szybkie testy z fake adapterami), wymiana technologii, opóźnianie decyzji technicznych. Koszty: więcej interfejsów i mapowania (DTO ↔ domena), przesada w prostych CRUD-ach.",
+      "example": "```text\n          [REST Controller]   [Kafka Consumer]   [Test]\n                  \\               |              /\n                   -> (driving port: PlaceOrder use case)\n                            [ APPLICATION CORE ]\n                   -> (driven ports: OrderRepo, PaymentGateway)\n                  /               |              \\\n         [PostgresOrderRepo] [StripeAdapter] [InMemoryOrderRepo]\n```",
+      "followUps": [
+        "Gdzie w heksagonie umieścisz walidację requestu HTTP?",
+        "Jak testujesz adaptery wyjściowe?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Hexagonal architecture",
+          "url": "https://en.wikipedia.org/wiki/Hexagonal_architecture_(software)"
+        },
+        {
+          "title": "Thoughtworks: Demystify software architecture patterns",
+          "url": "https://www.thoughtworks.com/insights/blog/architecture/demystify-software-architecture-patterns"
+        },
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        }
+      ],
+      "tags": [
+        "hexagonal",
+        "ports-and-adapters",
+        "dependency-inversion"
+      ]
+    },
+    {
+      "id": "arch-styles-clean-architecture",
+      "level": "mid",
+      "question": "Czym jest Clean Architecture i co mówi Dependency Rule?",
+      "questionEn": "What is Clean Architecture and what does the Dependency Rule say?",
+      "answer": "Clean Architecture (Robert C. Martin, 2012) to synteza Hexagonal, Onion i BCE w postaci **koncentrycznych okręgów**:\n1. **Entities** — reguły biznesowe całego przedsiębiorstwa (najbardziej stabilne),\n2. **Use Cases** — reguły specyficzne dla aplikacji (interaktory),\n3. **Interface Adapters** — kontrolery, prezentery, gateway'e, mapowanie danych,\n4. **Frameworks & Drivers** — web framework, baza, UI, zewnętrzne API.\n\n**Dependency Rule**: zależności w kodzie źródłowym mogą wskazywać **tylko do środka**. Nic w wewnętrznym kręgu nie wie nic o zewnętrznym — ani nazw klas, ani formatów danych. Gdy use case musi wywołać coś z zewnątrz (zapis do bazy), definiuje interfejs, a zewnętrzny krąg go implementuje (Dependency Inversion). Przez granice przechodzą proste struktury danych (DTO), nie encje ORM ani obiekty requestu.\n\nPraktyczne wnioski: framework jest szczegółem, baza jest szczegółem, logika testowalna bez nich. Krytyka: dużo boilerplate'u (mapowanie między warstwami, interfejsy), ryzyko ceremonii w prostych aplikacjach — liczba kręgów nie jest święta. Warto umieć powiedzieć, że Hexagonal, Onion i Clean to w praktyce ta sama idea z różnymi diagramami.",
+      "followUps": [
+        "Czy encja ORM może być encją domenową w Clean Architecture?",
+        "Jak Clean Architecture wygląda w aplikacji Next.js/NestJS?"
+      ],
+      "links": [
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        },
+        {
+          "title": "Thoughtworks: Demystify software architecture patterns",
+          "url": "https://www.thoughtworks.com/insights/blog/architecture/demystify-software-architecture-patterns"
+        }
+      ],
+      "tags": [
+        "clean-architecture",
+        "dependency-rule"
+      ]
+    },
+    {
+      "id": "arch-styles-onion-hex-clean-compare",
+      "level": "mid",
+      "question": "Onion vs Hexagonal vs Clean Architecture — jakie są faktyczne różnice?",
+      "questionEn": "Onion vs Hexagonal vs Clean Architecture — what are the actual differences?",
+      "answer": "Wszystkie trzy realizują tę samą ideę: **domena w centrum, infrastruktura na zewnątrz, zależności do środka** (Dependency Inversion na poziomie architektury). Różnice są głównie w akcentach i słownictwie:\n\n- **Hexagonal (Cockburn, 2005)** — skupia się na **granicy aplikacji**: porty i adaptery, symetria wejść (driving) i wyjść (driven). Nie mówi nic o wewnętrznej strukturze rdzenia.\n- **Onion (Jeffrey Palermo, 2008)** — rysuje **koncentryczne warstwy wewnątrz rdzenia**: Domain Model → Domain Services → Application Services → zewnętrzna infrastruktura/UI/testy. Wyraźnie mówi o modelu domenowym (bliskie DDD). Warstwa zewnętrzna może zależeć od każdej wewnętrznej.\n- **Clean (Martin, 2012)** — uogólnienie z nazwanymi kręgami (Entities, Use Cases, Interface Adapters, Frameworks) i jawną **Dependency Rule**; dodaje pojęcia jak Input/Output Boundary, Presenter.\n\nNa rozmowie najlepiej powiedzieć: wybór nazwy jest mniej ważny niż konsekwentne utrzymanie reguły zależności i granic, a ilość warstw dobiera się do złożoności domeny. Dla prostego CRUD wystarczy layered, dla złożonej domeny — któryś z tych wariantów, często razem z DDD (patrz pytania z DDD).",
+      "followUps": [
+        "Jak wymusić regułę zależności automatycznie (np. dependency-cruiser, eslint-plugin-boundaries)?",
+        "Kiedy taka architektura jest przesadą?"
+      ],
+      "links": [
+        {
+          "title": "Thoughtworks: Demystify software architecture patterns",
+          "url": "https://www.thoughtworks.com/insights/blog/architecture/demystify-software-architecture-patterns"
+        },
+        {
+          "title": "Robert C. Martin: The Clean Architecture",
+          "url": "https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html"
+        },
+        {
+          "title": "Wikipedia: Hexagonal architecture",
+          "url": "https://en.wikipedia.org/wiki/Hexagonal_architecture_(software)"
+        }
+      ],
+      "tags": [
+        "onion",
+        "hexagonal",
+        "clean-architecture",
+        "comparison"
+      ]
+    },
+    {
+      "id": "arch-styles-modular-monolith",
+      "level": "mid",
+      "question": "Czym jest modular monolith i dlaczego bywa polecany jako punkt startowy?",
+      "questionEn": "What is a modular monolith and why is it often recommended as a starting point?",
+      "answer": "**Modular monolith** to aplikacja wdrażana jako jedna jednostka, ale wewnętrznie podzielona na **moduły o wyraźnych granicach**, zwykle odpowiadające obszarom biznesowym (np. `billing`, `catalog`, `orders`). Każdy moduł ma publiczne API (fasadę/kontrakty), ukrywa implementację i — najlepiej — **własne tabele/schemat**, do których inne moduły nie sięgają bezpośrednio.\n\nDlaczego dobry start:\n- prostota operacyjna monolitu (jeden deploy, jedna baza, transakcje lokalne, łatwy debugging),\n- wymusza myślenie o granicach, które później mogą stać się mikroserwisami (\"Monolith First\" Fowlera zakłada, że monolit ma dobry modułowy design),\n- granice łatwiej przesuwać w kodzie niż między serwisami sieciowymi.\n\nJak utrzymać modularność: reguły zależności sprawdzane w CI (dependency-cruiser, ArchUnit, Nx module boundaries), komunikacja przez publiczne API lub zdarzenia in-process, zakaz joinów między schematami modułów, osobni właściciele modułów.\n\nSłabości: wspólny deploy i runtime (moduł z wyciekiem pamięci kładzie całość), skalowanie tylko całości, dyscyplina zespołu jest kluczowa — bez niej powstaje big ball of mud.",
+      "followUps": [
+        "Jak modularny monolit komunikuje się wewnętrznie — wywołania czy zdarzenia?",
+        "Jakie sygnały mówią, że moduł warto wydzielić do serwisu?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: How modular can your monolith go? Part 1",
+          "url": "https://microservices.io/post/architecture/2023/07/31/how-modular-can-your-monolith-go-part-1.html"
+        },
+        {
+          "title": "Martin Fowler: Monolith First",
+          "url": "https://martinfowler.com/bliki/MonolithFirst.html"
+        },
+        {
+          "title": "Stefan Tilkov: Don't start with a monolith",
+          "url": "https://martinfowler.com/articles/dont-start-monolith.html"
+        }
+      ],
+      "tags": [
+        "modular-monolith",
+        "monolith",
+        "boundaries"
+      ]
+    },
+    {
+      "id": "arch-styles-microservices-tradeoffs",
+      "level": "mid",
+      "question": "Jakie są realne koszty mikroserwisów, o których rzadko mówi się na konferencjach?",
+      "questionEn": "What are the real costs of microservices that are rarely discussed at conferences?",
+      "answer": "- **Złożoność rozproszona**: sieć zawodzi, rosną opóźnienia, trzeba obsługiwać timeouty, retry, circuit breakery; fallacies of distributed computing przestają być teorią.\n- **Spójność danych**: brak transakcji między serwisami → sagi, outbox, eventual consistency, kompensacje; raporty łączące dane wielu serwisów są trudne.\n- **Operacje**: CI/CD per serwis, orkiestracja (Kubernetes), service discovery, konfiguracja, sekrety, observability (centralne logi, metryki, **distributed tracing**) — to pełnoetatowa praca (platform team).\n- **Testowanie**: testy E2E są drogie i kruche; potrzebne contract testing, środowiska efemeryczne.\n- **Wersjonowanie API** i kompatybilność wsteczna między serwisami.\n- **Koszt infrastruktury**: każdy serwis ma własne instancje, bazy, narzut runtime'u.\n- **Ryzyko distributed monolith**: źle wyznaczone granice → serwisy muszą być wdrażane razem, synchroniczne łańcuchy wywołań, wspólna baza.\n- **Kognitywny koszt**: zrozumienie przepływu end-to-end wymaga znajomości wielu repozytoriów.\n\nKiedy się opłacają: wiele zespołów potrzebujących niezależnych deployów, wyraźnie różne wymagania skalowania/niezawodności części systemu, dojrzałość DevOps. Fowler: \"don't even consider microservices unless you have a system that's too complex to manage as a monolith\".",
+      "followUps": [
+        "Czym jest distributed monolith i jak go rozpoznać?",
+        "Jakie minimum platformowe musi istnieć przed pierwszym mikroserwisem?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Microservice Premium",
+          "url": "https://martinfowler.com/bliki/MicroservicePremium.html"
+        },
+        {
+          "title": "Martin Fowler: Microservices",
+          "url": "https://martinfowler.com/articles/microservices.html"
+        },
+        {
+          "title": "microservices.io: Microservice Architecture",
+          "url": "https://microservices.io/patterns/microservices.html"
+        }
+      ],
+      "tags": [
+        "microservices",
+        "trade-offs",
+        "operations"
+      ]
+    },
+    {
+      "id": "arch-styles-serverless",
+      "level": "mid",
+      "question": "Kiedy architektura serverless (FaaS/BaaS) ma sens, a kiedy staje się problemem?",
+      "questionEn": "When does serverless architecture (FaaS/BaaS) make sense, and when does it become a problem?",
+      "answer": "**Serverless** = **BaaS** (gotowe usługi zarządzane: auth, bazy, kolejki, storage) + **FaaS** (funkcje uruchamiane na zdarzenie: AWS Lambda, Cloud Functions, Vercel/Netlify Functions). Nie zarządzasz serwerami, płacisz za faktyczne użycie, skalowanie jest automatyczne (do zera).\n\nDobre zastosowania: ruch nieregularny/skokowy, przetwarzanie zdarzeń (upload pliku → miniaturka), integracje i webhooki, cron jobs, prototypy i MVP, backend dla aplikacji o małym ruchu.\n\nProblemy:\n- **Cold start** — opóźnienie przy pierwszym wywołaniu (szczególnie JVM, duże bundle, VPC),\n- limity: czas wykonania, pamięć, rozmiar payloadu, współbieżność,\n- **połączenia do bazy** — wiele krótkotrwałych instancji wyczerpuje pulę połączeń (stąd RDS Proxy, Data API, bazy HTTP),\n- **vendor lock-in** i trudniejsze lokalne testowanie/debugowanie,\n- koszt przy stałym wysokim ruchu bywa wyższy niż kontenery,\n- rozproszenie logiki na dziesiątki funkcji → \"nanoservices\", trudna observability.\n\nDobra odpowiedź: serverless to model operacyjny i kosztowy, a decyzja zależy od profilu ruchu, wymagań latencji i kompetencji zespołu.",
+      "followUps": [
+        "Jak ograniczysz cold starty?",
+        "Jak rozwiązać problem połączeń do PostgreSQL z Lambdy?"
+      ],
+      "links": [
+        {
+          "title": "Mike Roberts: Serverless Architectures (martinfowler.com)",
+          "url": "https://martinfowler.com/articles/serverless.html"
+        },
+        {
+          "title": "Martin Fowler: Serverless (bliki)",
+          "url": "https://martinfowler.com/bliki/Serverless.html"
+        },
+        {
+          "title": "Martin Fowler: Lock In Cost",
+          "url": "https://martinfowler.com/bliki/LockInCost.html"
+        }
+      ],
+      "tags": [
+        "serverless",
+        "faas",
+        "cloud"
+      ]
+    },
+    {
+      "id": "arch-styles-cqrs",
+      "level": "mid",
+      "question": "Czym jest CQRS i kiedy warto go zastosować?",
+      "questionEn": "What is CQRS and when is it worth applying?",
+      "answer": "**CQRS (Command Query Responsibility Segregation)** rozdziela model zapisu (commands — zmieniają stan, egzekwują reguły biznesowe) od modelu odczytu (queries — zwracają dane, bez efektów ubocznych). Wywodzi się z CQS Bertranda Meyera, ale przenosi podział na poziom modeli/obiektów.\n\nPoziomy zastosowania:\n1. **Logiczny** — osobne klasy/handlery dla komend i zapytań, ta sama baza. Tanie, często wystarczające.\n2. **Osobne modele danych** — zapisy do znormalizowanego modelu, odczyty z denormalizowanych widoków (materialized views, tabele read-model, Elasticsearch), aktualizowanych synchronicznie lub asynchronicznie zdarzeniami.\n3. W połączeniu z **event sourcing** — read modele (projekcje) budowane ze strumienia zdarzeń.\n\nKiedy warto: bardzo różne wymagania odczytu i zapisu (np. 1000:1 read/write, złożone wyszukiwanie), złożona domena z bogatą logiką zapisu, potrzeba wielu różnych widoków tych samych danych, skalowanie odczytów niezależnie.\n\nKoszty: **eventual consistency** read modelu (użytkownik może nie zobaczyć swojego zapisu — read-your-writes trzeba obsłużyć), więcej kodu i infrastruktury, synchronizacja projekcji. Fowler ostrzega, że dla większości systemów CQRS dodaje ryzykowną złożoność — stosuj w wybranych bounded contexts, nie w całym systemie.",
+      "followUps": [
+        "Jak obsłużyć sytuację, gdy użytkownik po zapisie nie widzi zmian w read modelu?",
+        "Czy CQRS wymaga event sourcingu?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: CQRS",
+          "url": "https://martinfowler.com/bliki/CQRS.html"
+        },
+        {
+          "title": "Martin Fowler: What do you mean by Event-Driven?",
+          "url": "https://martinfowler.com/articles/201701-event-driven.html"
+        },
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        }
+      ],
+      "tags": [
+        "cqrs",
+        "read-model",
+        "eventual-consistency"
+      ]
+    },
+    {
+      "id": "arch-styles-event-sourcing",
+      "level": "mid",
+      "question": "Czym jest event sourcing? Jakie daje korzyści i jakie niesie koszty?",
+      "questionEn": "What is event sourcing? What are its benefits and costs?",
+      "answer": "W **event sourcingu** źródłem prawdy nie jest bieżący stan encji, tylko **append-only log zdarzeń**, które do tego stanu doprowadziły (`AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`). Bieżący stan odtwarzasz, \"przewijając\" (replay/fold) zdarzenia agregatu. Read modele budujesz jako **projekcje** ze strumienia zdarzeń (często z CQRS).\n\nKorzyści:\n- pełny **audit log** i historia \"dlaczego\" (ważne w finansach, ubezpieczeniach, logistyce),\n- zapytania temporalne (\"jaki był stan 1 marca?\"), debugowanie przez odtworzenie,\n- możliwość budowy nowych projekcji z historii (nowy raport bez migracji danych),\n- naturalna integracja z event-driven (zdarzenia już istnieją).\n\nKoszty:\n- **ewolucja schematu zdarzeń** — zdarzenia są niezmienne, więc potrzebne wersjonowanie i upcasting,\n- **snapshoty** dla agregatów z długą historią,\n- eventual consistency projekcji, ich odbudowa trwa,\n- trudniejsze zapytania ad-hoc (event store nie nadaje się do zapytań — od tego są projekcje),\n- usuwanie danych osobowych (RODO) — crypto-shredding, osobne przechowywanie PII,\n- stroma krzywa uczenia się zespołu.\n\nStosuj selektywnie — w bounded context, gdzie historia zmian ma wartość biznesową, nie jako domyślną persystencję całego systemu.",
+      "example": "```ts\ntype Event =\n  | { type: \"Deposited\"; amount: number }\n  | { type: \"Withdrawn\"; amount: number };\n\nconst balance = (events: Event[]) =>\n  events.reduce((b, e) => (e.type === \"Deposited\" ? b + e.amount : b - e.amount), 0);\n```",
+      "followUps": [
+        "Jak zrealizujesz prawo do bycia zapomnianym (RODO) w event store?",
+        "Jak wersjonujesz zdarzenia?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Event Sourcing",
+          "url": "https://martinfowler.com/eaaDev/EventSourcing.html"
+        },
+        {
+          "title": "microservices.io: Event sourcing",
+          "url": "https://microservices.io/patterns/data/event-sourcing.html"
+        },
+        {
+          "title": "Azure: Event Sourcing pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing"
+        }
+      ],
+      "tags": [
+        "event-sourcing",
+        "audit",
+        "cqrs"
+      ]
+    },
+    {
+      "id": "arch-styles-event-notification-vs-ecst",
+      "level": "mid",
+      "question": "Event notification vs event-carried state transfer — czym się różnią i jakie mają konsekwencje?",
+      "questionEn": "Event notification vs event-carried state transfer — how do they differ and what are the consequences?",
+      "answer": "Fowler wyróżnia kilka wzorców \"event-driven\":\n\n**Event notification** — zdarzenie jest lekkie, zawiera głównie ID i typ (`CustomerAddressChanged { customerId }`). Konsument, jeśli potrzebuje szczegółów, **odpytuje** producenta. Zalety: małe wiadomości, producent pozostaje jedynym źródłem prawdy. Wady: dodatkowe wywołania (obciążenie producenta), zależność czasowa od jego dostępności, ryzyko odczytu już nowszego stanu.\n\n**Event-carried state transfer (ECST)** — zdarzenie niesie **pełne dane** potrzebne konsumentom (`{ customerId, newAddress, ... }`). Konsumenci budują **lokalną replikę** potrzebnych danych i nie muszą pytać producenta. Zalety: autonomia i odporność konsumenta (działa nawet gdy producent leży), mniejsze opóźnienia. Wady: duplikacja danych, eventual consistency, większe wiadomości, schemat zdarzenia staje się publicznym kontraktem trudnym do zmiany.\n\nDo tego dochodzą **event sourcing** (zdarzenia jako źródło prawdy) i **CQRS**. Częsty błąd: wrzucanie do zdarzenia całej encji \"na wszelki wypadek\" — każde pole staje się częścią kontraktu. Projektuj zdarzenia pod potrzeby konsumentów i domenowe znaczenie.",
+      "followUps": [
+        "Jak obsłużysz zdarzenia przychodzące w złej kolejności przy ECST?",
+        "Co to jest 'fat event' vs 'thin event'?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: What do you mean by Event-Driven?",
+          "url": "https://martinfowler.com/articles/201701-event-driven.html"
+        }
+      ],
+      "tags": [
+        "event-driven",
+        "ecst",
+        "integration"
+      ]
+    },
+    {
+      "id": "arch-styles-strangler-fig",
+      "level": "mid",
+      "question": "Jak działa wzorzec Strangler Fig przy migracji z legacy systemu?",
+      "questionEn": "How does the Strangler Fig pattern work when migrating away from a legacy system?",
+      "answer": "**Strangler Fig** (Fowler, nazwa od figowca dusiciela) to przyrostowa migracja: nowy system rośnie **obok** starego i stopniowo przejmuje jego funkcjonalności, aż stary można wyłączyć. Alternatywa dla ryzykownego \"big bang rewrite\".\n\nKroki:\n1. Wstaw **warstwę przechwytującą** przed legacy (reverse proxy, API gateway, routing w frontendzie, event interception).\n2. Wybierz wycinek funkcjonalności (najlepiej o wysokiej wartości/niskim ryzyku lub częsty w zmianach) i zaimplementuj go w nowym systemie.\n3. Przekieruj ruch dla tego wycinka do nowego systemu (często stopniowo: feature flag, canary, % użytkowników).\n4. Synchronizuj dane w okresie przejściowym (CDC, zdarzenia, dual-read) — to najtrudniejsza część.\n5. Powtarzaj; usuwaj martwy kod z legacy.\n\nZalety: wartość dostarczana wcześnie, możliwość wycofania, ciągła nauka. Pułapki: okres przejściowy trwa długo (dwa systemy do utrzymania), synchronizacja danych, pokusa niedokończenia migracji (\"zostaje 20% legacy na zawsze\"). Fowler podkreśla też aspekt organizacyjny (Conway's Law) — sama technika nie wystarczy.",
+      "followUps": [
+        "Jak synchronizujesz dane między starym i nowym systemem w okresie przejściowym?",
+        "Co zrobić, gdy legacy nie ma żadnej warstwy, którą da się przechwycić?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Strangler Fig",
+          "url": "https://martinfowler.com/bliki/StranglerFigApplication.html"
+        },
+        {
+          "title": "martinfowler.com: Event Interception (legacy displacement)",
+          "url": "https://www.martinfowler.com/articles/patterns-legacy-displacement/event-interception.html"
+        },
+        {
+          "title": "Zhamak Dehghani: How to break a Monolith into Microservices",
+          "url": "https://martinfowler.com/articles/break-monolith-into-microservices.html"
+        }
+      ],
+      "tags": [
+        "strangler-fig",
+        "migration",
+        "legacy"
+      ]
+    },
+    {
+      "id": "arch-styles-vertical-slice",
+      "level": "mid",
+      "question": "Czym jest vertical slice architecture i czym różni się od warstw?",
+      "questionEn": "What is vertical slice architecture and how does it differ from layers?",
+      "answer": "**Vertical slice architecture** (spopularyzowana przez Jimmy'ego Bogarda) organizuje kod wokół **funkcjonalności/przypadków użycia** zamiast warstw technicznych. Każdy \"slice\" (np. `orders/place-order/`) zawiera wszystko, czego potrzebuje: endpoint, walidację, handler, dostęp do danych, DTO.\n\nRóżnice względem layered/clean:\n- zmiana jednej funkcji dotyka zwykle jednego folderu, a nie pięciu warstw,\n- **maksymalna kohezja w obrębie slice'a, minimalne sprzężenie między slice'ami**,\n- każdy slice może mieć inną złożoność — prosty odczyt robi bezpośrednie zapytanie SQL, złożona komenda używa bogatego modelu domenowego,\n- mniej abstrakcji \"na zapas\" (np. brak generycznego repozytorium).\n\nRyzyka: duplikacja logiki między slice'ami (trzeba świadomie wydzielać wspólną domenę), brak spójnego modelu przy złożonej domenie, jeśli zespół nie dba o refaktoryzację. Dobrze współgra z CQRS (slice = komenda lub zapytanie) i z modularnym monolitem (moduły → slice'y). Podobna idea na froncie: feature-sliced design / folder per feature.",
+      "followUps": [
+        "Jak współdzielić logikę domenową między slice'ami?",
+        "Czy vertical slices i clean architecture się wykluczają?"
+      ],
+      "links": [
+        {
+          "title": "Thoughtworks: Demystify software architecture patterns",
+          "url": "https://www.thoughtworks.com/insights/blog/architecture/demystify-software-architecture-patterns"
+        }
+      ],
+      "tags": [
+        "vertical-slice",
+        "code-organization",
+        "cqrs"
+      ]
+    },
+    {
+      "id": "arch-styles-shared-database",
+      "level": "mid",
+      "question": "Dlaczego współdzielona baza danych między serwisami jest uważana za anty-wzorzec? Kiedy jest akceptowalna?",
+      "questionEn": "Why is a shared database between services considered an anti-pattern? When is it acceptable?",
+      "answer": "Wzorzec **database per service** zakłada, że każdy serwis jest jedynym właścicielem swoich danych, a inni dostają je przez API lub zdarzenia.\n\nProblemy wspólnej bazy:\n- **sprzężenie przez schemat** — zmiana kolumny w serwisie A psuje serwis B; schemat staje się nieudokumentowanym publicznym kontraktem,\n- brak niezależnych deployów (migracje trzeba koordynować),\n- jeden serwis może zabić wydajność wszystkich (lock contention, ciężkie zapytania),\n- rozmyta odpowiedzialność za dane i reguły (kto waliduje inwarianty?),\n- nie da się dobrać technologii bazy do potrzeb serwisu.\n\nKiedy akceptowalne / kompromisy:\n- etap przejściowy migracji z monolitu,\n- **osobne schematy/użytkownicy** w jednej instancji bazy (współdzielona infrastruktura, ale nie tabele) — tanie i często rozsądne,\n- read-only **reporting database** zasilana replikacją/CDC,\n- małe systemy, gdzie \"serwisy\" i tak wdraża jeden zespół — wtedy pytanie, czy to w ogóle powinny być osobne serwisy.\n\nRozróżnienie warte podkreślenia: współdzielona **instancja** serwera bazy ≠ współdzielone **tabele**.",
+      "followUps": [
+        "Jak serwis B ma pobierać dane serwisu A bez wspólnej bazy?",
+        "Jak zrobić raport łączący dane z wielu serwisów?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Database per service",
+          "url": "https://microservices.io/patterns/data/database-per-service.html"
+        },
+        {
+          "title": "Martin Fowler: Reporting Database",
+          "url": "https://martinfowler.com/bliki/ReportingDatabase.html"
+        }
+      ],
+      "tags": [
+        "microservices",
+        "database-per-service",
+        "anti-pattern"
+      ]
+    },
+    {
+      "id": "arch-styles-distributed-monolith",
+      "level": "senior",
+      "question": "Co to jest distributed monolith, jak go rozpoznać i jak z niego wyjść?",
+      "questionEn": "What is a distributed monolith, how do you recognize it and how do you get out of it?",
+      "answer": "**Distributed monolith** to system podzielony na serwisy sieciowe, który zachowuje się jak monolit: ma wszystkie koszty systemu rozproszonego i żadnych korzyści mikroserwisów.\n\nObjawy:\n- serwisy trzeba **wdrażać razem** (lock-step releases), zmiana jednego feature'a dotyka 4 repozytoriów,\n- długie **synchroniczne łańcuchy** wywołań (A→B→C→D) — dostępność całości to iloczyn dostępności (0.99^4 ≈ 0.96) i sumuje się latencja,\n- współdzielona baza lub współdzielone biblioteki z modelem domenowym,\n- \"chatty\" komunikacja — dziesiątki wywołań, by obsłużyć jedno żądanie,\n- serwisy podzielone **po warstwach technicznych** (np. \"serwis bazy danych\", \"serwis walidacji\") zamiast po zdolnościach biznesowych,\n- brak możliwości przetestowania serwisu w izolacji.\n\nJak wyjść:\n1. Zmapuj zależności (tracing, analiza wywołań, współzmiany w git — change coupling).\n2. **Przerysuj granice** wokół zdolności biznesowych (bounded contexts z DDD) — czasem oznacza to **połączenie** serwisów z powrotem.\n3. Zamieniaj synchroniczne zależności na asynchroniczne zdarzenia i lokalne repliki danych (ECST), gdzie dopuszczalna jest eventual consistency.\n4. Usuń współdzielone tabele (API/zdarzenia, CDC), wersjonuj kontrakty, wprowadź contract testing.\n5. Dopasuj strukturę zespołów do granic (Inverse Conway Maneuver).\n\nSenior powinien powiedzieć wprost, że **scalenie serwisów to legalna decyzja architektoniczna**, a nie porażka.",
+      "followUps": [
+        "Jak mierzyć sprzężenie między serwisami?",
+        "Kiedy połączenie dwóch serwisów jest właściwym ruchem?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Microservice Premium",
+          "url": "https://martinfowler.com/bliki/MicroservicePremium.html"
+        },
+        {
+          "title": "Zhamak Dehghani: How to break a Monolith into Microservices",
+          "url": "https://martinfowler.com/articles/break-monolith-into-microservices.html"
+        },
+        {
+          "title": "microservices.io: Microservice Architecture",
+          "url": "https://microservices.io/patterns/microservices.html"
+        }
+      ],
+      "tags": [
+        "distributed-monolith",
+        "microservices",
+        "coupling",
+        "anti-pattern"
+      ]
+    },
+    {
+      "id": "arch-styles-service-boundaries",
+      "level": "senior",
+      "question": "Jak wyznaczasz granice mikroserwisów? Jakie heurystyki stosujesz?",
+      "questionEn": "How do you define microservice boundaries? Which heuristics do you use?",
+      "answer": "Granice serwisów to najdroższa do zmiany decyzja w architekturze mikroserwisowej, więc warto ją opierać na kilku heurystykach:\n\n- **Zdolności biznesowe / bounded contexts** (DDD) — serwis = spójny obszar języka i reguł (szczegóły w pytaniach z DDD). Event Storming pomaga odkryć granice.\n- **Wysoka kohezja, niskie sprzężenie** — rzeczy, które zmieniają się razem, powinny być razem (analiza change coupling w historii git).\n- **Własność danych** — każdy fragment danych ma jednego właściciela; jeśli dwa serwisy muszą transakcyjnie modyfikować te same dane, granica jest prawdopodobnie zła.\n- **Wzorce komunikacji** — jeśli serwisy rozmawiają ze sobą przy niemal każdym żądaniu, są zbyt drobne.\n- **Struktura zespołów** (Conway's Law, Team Topologies) — serwis powinien być własnością jednego zespołu, mieścić się w jego \"cognitive load\".\n- **Wymagania niefunkcjonalne** — różne potrzeby skalowania, dostępności, bezpieczeństwa (np. wydzielenie płatności ze względu na PCI DSS), różne tempo zmian.\n- **Zmienność i ryzyko** — wydzielenie części eksperymentalnej od stabilnego core'a.\n\nAnty-heurystyki: dzielenie po encjach (`UserService`, `ProductService` jako CRUD-y — prowadzi do chatty komunikacji), po warstwach technicznych, \"jeden serwis na developera\".\n\nPraktyka: zacznij od większych serwisów/modułów i dziel, gdy pojawi się realna potrzeba; granice w modularnym monolicie są tańsze do korekty.",
+      "followUps": [
+        "Jak wykorzystasz Event Storming do wyznaczenia granic?",
+        "Co zrobisz, gdy dwa serwisy często potrzebują transakcji na wspólnych danych?"
+      ],
+      "links": [
+        {
+          "title": "Zhamak Dehghani: How to break a Monolith into Microservices",
+          "url": "https://martinfowler.com/articles/break-monolith-into-microservices.html"
+        },
+        {
+          "title": "microservices.io: Microservice Architecture",
+          "url": "https://microservices.io/patterns/microservices.html"
+        },
+        {
+          "title": "Martin Fowler: Team Topologies",
+          "url": "https://martinfowler.com/bliki/TeamTopologies.html"
+        }
+      ],
+      "tags": [
+        "microservices",
+        "boundaries",
+        "bounded-context",
+        "conways-law"
+      ]
+    },
+    {
+      "id": "arch-styles-cqrs-es-pitfalls",
+      "level": "senior",
+      "question": "Wdrażasz event sourcing + CQRS. Jakie problemy produkcyjne napotkasz i jak je rozwiążesz?",
+      "questionEn": "You are implementing event sourcing + CQRS. What production problems will you face and how will you solve them?",
+      "answer": "1. **Wersjonowanie zdarzeń** — zdarzeń nie edytujesz. Strategie: dodawanie tylko opcjonalnych pól, nowe typy zdarzeń (`OrderPlacedV2`), **upcasting** (transformacja starych zdarzeń przy odczycie), rzadko — migracja całego strumienia (copy-transform). Schema registry dla zdarzeń integracyjnych.\n2. **Długie strumienie** → **snapshoty** co N zdarzeń; ładuj snapshot + ogon zdarzeń.\n3. **Współbieżność** — optimistic concurrency na poziomie strumienia (`expectedVersion`), konflikt → retry komendy.\n4. **Projekcje**: muszą być **idempotentne** (zapisuj pozycję/checkpoint w tej samej transakcji co zmianę read modelu), obsługiwać replay; odbudowa projekcji na dużej historii trwa godziny → blue/green projekcji (buduj nową obok, przełącz).\n5. **Eventual consistency w UI** — read-your-writes: zwracaj wersję po komendzie i czekaj, aż projekcja ją dogoni, albo optymistycznie aktualizuj UI.\n6. **Publikowanie zdarzeń na zewnątrz** — oddziel zdarzenia domenowe (wewnętrzne, szczegółowe) od integracyjnych (publiczny kontrakt); nie wystawiaj całego event store innym serwisom.\n7. **RODO / PII** — crypto-shredding (dane osobowe szyfrowane kluczem per użytkownik, usunięcie klucza = usunięcie danych) lub przechowywanie PII poza zdarzeniami.\n8. **Raporty ad-hoc** — event store się do nich nie nadaje; projekcje do hurtowni/OLAP.\n9. **Debugowanie i tooling** — potrzebne narzędzia do przeglądania strumieni i ponownego przetwarzania.\n\nKluczowe: stosuj ES tylko tam, gdzie historia ma wartość biznesową; reszta systemu może być zwykłym CRUD-em.",
+      "followUps": [
+        "Jak zaprojektujesz checkpointing projekcji, żeby był odporny na awarie?",
+        "Jak przeprowadzisz zmianę semantyki istniejącego zdarzenia?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Event Sourcing",
+          "url": "https://martinfowler.com/eaaDev/EventSourcing.html"
+        },
+        {
+          "title": "Azure: Event Sourcing pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing"
+        },
+        {
+          "title": "microservices.io: Event sourcing",
+          "url": "https://microservices.io/patterns/data/event-sourcing.html"
+        }
+      ],
+      "tags": [
+        "event-sourcing",
+        "cqrs",
+        "schema-evolution",
+        "production"
+      ]
+    },
+    {
+      "id": "arch-styles-monolith-to-microservices",
+      "level": "senior",
+      "question": "Zarząd chce 'przejść na mikroserwisy'. Jak poprowadzisz tę decyzję i migrację?",
+      "questionEn": "Management wants to 'move to microservices'. How would you lead this decision and migration?",
+      "answer": "1. **Zdefiniuj problem**, nie rozwiązanie: co dokładnie boli? Wolne deploye, konflikty zespołów, skalowanie konkretnego modułu, awarie kaskadowe? Mikroserwisy to środek, nie cel. Często problemy rozwiązuje modularizacja monolitu, lepsze CI/CD, testy, feature flags.\n2. **Oceń gotowość**: automatyzacja deploymentu, observability, kultura DevOps, on-call — bez tego mikroserwisy zwiększą ból (Fowler: microservice prerequisites).\n3. **Najpierw modularyzuj** — wyznacz granice wewnątrz monolitu (bounded contexts), rozdziel schematy danych, wymuś reguły zależności. To tańszy test granic.\n4. **Wybierz pierwszego kandydata**: moduł o wyraźnej granicy, małej liczbie zależności przychodzących, z realną potrzebą (inne skalowanie, częste zmiany, osobny zespół). Unikaj na start rdzenia z największą liczbą powiązań.\n5. **Strangler Fig**: routing przez gateway/proxy, synchronizacja danych (CDC/zdarzenia), stopniowe przełączanie ruchu, możliwość rollbacku.\n6. **Platforma**: szablon serwisu (golden path), CI/CD, logowanie, tracing, secrets — inwestycja platform teamu.\n7. **Organizacja**: zespoły odpowiedzialne end-to-end za serwisy (Inverse Conway Maneuver).\n8. **Mierz** postęp metrykami (DORA: deployment frequency, lead time, change failure rate, MTTR), nie liczbą serwisów.\n\nKomunikuj koszty i ryzyka zarządowi wprost: migracja trwa miesiące/lata, przez pewien czas produktywność spadnie. Decyzję i kryteria sukcesu zapisz w ADR.",
+      "followUps": [
+        "Jakie metryki pokażą zarządowi, że migracja przynosi efekty?",
+        "Co jeśli po wydzieleniu 3 serwisów okaże się, że granice są złe?"
+      ],
+      "links": [
+        {
+          "title": "Zhamak Dehghani: How to break a Monolith into Microservices",
+          "url": "https://martinfowler.com/articles/break-monolith-into-microservices.html"
+        },
+        {
+          "title": "Martin Fowler: Monolith First",
+          "url": "https://martinfowler.com/bliki/MonolithFirst.html"
+        },
+        {
+          "title": "Martin Fowler: Strangler Fig",
+          "url": "https://martinfowler.com/bliki/StranglerFigApplication.html"
+        }
+      ],
+      "tags": [
+        "migration",
+        "microservices",
+        "leadership",
+        "strangler-fig"
+      ]
+    },
+    {
+      "id": "arch-styles-micro-frontends",
+      "level": "senior",
+      "question": "Czym są micro-frontends? Jakie są techniki integracji i kiedy to się opłaca?",
+      "questionEn": "What are micro-frontends? What are the integration techniques and when does it pay off?",
+      "answer": "**Micro-frontends** przenoszą ideę mikroserwisów na frontend: aplikacja webowa składa się z niezależnie rozwijanych i **wdrażanych** fragmentów, każdy należący do innego zespołu (najczęściej pionowo — zespół odpowiada za feature od UI do backendu).\n\nTechniki integracji:\n- **Build-time** (paczki npm) — najprostsze, ale wymaga wspólnego release'u (traci się niezależny deploy).\n- **Server-side composition** — SSI/ESI, edge composition, fragmenty składane przez serwer (np. Podium, Next.js multi-zones).\n- **Run-time w przeglądarce**: Module Federation (Webpack/Rspack), import maps + single-spa, Web Components, iframe (silna izolacja, słaby UX).\n- Routing per aplikacja (różne ścieżki URL obsługiwane przez różne aplikacje) — najprostszy wariant runtime.\n\nWyzwania: spójność UX (design system jako wspólna zależność), **duplikacja zależności** i rozmiar bundle (shared React w Module Federation, wersjonowanie), komunikacja między fragmentami (custom events, URL, minimalny wspólny stan), wydajność (wiele bundli, waterfall), testy E2E, auth/sesja.\n\nKiedy warto: wiele zespołów (np. 5+) pracujących nad jedną dużą aplikacją, potrzeba niezależnych release'ów, stopniowa migracja legacy frontendu (strangler). Dla jednego zespołu to prawie zawsze przesada — monorepo z dobrym podziałem na moduły wystarczy.",
+      "followUps": [
+        "Jak współdzielić zależności (React) w Module Federation i co się dzieje przy konflikcie wersji?",
+        "Jak zapewnisz spójny design między zespołami?"
+      ],
+      "links": [
+        {
+          "title": "Cam Jackson: Micro Frontends (martinfowler.com)",
+          "url": "https://martinfowler.com/articles/micro-frontends.html"
+        }
+      ],
+      "tags": [
+        "micro-frontends",
+        "frontend-architecture",
+        "module-federation"
+      ]
+    },
+    {
+      "id": "arch-styles-choose-style",
+      "level": "senior",
+      "question": "Jak dobierasz styl architektury do kontekstu: startup MVP, scale-up, enterprise z legacy?",
+      "questionEn": "How do you choose an architecture style for context: startup MVP, scale-up, enterprise with legacy?",
+      "answer": "Wybór wynika z **drivers**: wymagań niefunkcjonalnych, niepewności domeny, wielkości i dojrzałości zespołu, ograniczeń (budżet, compliance, istniejące systemy) i horyzontu czasowego.\n\n- **Startup / MVP**: priorytetem jest szybkość nauki i iteracji. Monolit (najlepiej modularny), zarządzane usługi (BaaS, managed DB), serverless tam, gdzie to upraszcza ops. Minimum abstrakcji, ale czyste granice modułów, żeby dało się później dzielić. Unikaj mikroserwisów i Kafki \"na zapas\".\n- **Scale-up** (kilka-kilkanaście zespołów, rosnący ruch): modularny monolit z wydzielaniem serwisów tam, gdzie są realne potrzeby (inna skala, inny zespół, inne wymagania niezawodności). Inwestycja w platformę (CI/CD, observability), asynchroniczna komunikacja, cache, read replicas. Pojawia się potrzeba ADR-ów i fitness functions.\n- **Enterprise z legacy**: integracja i ewolucja zamiast rewrite — Strangler Fig, anti-corruption layer (DDD), CDC do wyciągania danych z legacy, event-driven integracja, API gateway. Ważne: governance, bezpieczeństwo, audyt, wiele zespołów → Team Topologies, platformy.\n\nSenior pokazuje, że architektura to **zestaw trade-offów**, a nie wybór \"najlepszego\" stylu; wskazuje, jakie decyzje są odwracalne (można podjąć szybko), a jakie nieodwracalne (wymagają analizy), i jak decyzja będzie rewidowana (ADR, fitness functions, metryki).",
+      "followUps": [
+        "Które decyzje architektoniczne uważasz za trudno odwracalne?",
+        "Jak udokumentujesz i zakomunikujesz wybór stylu?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Monolith First",
+          "url": "https://martinfowler.com/bliki/MonolithFirst.html"
+        },
+        {
+          "title": "Stefan Tilkov: Don't start with a monolith",
+          "url": "https://martinfowler.com/articles/dont-start-monolith.html"
+        },
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        }
+      ],
+      "tags": [
+        "architecture-styles",
+        "trade-offs",
+        "decision-making"
+      ]
+    }
+  ]
+}

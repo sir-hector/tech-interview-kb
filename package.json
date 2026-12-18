@@ -1,0 +1,32 @@
+{
+  "name": "tech-interview-kb",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "test": "vitest run",
+    "validate": "node scripts/validate-content.mjs",
+    "db:generate": "drizzle-kit generate"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@nuxt/ui": "^4.13.3",
+    "@nuxtjs/mdc": "^0.23.6",
+    "@vueuse/core": "^15.1.0",
+    "@vueuse/nuxt": "^15.1.0",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "nuxt": "^4.7.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.3"
+  }
+}

@@ -1,0 +1,426 @@
+{
+  "domain": "architecture",
+  "category": "Architektura API i komunikacja między serwisami",
+  "categorySlug": "api-design-architecture",
+  "questions": [
+    {
+      "id": "arch-api-sync-vs-async",
+      "level": "junior",
+      "question": "Komunikacja synchroniczna vs asynchroniczna między serwisami — kiedy którą wybrać?",
+      "questionEn": "Synchronous vs asynchronous communication between services — when to choose which?",
+      "answer": "**Synchroniczna** (HTTP/REST, gRPC, GraphQL): klient wysyła żądanie i **czeka** na odpowiedź. Prosta do zrozumienia i debugowania, natychmiastowy wynik i błąd. Wady: **sprzężenie czasowe** — wywołujący działa tylko, gdy wywoływany działa; latencje się sumują w łańcuchach; awarie propagują się kaskadowo.\n\n**Asynchroniczna** (kolejki, zdarzenia przez brokera: Kafka, RabbitMQ, SQS/SNS): nadawca wysyła wiadomość i nie czeka na przetworzenie. Zalety: rozprzężenie w czasie (odbiorca może być chwilowo niedostępny), buforowanie pików, łatwe dodawanie nowych konsumentów (pub/sub). Wady: eventual consistency, trudniejsze debugowanie i śledzenie, duplikaty i kolejność, potrzeba infrastruktury brokera.\n\nHeurystyka:\n- **sync** — gdy wynik jest potrzebny teraz, by odpowiedzieć użytkownikowi (pobranie danych do wyświetlenia, walidacja, autoryzacja płatności),\n- **async** — gdy operacja może się wydarzyć później lub ma wielu zainteresowanych (wysyłka maila, aktualizacja wyszukiwarki, analityka, przetwarzanie wideo), oraz między bounded contexts, by ograniczyć sprzężenie.\n\nCzęsty wzorzec hybrydowy: API przyjmuje żądanie synchronicznie, zapisuje je i zwraca **202 Accepted**, a reszta dzieje się asynchronicznie (z polling/webhook/WebSocket dla wyniku).",
+      "followUps": [
+        "Co to jest sprzężenie czasowe (temporal coupling)?",
+        "Jak powiadomić frontend o zakończeniu asynchronicznego przetwarzania?"
+      ],
+      "links": [
+        {
+          "title": ".NET microservices: Asynchronous message-based communication",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/architect-microservice-container-applications/asynchronous-message-based-communication"
+        },
+        {
+          "title": "Martin Fowler: What do you mean by Event-Driven?",
+          "url": "https://martinfowler.com/articles/201701-event-driven.html"
+        }
+      ],
+      "tags": [
+        "communication",
+        "sync",
+        "async",
+        "messaging",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-api-rest-grpc-graphql",
+      "level": "junior",
+      "question": "REST, gRPC czy GraphQL — czym się różnią i kiedy który wybrać?",
+      "questionEn": "REST, gRPC or GraphQL — how do they differ and when to choose which?",
+      "answer": "**REST** (zasoby + metody HTTP, zwykle JSON): uniwersalny, prosty, świetny do publicznych API, wykorzystuje HTTP caching, łatwy w debugowaniu (curl). Wady: over-/under-fetching, wiele round-tripów dla złożonych widoków, kontrakt wymaga dodatkowego opisu (OpenAPI).\n\n**gRPC** (HTTP/2 + Protocol Buffers): silnie typowany kontrakt `.proto` z generowaniem klientów, binarny format (mniejszy i szybszy), streaming dwukierunkowy, deadline'y. Idealny do **komunikacji serwis–serwis** wewnątrz systemu. Wady: słabe wsparcie w przeglądarce (potrzebny gRPC-Web/Connect), trudniejsze debugowanie, wymaga load balancingu L7.\n\n**GraphQL**: klient deklaruje dokładnie, jakich pól potrzebuje, jeden endpoint, schemat z typami, agregacja wielu źródeł w jednym zapytaniu. Świetny dla **frontendów** z różnorodnymi widokami (często jako BFF/gateway). Wady: trudniejszy HTTP caching, problem N+1 (DataLoader), ochrona przed kosztownymi zapytaniami (depth/complexity limits), złożoność serwera.\n\nTypowo: REST lub GraphQL na zewnątrz/do frontendu, gRPC (lub REST) wewnątrz, zdarzenia asynchroniczne między domenami. Wybór zależy od konsumentów, a nie od mody.",
+      "followUps": [
+        "Jak GraphQL rozwiązuje problem N+1?",
+        "Dlaczego gRPC nie działa wprost w przeglądarce?"
+      ],
+      "links": [
+        {
+          "title": "Microsoft Learn: Versioning gRPC services",
+          "url": "https://learn.microsoft.com/en-us/aspnet/core/grpc/versioning"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "rest",
+        "grpc",
+        "graphql",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-api-api-gateway",
+      "level": "mid",
+      "question": "Czym jest API gateway i jakie odpowiedzialności powinien (a jakich nie powinien) mieć?",
+      "questionEn": "What is an API gateway and which responsibilities should (and shouldn't) it have?",
+      "answer": "**API gateway** to pojedynczy punkt wejścia dla klientów do systemu złożonego z wielu serwisów. Klienci nie muszą znać topologii serwisów.\n\nTypowe odpowiedzialności (cross-cutting):\n- **routing** żądań do serwisów (Gateway Routing),\n- **uwierzytelnianie** (weryfikacja tokenu, przekazanie tożsamości dalej) i podstawowa autoryzacja,\n- **rate limiting**, quoty, ochrona przed nadużyciami, WAF,\n- **terminacja TLS**, kompresja, CORS,\n- **agregacja** — złożenie odpowiedzi z kilku serwisów (Gateway Aggregation / API composition),\n- tłumaczenie protokołów (REST → gRPC), wersjonowanie, canary/traffic splitting,\n- observability: logi dostępowe, metryki, nadawanie correlation/trace ID,\n- cache odpowiedzi, circuit breaker przy wywołaniach serwisów.\n\nCzego **nie** powinien mieć: **logiki biznesowej** (gateway staje się monolitem, który zmienia każdy zespół i blokuje deploye — \"smart pipes\" zamiast \"smart endpoints, dumb pipes\"), orkiestracji procesów biznesowych, bezpośredniego dostępu do baz.\n\nRyzyka: single point of failure i wąskie gardło (musi być HA i skalowany), dodatkowy skok latencji, wąskie gardło organizacyjne (centralny zespół). Przykłady: Kong, AWS API Gateway, Apigee, Envoy/Gloo, NGINX, Azure APIM. Wariant per typ klienta to **BFF**.",
+      "followUps": [
+        "Czym API gateway różni się od service mesh?",
+        "Gdzie robić autoryzację — w gateway czy w serwisach?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: API Gateway / Backends for Frontends",
+          "url": "https://microservices.io/patterns/apigateway.html"
+        },
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "Azure: Design patterns for microservices",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/patterns"
+        }
+      ],
+      "tags": [
+        "api-gateway",
+        "microservices",
+        "edge"
+      ]
+    },
+    {
+      "id": "arch-api-bff",
+      "level": "mid",
+      "question": "Czym jest wzorzec Backend for Frontend (BFF) i kiedy go stosować?",
+      "questionEn": "What is the Backend for Frontend (BFF) pattern and when should you use it?",
+      "answer": "**BFF** (spopularyzowany przez Sama Newmana): zamiast jednego uniwersalnego API dla wszystkich klientów, każdy typ frontendu (web, iOS, Android, smart TV, partnerzy) dostaje **własny backend** dopasowany do swoich potrzeb, zwykle utrzymywany przez **zespół tego frontendu**.\n\nCo robi BFF: agreguje i przycina dane z wielu serwisów pod konkretny ekran (mniej round-tripów na mobile przy słabym łączu), tłumaczy formaty, obsługuje sesję/tokeny (np. bezpieczne trzymanie tokenów po stronie serwera zamiast w przeglądarce — \"token handler\" pattern), dopasowuje paginację, wersjonowanie per aplikacja (stare wersje aplikacji mobilnych).\n\nKiedy warto: klienci mają **znacząco różne potrzeby** (mobile vs web vs TV), wiele zespołów frontendowych, które blokują się nawzajem przy jednym API, potrzeba szybkiej iteracji UI bez zmian w serwisach domenowych.\n\nRyzyka: **duplikacja logiki** między BFF-ami (logika biznesowa musi zostać w serwisach domenowych — BFF to warstwa prezentacji), więcej komponentów do utrzymania, pokusa \"BFF jako monolit\". W praktyce Next.js API routes / Server Components, GraphQL server czy Remix loadery często pełnią rolę BFF dla aplikacji webowej.",
+      "followUps": [
+        "Jak uniknąć duplikacji logiki między BFF web i mobile?",
+        "Czy GraphQL eliminuje potrzebę BFF?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: API Gateway / Backends for Frontends",
+          "url": "https://microservices.io/patterns/apigateway.html"
+        },
+        {
+          "title": "Cam Jackson: Micro Frontends (martinfowler.com)",
+          "url": "https://martinfowler.com/articles/micro-frontends.html"
+        },
+        {
+          "title": "Azure Well-Architected: Performance efficiency design patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/well-architected/performance-efficiency/design-patterns"
+        }
+      ],
+      "tags": [
+        "bff",
+        "api-gateway",
+        "frontend-architecture"
+      ]
+    },
+    {
+      "id": "arch-api-versioning",
+      "level": "mid",
+      "question": "Jakie są strategie wersjonowania API i jak unikać breaking changes?",
+      "questionEn": "What are API versioning strategies and how do you avoid breaking changes?",
+      "answer": "**Strategie wersjonowania**:\n- **w ścieżce URL** (`/v1/orders`) — najprostsze, widoczne, łatwe do routingu i cache; najpopularniejsze w publicznych API,\n- **nagłówek / media type** (`Accept: application/vnd.acme.v2+json`, `Api-Version: 2024-10-01`) — czystsze URL-e, trudniejsze w testowaniu przeglądarką,\n- **query param** (`?version=2`),\n- **wersjonowanie datą** (Stripe) — każdy klient przypięty do wersji z dnia integracji, serwer stosuje łańcuch transformacji.\n\n**Zasady unikania breaking changes** (najlepsza wersja to ta, której nie trzeba tworzyć):\n- zmiany **addytywne** są bezpieczne: nowe opcjonalne pola, nowe endpointy, nowe wartości (ostrożnie z enumami!),\n- **breaking**: usunięcie/zmiana nazwy pola, zmiana typu lub znaczenia, nowe wymagane pole w żądaniu, zmiana kodów błędów, zaostrzenie walidacji,\n- **tolerant reader** — klienci ignorują nieznane pola, nie zakładają zamkniętych enumów,\n- **expand–contract** (parallel change): dodaj nowe pole obok starego → migruj konsumentów → usuń stare,\n- **deprecation policy**: nagłówki `Deprecation`/`Sunset`, komunikacja, monitoring użycia starych wersji, okres przejściowy.\n\nW gRPC/Protobuf: nie zmieniaj numerów pól, nie używaj ponownie usuniętych numerów (`reserved`), dodawanie pól jest kompatybilne. Kontrakty sprawdzaj automatycznie w CI (diff OpenAPI, buf breaking, contract tests).",
+      "followUps": [
+        "Dlaczego dodanie wartości do enuma może być breaking change?",
+        "Jak długo utrzymywać starą wersję API?"
+      ],
+      "links": [
+        {
+          "title": "Microsoft Learn: Versioning gRPC services",
+          "url": "https://learn.microsoft.com/en-us/aspnet/core/grpc/versioning"
+        },
+        {
+          "title": "PactFlow: What is consumer-driven contract testing",
+          "url": "https://pactflow.io/what-is-consumer-driven-contract-testing"
+        }
+      ],
+      "tags": [
+        "api-versioning",
+        "backward-compatibility",
+        "contracts"
+      ]
+    },
+    {
+      "id": "arch-api-contract-first",
+      "level": "mid",
+      "question": "Czym jest podejście contract-first (OpenAPI, AsyncAPI, Protobuf) i jakie daje korzyści?",
+      "questionEn": "What is the contract-first approach (OpenAPI, AsyncAPI, Protobuf) and what are its benefits?",
+      "answer": "**Contract-first (API-first)**: najpierw projektujesz i uzgadniasz **kontrakt** API w formacie maszynowo czytelnym, a dopiero potem implementujesz. Alternatywa (code-first) generuje kontrakt z kodu (np. dekoratory NestJS → OpenAPI).\n\nFormaty:\n- **OpenAPI** — HTTP/REST (ścieżki, parametry, schematy JSON, błędy, auth),\n- **AsyncAPI** — API asynchroniczne/event-driven (kanały, wiadomości, protokoły: Kafka, AMQP, MQTT, WebSocket); wzorowany na OpenAPI,\n- **Protobuf** (`.proto`) — gRPC i serializacja zdarzeń; **Avro/JSON Schema** w schema registry dla Kafki,\n- **GraphQL SDL**.\n\nKorzyści:\n- frontend i backend pracują **równolegle** (mock server z kontraktu, np. Prism, MSW),\n- **generowanie** klientów i typów (openapi-typescript, orval, protoc) — koniec ręcznego pisania DTO i rozjazdów typów,\n- walidacja żądań/odpowiedzi w runtime, dokumentacja (Swagger UI, Redoc),\n- automatyczne wykrywanie breaking changes w CI (openapi-diff, `buf breaking`),\n- review API przed implementacją — tańsze poprawki designu.\n\nWady: dodatkowy proces i narzędzia, ryzyko rozjazdu kontraktu z implementacją, jeśli nie jest egzekwowany testami.",
+      "followUps": [
+        "Jak upewnisz się, że implementacja zgadza się z kontraktem OpenAPI?",
+        "Jak wersjonować schematy zdarzeń w Kafce?"
+      ],
+      "links": [
+        {
+          "title": "AsyncAPI Specification",
+          "url": "https://www.asyncapi.com/docs/reference/specification/latest"
+        },
+        {
+          "title": "Pact docs: JavaScript consumer tests",
+          "url": "https://docs.pact.io/implementation_guides/javascript/docs/consumer"
+        }
+      ],
+      "tags": [
+        "contract-first",
+        "openapi",
+        "asyncapi",
+        "protobuf"
+      ]
+    },
+    {
+      "id": "arch-api-pagination",
+      "level": "mid",
+      "question": "Jak projektować paginację w API przy dużych zbiorach danych? Offset vs cursor.",
+      "questionEn": "How do you design API pagination for large datasets? Offset vs cursor.",
+      "answer": "**Offset/limit** (`?page=5&limit=20` → `OFFSET 80 LIMIT 20`):\n- prosty, pozwala skoczyć na dowolną stronę i pokazać liczbę stron,\n- **wolny dla dużych offsetów** — baza musi przeczytać i odrzucić wszystkie poprzednie wiersze,\n- **niestabilny** przy zmianach danych: nowy element na początku przesuwa wszystko → duplikaty lub pominięte elementy między stronami.\n\n**Cursor / keyset pagination** (`?after=eyJpZCI6MTIzfQ&limit=20` → `WHERE (created_at, id) < ($ts, $id) ORDER BY created_at DESC, id DESC LIMIT 20`):\n- stała wydajność niezależnie od głębokości (używa indeksu),\n- stabilny przy wstawianiu nowych danych — idealny dla feedów, infinite scroll, synchronizacji, eksportów,\n- wymaga **unikalnego, deterministycznego porządku** (dodaj `id` jako tie-breaker), kursor powinien być **nieprzezroczysty** (opaque, np. base64 z JSON), by klient go nie konstruował,\n- brak skoku na dowolną stronę i trudniejsze sortowanie po wielu dowolnych kolumnach.\n\nDobre praktyki: limit maksymalnego rozmiaru strony, zwracanie `nextCursor`/`hasMore` (lub nagłówek `Link`), unikanie kosztownego `COUNT(*)` na każdej stronie (przybliżenia lub osobny endpoint).",
+      "followUps": [
+        "Jak zrobić cursor pagination przy sortowaniu po kolumnie z duplikatami?",
+        "Dlaczego COUNT(*) bywa drogi w PostgreSQL?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "pagination",
+        "api-design",
+        "performance",
+        "databases"
+      ]
+    },
+    {
+      "id": "arch-api-service-discovery",
+      "level": "mid",
+      "question": "Jak działa service discovery w systemach rozproszonych? Client-side vs server-side.",
+      "questionEn": "How does service discovery work in distributed systems? Client-side vs server-side.",
+      "answer": "W dynamicznym środowisku (autoscaling, kontenery, restart) adresy instancji ciągle się zmieniają. **Service discovery** pozwala znaleźć aktualne, zdrowe instancje serwisu po nazwie.\n\nSkładniki: **service registry** (lista instancji z health statusem) — Consul, etcd, Eureka, Kubernetes API (Endpoints/EndpointSlices); rejestracja: **self-registration** (instancja sama się rejestruje i wysyła heartbeaty) lub **third-party registration** (orkiestrator rejestruje, np. Kubernetes).\n\n**Server-side discovery**: klient woła stały adres (load balancer/DNS), a ten wybiera instancję. W Kubernetes: `Service` z wirtualnym IP i DNS (`orders.default.svc.cluster.local`), kube-proxy rozkłada ruch. Prosty dla klienta, dodatkowy skok/komponent.\n\n**Client-side discovery**: klient pobiera listę instancji z rejestru i sam wybiera (load balancing po stronie klienta, np. gRPC z xDS, Netflix Ribbon). Mniej skoków, inteligentniejsze balansowanie (np. least-loaded), ale logika w każdym kliencie/języku.\n\n**Service mesh** przenosi to do sidecara (Envoy z konfiguracją z control plane'u) — aplikacja woła `localhost`, proxy robi discovery, balancing, retry i mTLS. DNS-based discovery jest najprostszy, ale uważaj na cache DNS i TTL (stare adresy po zmianach).",
+      "followUps": [
+        "Dlaczego cache DNS może być problemem przy service discovery?",
+        "Jak Kubernetes realizuje service discovery?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: A pattern language for microservices",
+          "url": "https://microservices.io/patterns/"
+        },
+        {
+          "title": "Istio: What is Istio?",
+          "url": "https://istio.io/latest/docs/overview/what-is-istio/"
+        }
+      ],
+      "tags": [
+        "service-discovery",
+        "kubernetes",
+        "microservices"
+      ]
+    },
+    {
+      "id": "arch-api-error-handling-api",
+      "level": "mid",
+      "question": "Jak spójnie projektować obsługę błędów w API rozproszonego systemu?",
+      "questionEn": "How do you design consistent error handling in a distributed system's API?",
+      "answer": "- **Poprawne kody HTTP**: 400 (walidacja), 401 (brak uwierzytelnienia), 403 (brak uprawnień), 404, 409 (konflikt — wersja, duplikat), 422 (semantyczna walidacja), 429 (rate limit + `Retry-After`), 5xx tylko dla błędów serwera. Klienci i infrastruktura (retry, circuit breakery, alerty) podejmują decyzje na podstawie kodów.\n- **Spójny format ciała**: np. **RFC 9457 Problem Details** (`type`, `title`, `status`, `detail`, `instance`) + własne pola (`code` maszynowy, lista błędów pól). Stabilny, udokumentowany `code` jest częścią kontraktu.\n- **Retryable vs non-retryable** — jasno komunikuj, które błędy można ponowić.\n- **Correlation/trace ID** w odpowiedzi i logach, by łączyć błąd użytkownika z logami w wielu serwisach.\n- **Nie ujawniaj szczegółów wewnętrznych** (stack trace, SQL, nazwy hostów) na zewnątrz.\n- **Mapowanie błędów na granicach** — błąd zależności downstream nie powinien przeciekać w surowej formie; tłumacz go (np. timeout zależności → 503/504 z własnym kodem) — anti-corruption przy błędach.\n- **Częściowe sukcesy** (batch): zwracaj status per element lub 207 Multi-Status.\n- W gRPC: kody statusu (`UNAVAILABLE`, `DEADLINE_EXCEEDED`, `INVALID_ARGUMENT`) + rich error details.",
+      "example": "```json\n{\n  \"type\": \"https://api.example.com/errors/insufficient-funds\",\n  \"title\": \"Insufficient funds\",\n  \"status\": 422,\n  \"detail\": \"Balance 30.00 PLN is lower than 120.00 PLN\",\n  \"code\": \"INSUFFICIENT_FUNDS\",\n  \"traceId\": \"4bf92f3577b34da6a3ce929d0e0e4736\"\n}\n```",
+      "followUps": [
+        "400 czy 422 dla błędu walidacji — jaka jest różnica?",
+        "Jak propagować trace ID przez kolejki wiadomości?"
+      ],
+      "links": [
+        {
+          "title": "AWS SDKs: Retry behavior",
+          "url": "https://docs.aws.amazon.com/general/latest/gr/api-retries.html"
+        },
+        {
+          "title": "Azure: Retry Storm antipattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/antipatterns/retry-storm/"
+        }
+      ],
+      "tags": [
+        "error-handling",
+        "api-design",
+        "http",
+        "observability"
+      ]
+    },
+    {
+      "id": "arch-api-async-request-reply",
+      "level": "mid",
+      "question": "Jak zaprojektować API dla długotrwałych operacji (async request-reply, polling, webhooks)?",
+      "questionEn": "How do you design an API for long-running operations (async request-reply, polling, webhooks)?",
+      "answer": "Operacja trwa za długo na synchroniczne żądanie (generowanie raportu, przetwarzanie wideo, import CSV, płatność z 3-D Secure). Wzorzec **asynchronous request-reply**:\n1. `POST /reports` → serwer waliduje, zapisuje zadanie, wrzuca do kolejki i zwraca **202 Accepted** z `Location: /reports/jobs/123` (i opcjonalnie `Retry-After`).\n2. Klient sprawdza status:\n   - **polling** `GET /reports/jobs/123` → `{ status: \"PENDING\" | \"RUNNING\" | \"DONE\" | \"FAILED\", progress, resultUrl }`; prosty, ale generuje ruch — używaj `Retry-After`/backoffu,\n   - **push**: **webhook** (dla integracji serwer–serwer), **WebSocket/SSE** (dla przeglądarki), powiadomienie push/e-mail,\n3. Po zakończeniu: `303 See Other` do wyniku lub `resultUrl` (np. presigned URL do pliku w S3).\n\nSzczegóły: **idempotency key** na żądaniu tworzącym, możliwość anulowania (`DELETE`/`POST .../cancel`), TTL wyników, autoryzacja dostępu do statusu i wyniku.\n\n**Webhooki** — dobre praktyki: podpis HMAC (weryfikacja nadawcy) + timestamp (ochrona przed replay), retry z backoffem po stronie nadawcy, idempotentna obsługa po stronie odbiorcy (dedup po ID zdarzenia), szybkie 2xx i przetwarzanie asynchroniczne, możliwość ręcznego ponowienia i podglądu dostarczeń, brak gwarancji kolejności (odbiorca może dociągnąć aktualny stan przez API).",
+      "followUps": [
+        "Jak zabezpieczysz endpoint odbierający webhooki?",
+        "Polling vs SSE vs WebSocket dla statusu zadania w przeglądarce?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "Stripe: Designing robust and predictable APIs with idempotency",
+          "url": "https://stripe.com/blog/idempotency"
+        }
+      ],
+      "tags": [
+        "async-request-reply",
+        "webhooks",
+        "polling",
+        "api-design"
+      ]
+    },
+    {
+      "id": "arch-api-service-mesh",
+      "level": "senior",
+      "question": "Czym jest service mesh, jakie problemy rozwiązuje i kiedy jest przesadą?",
+      "questionEn": "What is a service mesh, which problems does it solve, and when is it overkill?",
+      "answer": "**Service mesh** to dedykowana warstwa infrastruktury do komunikacji serwis–serwis. Składa się z:\n- **data plane** — proxy (najczęściej **Envoy**) jako **sidecar** przy każdej instancji (lub, w nowszych wariantach, proxy per węzeł/ambient mode, eBPF), przechwytujące cały ruch,\n- **control plane** — konfiguruje proxy (Istio istiod, Linkerd control plane, Consul).\n\nCo daje bez zmian w kodzie aplikacji:\n- **mTLS** między serwisami i tożsamość serwisów (zero trust), polityki autoryzacji (kto może wołać kogo),\n- **traffic management**: retry, timeouty, circuit breaking/outlier detection, load balancing L7, canary i traffic splitting, fault injection, mirroring,\n- **observability**: jednolite metryki (RED) dla każdego połączenia, propagacja trace'ów (aplikacja nadal musi przekazywać nagłówki), mapa zależności.\n\nMesh vs API gateway: gateway obsługuje ruch **north-south** (z zewnątrz do systemu), mesh — **east-west** (wewnątrz).\n\nKiedy to przesada: kilka serwisów, jeden zespół, brak wymagań mTLS — koszt jest realny: dodatkowa latencja na każdym skoku, zużycie CPU/RAM przez sidecary, złożoność operacyjna (upgrade'y control plane, debugowanie \"czy to aplikacja, czy proxy?\"), stroma krzywa uczenia. Alternatywy: biblioteki (resilience w kodzie), proste mTLS przez platformę, gRPC z xDS bez sidecara. Ważne: retry skonfigurowany i w mesh, i w aplikacji = zwielokrotnienie ruchu.",
+      "followUps": [
+        "Jak mesh realizuje mTLS i rotację certyfikatów?",
+        "Czym jest Istio ambient mode i po co powstał?"
+      ],
+      "links": [
+        {
+          "title": "Istio: What is Istio?",
+          "url": "https://istio.io/latest/docs/overview/what-is-istio/"
+        },
+        {
+          "title": "Red Hat: What is a service mesh?",
+          "url": "https://www.redhat.com/en/topics/microservices/what-is-a-service-mesh"
+        }
+      ],
+      "tags": [
+        "service-mesh",
+        "istio",
+        "envoy",
+        "mtls"
+      ]
+    },
+    {
+      "id": "arch-api-consumer-driven-contracts",
+      "level": "senior",
+      "question": "Czym są consumer-driven contracts i jak contract testing zastępuje kosztowne testy E2E?",
+      "questionEn": "What are consumer-driven contracts and how does contract testing replace expensive E2E tests?",
+      "answer": "Problem: w mikroserwisach testy end-to-end całego systemu są wolne, kruche i wymagają środowiska ze wszystkimi serwisami. Testy jednostkowe z mockami nie wykryją, że provider zmienił API niezgodnie z oczekiwaniami konsumenta.\n\n**Consumer-driven contract testing** (np. **Pact**):\n1. **Konsument** w swoich testach definiuje oczekiwane interakcje z providerem (żądanie → minimalna oczekiwana odpowiedź), testuje swój kod przeciw mock serverowi Pacta → generowany jest **kontrakt** (pact file).\n2. Kontrakt trafia do **Pact Broker/PactFlow**.\n3. **Provider** w swoim CI weryfikuje, że jego rzeczywista implementacja spełnia kontrakty **wszystkich** konsumentów (replay żądań przeciw uruchomionemu providerowi, z provider states do przygotowania danych).\n4. **can-i-deploy** — przed wdrożeniem sprawdzasz, czy wersja jest kompatybilna z wersjami partnerów na danym środowisku.\n\nKorzyści: provider wie dokładnie, których pól i zachowań ktoś używa (może bezpiecznie usuwać nieużywane), szybki feedback w CI zamiast w E2E, niezależne deploye. Wariant **provider-driven / bi-directional** — provider publikuje OpenAPI, a narzędzie porównuje je z kontraktami konsumentów.\n\nOgraniczenia: testuje kontrakt (kształt i podstawową semantykę), nie logikę biznesową end-to-end; wymaga dyscypliny i adopcji przez wszystkie zespoły; zbyt szczegółowe kontrakty (dokładne wartości) stają się kruche. Działa też dla wiadomości asynchronicznych (message pacts). Zostaw kilka krytycznych testów E2E (smoke) dla ścieżek biznesowych.",
+      "followUps": [
+        "Czym są provider states w Pact?",
+        "Jak wprowadzić contract testing w organizacji z 30 serwisami?"
+      ],
+      "links": [
+        {
+          "title": "Pact docs: JavaScript consumer tests",
+          "url": "https://docs.pact.io/implementation_guides/javascript/docs/consumer"
+        },
+        {
+          "title": "PactFlow: What is consumer-driven contract testing",
+          "url": "https://pactflow.io/what-is-consumer-driven-contract-testing"
+        },
+        {
+          "title": "eBay: API evolution with contract testing",
+          "url": "https://innovation.ebayinc.com/tech/engineering/api-evolution-with-confidence-a-case-study-of-contract-testing-adoption-at-ebay/"
+        }
+      ],
+      "tags": [
+        "contract-testing",
+        "pact",
+        "microservices",
+        "testing"
+      ]
+    },
+    {
+      "id": "arch-api-api-composition-vs-cqrs",
+      "level": "senior",
+      "question": "Jak realizować zapytania łączące dane wielu serwisów: API composition vs CQRS/read model?",
+      "questionEn": "How do you implement queries spanning multiple services: API composition vs CQRS/read model?",
+      "answer": "Przy database per service nie zrobisz `JOIN` między danymi zamówień, klientów i dostaw. Dwa główne wzorce:\n\n**API composition**: kompozytor (API gateway, BFF lub serwis) woła serwisy-właścicieli danych (najlepiej **równolegle**) i łączy wyniki w pamięci.\n- Plusy: proste, dane aktualne, brak dodatkowej infrastruktury.\n- Minusy: latencja = najwolniejsze wywołanie, dostępność = iloczyn dostępności, nieefektywne przy dużych zbiorach (filtrowanie/sortowanie po polach z różnych serwisów, paginacja po złączeniu — \"pobierz 10 000 zamówień, by przefiltrować po kraju klienta\"), obciążenie serwisów.\n- Dobre dla: widoków szczegółów (jedno zamówienie z danymi klienta), małych zbiorów.\n\n**CQRS / materialized view**: serwis zapytań subskrybuje zdarzenia z wielu serwisów i utrzymuje **zdenormalizowany read model** (tabela, Elasticsearch, OLAP) dopasowany do zapytania.\n- Plusy: szybkie, skalowalne zapytania (wyszukiwanie, filtrowanie, sortowanie po wszystkim), niezależność od dostępności źródeł w czasie zapytania.\n- Minusy: **eventual consistency**, więcej infrastruktury, obsługa zdarzeń (kolejność, duplikaty, odbudowa widoku z historii), duplikacja danych.\n- Dobre dla: list, wyszukiwarek, dashboardów, raportów.\n\nDecyzja zależy od wymagań świeżości, wolumenu i wzorca zapytań. Częsty błąd: synchroniczne kaskady wywołań (N+1 przez sieć) zamiast read modelu, albo odwrotnie — budowanie CQRS dla prostego widoku szczegółów.",
+      "followUps": [
+        "Jak odbudujesz read model, gdy zmieni się jego schemat?",
+        "Jak ograniczysz latencję API composition?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: Revised data patterns",
+          "url": "https://microservices.io/microservices/news/2017/07/24/revised-data-patterns.html"
+        },
+        {
+          "title": "microservices.io: API Gateway / Backends for Frontends",
+          "url": "https://microservices.io/patterns/apigateway.html"
+        },
+        {
+          "title": "Martin Fowler: CQRS",
+          "url": "https://martinfowler.com/bliki/CQRS.html"
+        }
+      ],
+      "tags": [
+        "api-composition",
+        "cqrs",
+        "microservices",
+        "queries"
+      ]
+    },
+    {
+      "id": "arch-api-backward-compat-events",
+      "level": "senior",
+      "question": "Jak zarządzać ewolucją schematów wiadomości/zdarzeń między zespołami (schema registry, kompatybilność)?",
+      "questionEn": "How do you manage message/event schema evolution across teams (schema registry, compatibility)?",
+      "answer": "Zdarzenia publikowane do Kafki/brokera są **publicznym kontraktem** — często mają wielu nieznanych konsumentów, a stare wiadomości zostają w logu (retencja, replay). Zmiana schematu jest trudniejsza niż w API request-response.\n\n**Schema registry** (Confluent Schema Registry, Apicurio, AWS Glue) przechowuje wersje schematów (Avro, Protobuf, JSON Schema) i **wymusza reguły kompatybilności** przy rejestracji nowej wersji:\n- **BACKWARD** — nowi konsumenci czytają stare dane (można usuwać pola, dodawać pola z domyślną wartością); pozwala najpierw aktualizować konsumentów,\n- **FORWARD** — starzy konsumenci czytają nowe dane; pozwala najpierw aktualizować producentów,\n- **FULL** — obie; warianty **TRANSITIVE** (np. BACKWARD_TRANSITIVE) — względem wszystkich poprzednich wersji, nie tylko ostatniej.\n\nPraktyki:\n- zmiany addytywne z wartościami domyślnymi, nigdy zmiana typu/znaczenia istniejącego pola,\n- **breaking change = nowy typ zdarzenia/topic** (`OrderPlaced.v2`), okres publikowania obu wersji, migracja konsumentów, wygaszenie starej,\n- **rozdzielenie zdarzeń domenowych (wewnętrznych) od integracyjnych (publicznych)** — wewnętrzny model może się zmieniać swobodnie,\n- koperta z metadanymi (event ID, typ, wersja, timestamp, correlation ID — np. standard CloudEvents),\n- dokumentacja (AsyncAPI, katalog zdarzeń) i własność (kto jest właścicielem topicu),\n- walidacja kompatybilności w CI producenta.",
+      "followUps": [
+        "Którą strategię kompatybilności wybierzesz dla topicu z wieloma konsumentami i dlaczego?",
+        "Jak przeprowadzić breaking change w zdarzeniu bez przestoju?"
+      ],
+      "links": [
+        {
+          "title": "AsyncAPI Specification",
+          "url": "https://www.asyncapi.com/docs/reference/specification/latest"
+        },
+        {
+          "title": "Confluent: Kafka message delivery guarantees",
+          "url": "https://docs.confluent.io/kafka/design/delivery-semantics.html"
+        }
+      ],
+      "tags": [
+        "schema-evolution",
+        "schema-registry",
+        "kafka",
+        "events"
+      ]
+    },
+    {
+      "id": "arch-api-gateway-antipatterns",
+      "level": "senior",
+      "question": "Jakie anty-wzorce widzisz wokół API gateway, BFF i komunikacji między serwisami?",
+      "questionEn": "Which anti-patterns do you see around API gateways, BFFs and inter-service communication?",
+      "answer": "- **Gateway z logiką biznesową** (\"Enterprise Service Bus 2.0\") — każdy feature wymaga zmiany w gateway, centralny zespół jest wąskim gardłem, deploy gateway ryzykowny dla wszystkich.\n- **Jeden \"god BFF\"** dla wszystkich klientów lub BFF zawierający reguły domenowe, zduplikowane potem w innych BFF.\n- **Chatty communication** — dziesiątki synchronicznych wywołań na jedno żądanie użytkownika; zwykle sygnał złych granic serwisów.\n- **Synchroniczne łańcuchy** A→B→C→D — sumowanie latencji i iloczyn dostępności.\n- **Retry na każdej warstwie** (klient, gateway, mesh, serwis) — zwielokrotnienie ruchu przy awarii.\n- **Brak timeoutów** lub timeouty niespójne z łańcuchem (downstream dłuższy niż upstream).\n- **Przekazywanie tokenu użytkownika bez walidacji** w serwisach wewnętrznych (\"gateway już sprawdził\") — brak defense in depth; lepiej propagować podpisany token/tożsamość i autoryzować w serwisie.\n- **Wspólne biblioteki z modelem domenowym** między serwisami — ukryte sprzężenie i lock-step releases.\n- **Wyciekanie modelu wewnętrznego** (encji bazy) przez API — każda zmiana schematu jest breaking change.\n- **Brak idempotentności** w operacjach ponawianych przez infrastrukturę.\n- **Sync tam, gdzie wystarczy async** (np. wysyłka maila blokująca checkout) i odwrotnie — async dla operacji, których wynik użytkownik potrzebuje natychmiast, z pollingiem na siłę.",
+      "followUps": [
+        "Jak zredukujesz chatty communication bez przebudowy całego systemu?",
+        "Gdzie powinna dziać się autoryzacja w architekturze z gateway?"
+      ],
+      "links": [
+        {
+          "title": "microservices.io: API Gateway / Backends for Frontends",
+          "url": "https://microservices.io/patterns/apigateway.html"
+        },
+        {
+          "title": "Azure: Retry Storm antipattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/antipatterns/retry-storm/"
+        },
+        {
+          "title": "Martin Fowler: Microservice Premium",
+          "url": "https://martinfowler.com/bliki/MicroservicePremium.html"
+        }
+      ],
+      "tags": [
+        "anti-patterns",
+        "api-gateway",
+        "bff",
+        "microservices"
+      ]
+    }
+  ]
+}

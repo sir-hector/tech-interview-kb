@@ -1,0 +1,304 @@
+{
+  "domain": "frontend",
+  "category": "CSS",
+  "categorySlug": "css",
+  "questions": [
+    {
+      "id": "fe-css-box-model",
+      "level": "junior",
+      "question": "Wyjaśnij box model i różnicę między `box-sizing: content-box` a `border-box`.",
+      "questionEn": "Explain the box model and the difference between content-box and border-box.",
+      "answer": "Każdy element to prostokąt złożony z: **content** → **padding** → **border** → **margin**.\n\n- **`content-box`** (domyślny): `width`/`height` dotyczą tylko contentu; padding i border są **doliczane** — element `width: 200px; padding: 20px; border: 1px` zajmuje 242 px.\n- **`border-box`**: `width` obejmuje content + padding + border, co jest znacznie bardziej intuicyjne przy layoutach procentowych i siatkach. Dlatego większość resetów ustawia `*, *::before, *::after { box-sizing: border-box }`.\n\nMargin nie wchodzi w rozmiar elementu. Warto znać **margin collapsing**: pionowe marginesy sąsiednich bloków (lub rodzica i pierwszego/ostatniego dziecka) w normalnym flow łączą się w jeden (większy). Nie zachodzi we flex/grid, dla elementów float/absolute, ani gdy rodzic tworzy BFC (np. `display: flow-root`) lub ma padding/border.\n\nElementy inline (np. `<span>`) ignorują `width`/`height`, a pionowy margin/padding nie wpływa na układ linii.",
+      "example": "```css\n*, *::before, *::after { box-sizing: border-box; }\n.parent { display: flow-root; } /* zapobiega collapse marginesu dziecka */\n```",
+      "links": [],
+      "tags": [
+        "css",
+        "box-model",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-css-specificity-cascade",
+      "level": "junior",
+      "question": "Jak działa kaskada i specyficzność (specificity) w CSS?",
+      "questionEn": "How do the cascade and specificity work in CSS?",
+      "answer": "Gdy kilka deklaracji ustawia tę samą właściwość, przeglądarka wybiera zwycięzcę według kaskady (w kolejności ważności):\n1. **Origin i `!important`** (user-agent, user, author; `!important` odwraca kolejność originów).\n2. **Context** (np. style z shadow DOM vs light DOM).\n3. **Style inline** (`style=\"\"`).\n4. **Cascade layers** (`@layer`) — styl poza warstwami wygrywa z warstwowymi; później zadeklarowana warstwa wygrywa.\n5. **Specificity** selektora.\n6. **Kolejność w kodzie** — późniejsza wygrywa.\n\n**Specificity** liczy się jako trójka (A, B, C): A = selektory ID, B = klasy, atrybuty, pseudoklasy, C = elementy i pseudoelementy. `*` i kombinatory nie liczą się. `:is()` i `:not()` przyjmują specyficzność najbardziej szczegółowego argumentu, **`:where()` ma zawsze 0** — świetne dla resetów i bibliotek.\n\nDobre praktyki: niska i płaska specyficzność (klasy, BEM, CSS Modules), unikanie ID w selektorach i `!important` (wyjątek: klasy utility), używanie warstw do kontroli kolejności zamiast eskalacji specyficzności.",
+      "example": "```css\n#nav .item a        /* (1,1,1) */\n.nav .item:hover    /* (0,3,0) */\n:where(.btn) span   /* (0,0,1) */\n:is(#a, .b) p       /* (1,0,1) – bierze najwyższy argument */\n```",
+      "links": [
+        {
+          "title": "MDN Learn: Cascade layers",
+          "url": "https://developer.mozilla.org/docs/Learn_web_development/Core/Styling_basics/Cascade_layers"
+        }
+      ],
+      "tags": [
+        "css",
+        "cascade",
+        "specificity"
+      ]
+    },
+    {
+      "id": "fe-css-flex-vs-grid",
+      "level": "junior",
+      "question": "Kiedy używasz Flexboxa, a kiedy CSS Grid?",
+      "questionEn": "When do you use Flexbox vs CSS Grid?",
+      "answer": "**Flexbox** to layout **jednowymiarowy** (wiersz albo kolumna), sterowany przez **zawartość** — elementy rozpychają się i kurczą (`flex-grow/shrink/basis`), łatwo wyrównać i rozłożyć przestrzeń. Idealny dla komponentów: nawigacja, toolbar, przycisk z ikoną, wyrównanie w pionie, listy z zawijaniem (`flex-wrap`).\n\n**Grid** to layout **dwuwymiarowy** (wiersze i kolumny jednocześnie), sterowany przez **kontener** — definiujesz ścieżki (`grid-template-columns`), a elementy umieszczasz w komórkach/obszarach (`grid-template-areas`). Idealny dla układów stron, galerii, formularzy z wyrównanymi etykietami, kart o równej wysokości.\n\nPrzydatne wzorce: `repeat(auto-fill, minmax(200px, 1fr))` (responsywna siatka bez media queries), `gap` (działa w obu), `subgrid` (dzieci zagnieżdżonych kontenerów wyrównują się do siatki rodzica — np. równe sekcje kart).\n\nCzęsta pułapka flex: `min-width: auto` elementów flex powoduje, że długi tekst/obraz nie pozwala się skurczyć — rozwiązanie `min-width: 0`. Oba narzędzia się uzupełniają: Grid dla makro-layoutu, Flex wewnątrz komponentów.",
+      "example": "```css\n.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }\n.card { display: grid; grid-template-rows: subgrid; grid-row: span 3; }\n.toolbar { display: flex; align-items: center; gap: .5rem; }\n.toolbar .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n```",
+      "links": [],
+      "tags": [
+        "css",
+        "flexbox",
+        "grid",
+        "layout"
+      ]
+    },
+    {
+      "id": "fe-css-positioning",
+      "level": "junior",
+      "question": "Omów wartości `position` i jak działa `position: sticky`.",
+      "questionEn": "Discuss position values and how position: sticky works.",
+      "answer": "- **`static`** — domyślne, w normalnym flow, `top/left` nie działają.\n- **`relative`** — w flow, przesunięcie względem własnej pozycji; tworzy containing block dla potomków `absolute`.\n- **`absolute`** — wyjęty z flow, pozycjonowany względem najbliższego **pozycjonowanego przodka** (lub initial containing block).\n- **`fixed`** — względem viewportu... chyba że przodek ma `transform`, `filter`, `perspective`, `will-change: transform` lub `contain: paint` — wtedy ten przodek staje się containing blockiem (częsty bug z modalami).\n- **`sticky`** — zachowuje się jak `relative`, dopóki nie dojdzie do progu (`top: 0`) w swoim **scroll containerze**, wtedy \"przykleja się\" — ale tylko w granicach rodzica.\n\nDlaczego sticky \"nie działa\": brak `top/bottom`, przodek z `overflow: hidden/auto` (staje się scroll containerem), rodzic tak samo wysoki jak element (nie ma gdzie się przykleić), `align-items: stretch` w flex.\n\nWszystkie wartości poza `static` z `z-index` innym niż `auto` (a `fixed`/`sticky` zawsze) tworzą stacking context.",
+      "links": [
+        {
+          "title": "MDN: The stacking context",
+          "url": "https://developer.mozilla.org/en/CSS/Understanding_z-index/The_stacking_context"
+        }
+      ],
+      "tags": [
+        "css",
+        "positioning",
+        "layout"
+      ]
+    },
+    {
+      "id": "fe-css-units-responsive",
+      "level": "junior",
+      "question": "Jakie jednostki CSS znasz i jak budujesz responsywne layouty?",
+      "questionEn": "What CSS units do you know and how do you build responsive layouts?",
+      "answer": "Jednostki:\n- **Absolutne**: `px` (w CSS to jednostka referencyjna, nie fizyczny piksel).\n- **Względne do fontu**: `em` (font-size rodzica; dla `font-size` — rodzica, dla innych właściwości — elementu), `rem` (font-size root — przewidywalne, respektuje ustawienia użytkownika), `ch`, `lh`.\n- **Viewport**: `vw`, `vh` oraz nowe `svh/lvh/dvh` (small/large/dynamic) — rozwiązują problem `100vh` na mobile z chowającym się paskiem adresu.\n- **Container query units**: `cqw`, `cqi` — względem kontenera.\n- `%` — zależnie od właściwości (szerokości rodzica, także dla `padding-top`!).\n\nResponsywność: mobile-first media queries (`min-width`), elastyczne layouty (flex/grid, `minmax`, `auto-fit`), **fluid typography** z `clamp(1rem, 2.5vw + .5rem, 2rem)`, `max-width` + `margin-inline: auto`, responsywne obrazy (`srcset`, `sizes`, `<picture>`), **container queries** dla komponentów, media features `prefers-reduced-motion`, `prefers-color-scheme`, `hover`/`pointer` (urządzenia dotykowe).",
+      "example": "```css\nh1 { font-size: clamp(1.75rem, 1rem + 3vw, 3rem); }\n.hero { min-height: 100dvh; }\n@media (hover: hover) and (pointer: fine) { .btn:hover { background: var(--hover); } }\n```",
+      "links": [
+        {
+          "title": "MDN: CSS container queries",
+          "url": "https://developer.mozilla.org/en/docs/Web/CSS/CSS_containment/Container_queries"
+        }
+      ],
+      "tags": [
+        "css",
+        "responsive",
+        "units"
+      ]
+    },
+    {
+      "id": "fe-css-custom-properties",
+      "level": "junior",
+      "question": "Czym są CSS custom properties i czym różnią się od zmiennych Sass?",
+      "questionEn": "What are CSS custom properties and how do they differ from Sass variables?",
+      "answer": "**Custom properties** (`--brand: #0af;` używane przez `var(--brand, fallback)`) to **zmienne runtime'owe** w przeglądarce. Dziedziczą się w drzewie DOM, podlegają kaskadzie i mogą być zmieniane przez media queries, selektory (`:hover`, `[data-theme=dark]`) i JavaScript (`el.style.setProperty('--x', '10px')`).\n\n**Zmienne Sass** (`$brand`) istnieją tylko w czasie kompilacji — w wynikowym CSS zostają już wartości. Nie znają DOM, nie mogą zależeć od kontekstu elementu.\n\nZastosowania: **theming** (dark mode, white-label) bez generowania wielu arkuszy, design tokens, parametryzacja komponentów z zewnątrz (także przez shadow DOM — custom properties przenikają granicę shadow root!), przekazywanie wartości z JS do CSS (np. pozycja myszy).\n\n`@property` pozwala zarejestrować typ zmiennej (`syntax: '<color>'`, `inherits`, `initial-value`) — wtedy można ją **animować** i przeglądarka ją waliduje. Pułapka: niepoprawna wartość nie powoduje użycia fallbacku deklaracji, tylko \"invalid at computed-value time\" (wartość initial/inherited).",
+      "example": "```css\n:root { --bg: white; --fg: #111; }\n[data-theme='dark'] { --bg: #111; --fg: #eee; }\nbody { background: var(--bg); color: var(--fg); }\n\n@property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }\n.spinner { background: conic-gradient(from var(--angle), red, blue); animation: spin 2s linear infinite; }\n@keyframes spin { to { --angle: 360deg; } }\n```",
+      "links": [],
+      "tags": [
+        "css",
+        "custom-properties",
+        "theming"
+      ]
+    },
+    {
+      "id": "fe-css-stacking-context",
+      "level": "mid",
+      "question": "Czym jest stacking context i dlaczego `z-index: 9999` czasem nie działa?",
+      "questionEn": "What is a stacking context and why does z-index: 9999 sometimes not work?",
+      "answer": "**Stacking context** to niezależna \"warstwa\" w osi Z. Elementy wewnątrz są sortowane po `z-index` **tylko względem siebie**, a cały kontekst jest umieszczany w rodzicu jako jedna całość z `z-index` swojego korzenia. Dlatego dziecko z `z-index: 9999` nigdy nie wyjdzie nad element z innego kontekstu, jeśli jego przodek-korzeń kontekstu ma niższy `z-index` niż tamten.\n\nCo tworzy stacking context (wybrane): element root, `position: relative/absolute` + `z-index` ≠ `auto`, `position: fixed/sticky`, `opacity < 1`, `transform`, `filter`, `backdrop-filter`, `perspective`, `clip-path`, `mask`, `mix-blend-mode`, `isolation: isolate`, `will-change` z którąkolwiek z tych właściwości, `contain: layout/paint`, dziecko flex/grid z `z-index` ≠ `auto`.\n\nTypowe problemy: modal/tooltip wewnątrz karty z `transform` (np. animacja hover) zostaje \"uwięziony\" pod sąsiednimi elementami. Rozwiązania: renderowanie overlayów w **portalu** na końcu `body` (lub natywny `<dialog>`/**Popover API**, które trafiają do **top layer** — ponad wszystkimi kontekstami), zarządzanie skalą z-index przez tokeny, `isolation: isolate` do celowego tworzenia kontekstu dla komponentu (bez efektów ubocznych).",
+      "example": "```html\n<div style=\"position: relative; z-index: 1\">\n  <div style=\"position: absolute; z-index: 9999\">tooltip</div>\n</div>\n<div style=\"position: relative; z-index: 2\">przykrywa tooltip!</div>\n```",
+      "followUps": [
+        "Czym jest top layer i jak korzystają z niego `<dialog>` i Popover API?",
+        "Po co jest `isolation: isolate`?"
+      ],
+      "links": [
+        {
+          "title": "MDN: The stacking context",
+          "url": "https://developer.mozilla.org/en/CSS/Understanding_z-index/The_stacking_context"
+        },
+        {
+          "title": "Josh W. Comeau: What the heck, z-index??",
+          "url": "https://www.joshwcomeau.com/css/stacking-contexts/"
+        }
+      ],
+      "tags": [
+        "css",
+        "z-index",
+        "stacking-context"
+      ]
+    },
+    {
+      "id": "fe-css-cascade-layers",
+      "level": "mid",
+      "question": "Czym są cascade layers (`@layer`) i jaki problem rozwiązują?",
+      "questionEn": "What are cascade layers (@layer) and what problem do they solve?",
+      "answer": "**Cascade layers** pozwalają jawnie ustalić **kolejność priorytetu grup stylów** niezależnie od specyficzności selektorów. Kolejność warstw ustala się deklaracją `@layer reset, base, components, utilities;` — później zadeklarowana warstwa wygrywa, nawet jeśli jej selektory mają niższą specyficzność.\n\nRozwiązuje problem **wojen specyficzności**: style z biblioteki (np. design system, CSS frameworka) z wysoką specyficznością trudno było nadpisać bez `!important` lub sztucznego podbijania selektorów. Teraz bibliotekę wrzucasz do niższej warstwy (`@import url(lib.css) layer(vendor);`), a swoje style do wyższej.\n\nZasady warte zapamiętania:\n- Style **poza warstwami** (unlayered) wygrywają ze wszystkimi warstwami.\n- Dla `!important` kolejność się **odwraca**: `!important` w niższej (wcześniejszej) warstwie wygrywa z `!important` w wyższej — chroni to np. reset przed nadpisaniem.\n- Warstwy można zagnieżdżać (`components.buttons`) i dopisywać do nich w wielu miejscach.\n- Warstwy nie dają **scopingu** — selektory nadal działają globalnie (do tego `@scope`, CSS Modules, shadow DOM).\n\nTailwind v4 i nowoczesne resety używają warstw natywnie.",
+      "example": "```css\n@layer reset, vendor, components, utilities;\n@import url('datepicker.css') layer(vendor);\n\n@layer components { #app .btn { padding: 1rem; } } /* wysoka specyficzność */\n@layer utilities  { .p-0 { padding: 0; } }          /* i tak wygrywa */\n```",
+      "links": [
+        {
+          "title": "MDN: @layer",
+          "url": "https://developer.mozilla.org/docs/Web/CSS/@layer"
+        },
+        {
+          "title": "MDN Learn: Cascade layers",
+          "url": "https://developer.mozilla.org/docs/Learn_web_development/Core/Styling_basics/Cascade_layers"
+        },
+        {
+          "title": "Chrome for Developers: Cascade layers",
+          "url": "https://developer.chrome.com/blog/cascade-layers"
+        }
+      ],
+      "tags": [
+        "css",
+        "cascade-layers",
+        "architecture"
+      ]
+    },
+    {
+      "id": "fe-css-container-queries",
+      "level": "mid",
+      "question": "Czym są container queries i czym różnią się od media queries?",
+      "questionEn": "What are container queries and how do they differ from media queries?",
+      "answer": "**Media queries** reagują na właściwości **viewportu/urządzenia**. **Container queries** reagują na rozmiar (lub styl) **kontenera**, w którym komponent się znajduje. Dzięki temu komponent (np. karta produktu) jest naprawdę reużywalny: ten sam kod wygląda dobrze w wąskim sidebarze i w szerokiej sekcji głównej, bez wiedzy o layoucie strony.\n\nUżycie: kontener deklaruje `container-type: inline-size` (opcjonalnie `container-name`), dzieci używają `@container (min-width: 400px) { ... }` i jednostek `cqi`/`cqw`. `container-type` nakłada **size containment** w danej osi — rozmiar kontenera nie może zależeć od dzieci w tej osi (inaczej powstałaby pętla), co bywa zaskakujące (np. kontener w flex/inline-block \"kurczy się\" do zera).\n\nSą też **style queries** (`@container style(--variant: compact)`) — reagowanie na wartości custom properties przodka, oraz scroll-state queries (np. czy sticky element jest przyklejony).\n\nElement nie może odpytywać samego siebie — tylko przodka-kontenera.",
+      "example": "```css\n.card-wrapper { container: card / inline-size; }\n.card { display: grid; gap: 1rem; }\n@container card (min-width: 420px) {\n  .card { grid-template-columns: 160px 1fr; }\n  .card h3 { font-size: clamp(1rem, 4cqi, 1.5rem); }\n}\n```",
+      "links": [
+        {
+          "title": "MDN: CSS container queries",
+          "url": "https://developer.mozilla.org/en/docs/Web/CSS/CSS_containment/Container_queries"
+        },
+        {
+          "title": "Ahmad Shadeed: CSS container query guide",
+          "url": "https://ishadeed.com/article/css-container-query-guide"
+        }
+      ],
+      "tags": [
+        "css",
+        "container-queries",
+        "responsive"
+      ]
+    },
+    {
+      "id": "fe-css-bfc",
+      "level": "mid",
+      "question": "Czym jest Block Formatting Context (BFC) i do czego się przydaje?",
+      "questionEn": "What is a Block Formatting Context (BFC) and when is it useful?",
+      "answer": "**BFC** to niezależny obszar layoutu blokowego, w którym bloki układają się pionowo, a wnętrze jest odizolowane od zewnętrza. BFC tworzą m.in.: root, elementy float, `position: absolute/fixed`, `display: inline-block`, `flow-root`, flex/grid items, `overflow` inne niż `visible`/`clip`, `contain: layout/content/paint`, komórki tabel.\n\nDo czego się przydaje:\n- **Zawieranie floatów** — rodzic z BFC obejmuje swoje pływające dzieci (zamiast hacka clearfix); najczystsza metoda: `display: flow-root`.\n- **Zapobieganie margin collapsing** między rodzicem a dzieckiem.\n- **Zapobieganie opływaniu** — element z BFC nie nachodzi na sąsiedni float (layout \"media object\").\n\nW nowoczesnym CSS z flex/grid floaty są rzadkie, ale pojęcie BFC pomaga zrozumieć zachowanie marginesów i `overflow`. Analogicznie istnieją inline formatting context, flex formatting context, grid formatting context.",
+      "links": [],
+      "tags": [
+        "css",
+        "layout",
+        "bfc"
+      ]
+    },
+    {
+      "id": "fe-css-architecture-scoping",
+      "level": "mid",
+      "question": "Jak skalujesz CSS w dużej aplikacji? Porównaj BEM, CSS Modules, CSS-in-JS i utility-first.",
+      "questionEn": "How do you scale CSS in a large app? Compare BEM, CSS Modules, CSS-in-JS and utility-first.",
+      "answer": "Problem: globalna przestrzeń nazw CSS, konflikty specyficzności, martwy kod, trudność w usuwaniu stylów.\n\n- **BEM** (konwencja nazewnicza `block__element--modifier`): zero narzędzi, niska specyficzność, ale opiera się na dyscyplinie zespołu.\n- **CSS Modules**: lokalne nazwy klas generowane przy buildzie, zwykły CSS, zero runtime, dobre wsparcie SSR. Brak dynamicznych wartości (rozwiązanie: custom properties).\n- **CSS-in-JS runtime** (styled-components, Emotion): kolokacja, dynamiczne style z propsów, ale **koszt runtime** (serializacja, wstrzykiwanie `<style>` w trakcie renderu → wolniejsze renderowanie, problemy z React Server Components i streamingiem). Trend odchodzenia na rzecz **zero-runtime** (vanilla-extract, Linaria, Panda, StyleX).\n- **Utility-first** (Tailwind): mały, przewidywalny CSS (rośnie wolno), szybkie iteracje, design tokens w konfiguracji; kosztem \"długich\" klas w markupie i konieczności abstrakcji w komponentach.\n- Natywne: **cascade layers**, **`@scope`**, **shadow DOM** (pełna izolacja w Web Components), nesting.\n\nDecyzja zależy od: SSR/RSC, design systemu, rozmiaru zespołu, wymagań wydajnościowych. Senior powinien wspomnieć o design tokens jako wspólnym źródle prawdy niezależnym od technologii.",
+      "links": [
+        {
+          "title": "Chrome for Developers: Cascade layers",
+          "url": "https://developer.chrome.com/blog/cascade-layers"
+        }
+      ],
+      "tags": [
+        "css",
+        "architecture",
+        "css-in-js",
+        "tailwind"
+      ]
+    },
+    {
+      "id": "fe-css-animations-performance",
+      "level": "mid",
+      "question": "Jak tworzyć wydajne i dostępne animacje w CSS?",
+      "questionEn": "How do you build performant and accessible CSS animations?",
+      "answer": "Wydajność:\n- Animuj **`transform` i `opacity`** — mogą działać na compositorze bez layoutu i paintu (płynne nawet przy zajętym main thread).\n- Unikaj animowania `width/height/top/left/margin` (layout) i `box-shadow`/`background` dużych powierzchni (paint). Techniki zastępcze: `scale` zamiast width, FLIP (First-Last-Invert-Play) dla animacji layoutu, `clip-path` w niektórych przypadkach.\n- `will-change` punktowo; CSS transitions/animations lub **Web Animations API** zamiast JS liczącego styl co klatkę.\n- Nowości: **View Transitions API** (płynne przejścia między stanami/stronami), **scroll-driven animations** (`animation-timeline: scroll()/view()`) zastępują scroll listenery w JS.\n\nDostępność:\n- Respektuj **`prefers-reduced-motion`** — wyłącz lub ogranicz animacje ruchu (paralaksy, duże przesunięcia), zostaw zmiany opacity.\n- Unikaj migania > 3 razy/s (WCAG 2.3.1), nie animuj automatycznie dłużej niż 5 s bez możliwości zatrzymania.\n- Animacja nie może być jedynym nośnikiem informacji.",
+      "example": "```css\n.toast { transition: transform .25s ease-out, opacity .25s; }\n@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }\n}\n.progress { animation: grow linear; animation-timeline: scroll(root); }\n@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }\n```",
+      "links": [],
+      "tags": [
+        "css",
+        "animation",
+        "performance",
+        "a11y"
+      ]
+    },
+    {
+      "id": "fe-css-cls-prevention",
+      "level": "mid",
+      "question": "Jakie techniki CSS pomagają uniknąć przesunięć layoutu (CLS)?",
+      "questionEn": "Which CSS techniques help avoid layout shifts (CLS)?",
+      "answer": "- **Rezerwuj miejsce na media**: atrybuty `width`/`height` na `<img>`/`<video>` (przeglądarka liczy `aspect-ratio` przed pobraniem) lub `aspect-ratio` w CSS dla kontenerów (embedy, iframe, reklamy).\n- **Sloty na dynamiczną treść** (reklamy, banery cookies, komunikaty) z `min-height`; banery jako overlay (`position: fixed`), a nie wstawiane nad treścią.\n- **Fonty**: `font-display: optional` lub dopasowanie metryk fallbacku (`size-adjust`, `ascent-override`), preload krytycznych fontów.\n- **Animacje** przez `transform` zamiast właściwości layoutowych (przesunięcia przez transform nie liczą się do CLS).\n- Skeletony o rozmiarze zbliżonym do finalnej treści.\n- `content-visibility: auto` zawsze z `contain-intrinsic-size`.\n- `scrollbar-gutter: stable` — brak skoku przy pojawieniu się scrollbara.\n\nPrzesunięcia w ciągu 500 ms od interakcji użytkownika (kliknięcie, keypress) nie są liczone (`hadRecentInput`), więc rozwijanie akordeonu po kliknięciu jest OK — ale już doładowanie treści po fetchu bez rezerwacji miejsca nie.",
+      "example": "```html\n<img src=\"hero.avif\" width=\"1200\" height=\"600\" alt=\"...\" style=\"width:100%;height:auto\">\n<div class=\"ad-slot\" style=\"min-height: 250px\"></div>\n```",
+      "links": [
+        {
+          "title": "web.dev: CSS for Web Vitals",
+          "url": "https://web.dev/articles/css-web-vitals"
+        }
+      ],
+      "tags": [
+        "css",
+        "cls",
+        "performance",
+        "web-vitals"
+      ]
+    },
+    {
+      "id": "fe-css-selectors-performance-has",
+      "level": "senior",
+      "question": "Jak przeglądarka dopasowuje selektory (od prawej do lewej) i jaki wpływ na wydajność ma `:has()`?",
+      "questionEn": "How do browsers match selectors (right-to-left) and what is the performance impact of :has()?",
+      "answer": "Silniki dopasowują selektory **od prawej do lewej**: dla każdego elementu sprawdzają najpierw **key selector** (najbardziej prawy), a dopiero potem idą w górę drzewa po przodkach. `.sidebar div a` dla każdego `<a>` sprawdza przodków. Dzięki filtrom (bloom filter przodków, indeksy po klasie/ID/tagu) zwykle jest to tanie, a w praktyce koszt **style recalculation** zależy bardziej od **liczby elementów do przeliczenia** (invalidation) niż od samych selektorów.\n\n**Invalidation**: po zmianie DOM/klasy przeglądarka musi ustalić, które elementy mogą mieć inny styl. Selektory zależne od rodzeństwa (`~`, `+`), `:nth-child` i zwłaszcza **`:has()`** (relational pseudo-class, \"parent selector\") rozszerzają zakres: zmiana w potomku może zmienić styl przodka lub jego rodzeństwa. Silniki mają optymalizacje (oznaczanie elementów, które mogą być dotknięte przez `:has`), ale szerokie selektory typu `body:has(.modal-open)` czy `:has(*)` przy częstych mutacjach DOM mogą powodować kosztowne przeliczenia całego dokumentu.\n\nWnioski praktyczne: zawężaj `:has()` (`.card:has(> img)` zamiast `:has(img)` na wysokim poziomie), unikaj zmieniania klas na `<html>/<body>` w gorących ścieżkach (unieważnia wszystko), mierz \"Recalculate Style\" w Performance panelu (Chrome ma Selector Stats pokazujące koszt poszczególnych selektorów). Mikrooptymalizacje typu \"unikaj `*`\" mają marginalne znaczenie w porównaniu z rozmiarem DOM.",
+      "example": "```css\n/* wąski zakres – tanio */\n.field:has(> input:invalid) .hint { color: crimson; }\n/* szeroki zakres – każda mutacja w dokumencie może wymagać sprawdzenia */\nbody:has(dialog[open]) { overflow: hidden; }\n```",
+      "links": [],
+      "tags": [
+        "css",
+        "performance",
+        "selectors",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-css-shadow-dom-styling",
+      "level": "senior",
+      "question": "Jak stylować Web Components z shadow DOM i jak zbudować themowalny design system na Web Components?",
+      "questionEn": "How do you style shadow DOM Web Components and build a themeable design system on them?",
+      "answer": "Shadow DOM zapewnia **enkapsulację stylów**: selektory ze strony nie wchodzą do środka, style komponentu nie wychodzą. To zaleta (brak konfliktów) i wyzwanie (jak pozwolić na theming?). Kanały przenikające granicę:\n\n- **Dziedziczone właściwości** (`color`, `font-family`, `line-height`) przechodzą do shadow tree.\n- **CSS custom properties** dziedziczą się przez granicę — główny mechanizm themingu (design tokens: `--ds-color-primary`).\n- **`::part(name)`** — komponent eksponuje wybrane elementy (`part=\"label\"`), które konsument może stylować dowolnie; `exportparts` przekazuje party z zagnieżdżonych komponentów.\n- **`::slotted(selector)`** — komponent stylizuje elementy wstawione w slot (tylko top-level).\n- **`:host`, `:host(.variant)`, `:host-context()`** — stylowanie samego hosta i wariantów.\n\nDo ładowania stylów: **constructable stylesheets** (`new CSSStyleSheet()` + `shadowRoot.adoptedStyleSheets`) — współdzielone między instancjami (oszczędność pamięci i parsowania), **Declarative Shadow DOM** (`<template shadowrootmode=\"open\">`) dla SSR bez FOUC.\n\nProjekt systemu: tokeny jako custom properties z fallbackami, ograniczony i udokumentowany zestaw `part`ów (to publiczne API — zmiana to breaking change), warianty przez atrybuty odbijane na `:host([variant=primary])`, unikanie stylowania przez globalny CSS. Ograniczenia: brak możliwości stylowania zagnieżdżonych elementów w slotach, Tailwind/utility klasy nie działają w środku bez wstrzyknięcia arkusza.",
+      "example": "```js\nconst sheet = new CSSStyleSheet();\nsheet.replaceSync(`\n  :host { display: inline-block; }\n  :host([variant=primary]) button { background: var(--ds-primary, #2563eb); color: white; }\n  ::slotted(svg) { width: 1em; }\n`);\nclass DsButton extends HTMLElement {\n  constructor() {\n    super();\n    const root = this.attachShadow({ mode: 'open' });\n    root.adoptedStyleSheets = [sheet];\n    root.innerHTML = `<button part=\"control\"><slot></slot></button>`;\n  }\n}\ncustomElements.define('ds-button', DsButton);\n// konsument: ds-button::part(control) { border-radius: 999px; }\n```",
+      "links": [
+        {
+          "title": "MDN: CSS shadow parts",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_shadow_parts"
+        }
+      ],
+      "tags": [
+        "css",
+        "web-components",
+        "shadow-dom",
+        "design-system"
+      ]
+    },
+    {
+      "id": "fe-css-modern-features",
+      "level": "senior",
+      "question": "Które nowe możliwości CSS zastępują dawne rozwiązania w JS i jak wdrażasz je bezpiecznie?",
+      "questionEn": "Which modern CSS features replace former JS solutions and how do you adopt them safely?",
+      "answer": "Przykłady, gdzie CSS przejmuje JS (mniej kodu, lepsza wydajność, działanie poza main thread):\n- **`:has()`** — stylowanie rodzica/sąsiadów zależnie od stanu (walidacja formularzy, layout zależny od zawartości) zamiast toggle'owania klas w JS.\n- **Container queries** — responsywne komponenty bez `ResizeObserver`.\n- **Scroll-driven animations** — paski postępu, parallax, reveal-on-scroll bez scroll listenerów.\n- **View Transitions API** — animacje przejść stanów/stron (także MPA cross-document).\n- **Popover API + anchor positioning** — tooltipy/menu bez bibliotek pozycjonujących (Popper/Floating UI) i bez walki ze stacking contextami (top layer).\n- **`<dialog>`**, `field-sizing: content` (auto-rosnące textarea), `text-wrap: balance/pretty`, `@starting-style` (animacja wejścia z `display: none`), natywny nesting, `color-mix()`, relative colors.\n\nBezpieczne wdrażanie: sprawdzanie **Baseline** (newly vs widely available) i własnych danych o przeglądarkach użytkowników, **progressive enhancement** — `@supports (selector(:has(*)))`, `@supports (anchor-name: --a)`, fallback, który jest akceptowalny, a nie zepsuty; polyfille tylko tam, gdzie funkcja jest krytyczna; feature flagi i testy wizualne w matrycy przeglądarek; lint (stylelint `plugin/no-unsupported-browser-features`, browserslist).",
+      "example": "```css\n.tooltip { position: absolute; top: 100%; } /* fallback */\n@supports (anchor-name: --a) {\n  .trigger { anchor-name: --trigger; }\n  .tooltip { position-anchor: --trigger; top: anchor(bottom); left: anchor(center); }\n}\n```",
+      "links": [
+        {
+          "title": "MDN: CSS containment",
+          "url": "https://developer.mozilla.org/docs/Web/CSS/CSS_Containment"
+        }
+      ],
+      "tags": [
+        "css",
+        "modern-css",
+        "progressive-enhancement"
+      ]
+    }
+  ]
+}

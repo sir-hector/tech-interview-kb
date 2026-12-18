@@ -1,0 +1,581 @@
+{
+  "domain": "backend",
+  "category": "Bazy danych SQL",
+  "categorySlug": "databases-sql",
+  "questions": [
+    {
+      "id": "be-sql-joins",
+      "level": "junior",
+      "question": "Wyjaśnij rodzaje JOIN-ów: INNER, LEFT, RIGHT, FULL OUTER, CROSS.",
+      "questionEn": "Explain the types of JOINs: INNER, LEFT, RIGHT, FULL OUTER, CROSS.",
+      "answer": "- **INNER JOIN** – tylko wiersze, które mają dopasowanie w obu tabelach.\n- **LEFT (OUTER) JOIN** – wszystkie wiersze z lewej tabeli; gdy brak dopasowania, kolumny z prawej są `NULL`. Klasyczne użycie: „klienci bez zamówień” (`WHERE o.id IS NULL` – anti-join).\n- **RIGHT JOIN** – lustrzane odbicie LEFT, w praktyce rzadko używane (zamienia się kolejność tabel).\n- **FULL OUTER JOIN** – wszystkie wiersze z obu stron, z `NULL` tam, gdzie brak pary (np. porównywanie dwóch zbiorów).\n- **CROSS JOIN** – iloczyn kartezjański (każdy z każdym), np. generowanie kombinacji.\n- **Self join** – tabela łączona sama ze sobą (hierarchie, np. pracownik–manager).\n\nPułapka: warunek na prawej tabeli w `WHERE` zamiast w `ON` zamienia LEFT JOIN w praktyce w INNER JOIN, bo odrzuca wiersze z `NULL`.",
+      "example": "```sql\n-- klienci i liczba ich zamówień z 2025, także ci z zerem\nSELECT c.id, c.name, COUNT(o.id) AS orders_2025\nFROM customers c\nLEFT JOIN orders o\n  ON o.customer_id = c.id\n AND o.created_at >= '2025-01-01'   -- w ON, nie w WHERE!\nGROUP BY c.id, c.name;\n```",
+      "followUps": [
+        "Dlaczego COUNT(o.id) a nie COUNT(*) w zapytaniu z LEFT JOIN?",
+        "Jak napisać anti-join (NOT EXISTS vs LEFT JOIN IS NULL)?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: SELECT (FROM clause, joins)",
+          "url": "https://www.postgresql.org/docs/current/sql-select.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "joins"
+      ]
+    },
+    {
+      "id": "be-sql-normalization",
+      "level": "junior",
+      "question": "Czym jest normalizacja bazy danych? Omów 1NF, 2NF, 3NF i kiedy denormalizować.",
+      "questionEn": "What is database normalization? Explain 1NF, 2NF, 3NF and when to denormalize.",
+      "answer": "Normalizacja to organizowanie tabel tak, by ograniczyć redundancję i anomalie modyfikacji (update/insert/delete anomalies).\n\n- **1NF** – wartości atomowe (bez list w jednej kolumnie typu `\"tag1,tag2\"`), brak powtarzających się grup, każdy wiersz identyfikowalny kluczem.\n- **2NF** – 1NF + każdy atrybut niekluczowy zależy od *całego* klucza głównego (problem tylko przy kluczach złożonych; np. w `order_items(order_id, product_id, product_name)` nazwa produktu zależy tylko od `product_id`).\n- **3NF** – 2NF + brak zależności przechodnich: atrybuty niekluczowe zależą tylko od klucza (np. `orders(customer_id, customer_city)` – miasto zależy od klienta, nie od zamówienia).\n- (BCNF – zaostrzona 3NF.)\n\n**Denormalizacja** świadomie dodaje redundancję dla wydajności odczytu: kolumny wyliczane/liczniki (`comments_count`), snapshoty danych historycznych (cena produktu *w momencie zamówienia* – to akurat poprawność, nie optymalizacja), tabele raportowe, materialized views. Koszt: trzeba utrzymywać spójność (triggery, logika w aplikacji, eventy).",
+      "followUps": [
+        "Czy przechowywanie ceny w order_items to denormalizacja?",
+        "Jak utrzymać spójność zdenormalizowanego licznika?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Database normalization",
+          "url": "https://en.wikipedia.org/wiki/Database_normalization"
+        }
+      ],
+      "tags": [
+        "sql",
+        "modeling",
+        "normalization"
+      ]
+    },
+    {
+      "id": "be-sql-acid",
+      "level": "junior",
+      "question": "Co oznacza ACID?",
+      "questionEn": "What does ACID mean?",
+      "answer": "- **Atomicity** – transakcja wykonuje się w całości albo wcale (rollback przy błędzie). Przelew: obciążenie i uznanie kont razem.\n- **Consistency** – transakcja przeprowadza bazę z jednego poprawnego stanu w inny, respektując ograniczenia (constraints, foreign keys, unique, check). Część tej odpowiedzialności leży w aplikacji.\n- **Isolation** – współbieżne transakcje nie widzą nawzajem swoich niezatwierdzonych zmian; stopień izolacji jest konfigurowalny (isolation levels) i to tu kryją się anomalie.\n- **Durability** – po `COMMIT` dane przetrwają awarię (WAL – write-ahead log zapisany na dysk/fsync, replikacja).\n\nDobra odpowiedź wspomina, że domyślny poziom izolacji (Read Committed w PostgreSQL) **nie** daje pełnej izolacji i że ACID dotyczy jednej bazy – w systemach rozproszonych potrzebne są inne mechanizmy (saga, outbox).",
+      "example": "```sql\nBEGIN;\nUPDATE accounts SET balance = balance - 100 WHERE id = 1;\nUPDATE accounts SET balance = balance + 100 WHERE id = 2;\nCOMMIT;  -- albo ROLLBACK przy błędzie: żaden UPDATE nie zostanie zastosowany\n```",
+      "followUps": [
+        "Jak PostgreSQL zapewnia durability (WAL)?",
+        "Czy ACID w jednej bazie wystarczy w mikroserwisach?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Transactions tutorial",
+          "url": "https://www.postgresql.org/docs/current/tutorial-transactions.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "transactions",
+        "acid"
+      ]
+    },
+    {
+      "id": "be-sql-index-basics",
+      "level": "junior",
+      "question": "Czym jest indeks w bazie danych, jak działa B-tree i jakie są koszty indeksów?",
+      "questionEn": "What is a database index, how does a B-tree work and what do indexes cost?",
+      "answer": "Indeks to dodatkowa struktura danych pozwalająca znaleźć wiersze bez skanowania całej tabeli (Seq Scan). Domyślny typ to **B-tree** (właściwie B+tree): zbalansowane drzewo, którego liście zawierają posortowane wartości klucza z wskaźnikami do wierszy (w PG: TID) i są połączone listą. Wyszukiwanie to O(log n) – kilka odczytów stron nawet dla milionów wierszy. Dzięki sortowaniu B-tree obsługuje `=`, `<`, `>`, `BETWEEN`, `ORDER BY`, `LIKE 'abc%'` (prefiks).\n\nKoszty: każdy `INSERT/UPDATE/DELETE` musi aktualizować wszystkie indeksy (wolniejsze zapisy), zajmują miejsce na dysku i w pamięci (buffer cache), mogą się „puchnąć” (bloat). Indeks nie pomoże przy niskiej selektywności (np. `status` z 2 wartościami przy 50/50 – planner wybierze seq scan), przy funkcji na kolumnie (`WHERE lower(email) = ...` bez indeksu funkcyjnego) ani przy `LIKE '%abc'`.\n\nInne typy w PG: Hash, GIN (JSONB, full-text, tablice), GiST (geo, zakresy), BRIN (ogromne tabele z naturalnym porządkiem, np. czas).",
+      "followUps": [
+        "Dlaczego indeks na kolumnie boolean rzadko pomaga?",
+        "Kiedy użyć GIN zamiast B-tree?"
+      ],
+      "links": [
+        {
+          "title": "Use The Index, Luke: The Search Tree (B-Tree)",
+          "url": "https://use-the-index-luke.com/sql/anatomy/the-tree"
+        },
+        {
+          "title": "PostgreSQL: Index Types",
+          "url": "https://www.postgresql.org/docs/current/indexes-types.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "indexes",
+        "b-tree",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-sql-composite-index",
+      "level": "mid",
+      "question": "Jak działa indeks złożony (composite) i dlaczego kolejność kolumn ma znaczenie?",
+      "questionEn": "How does a composite index work and why does column order matter?",
+      "answer": "Indeks na `(a, b, c)` jest posortowany najpierw po `a`, w ramach równych `a` po `b`, itd. – jak książka telefoniczna (nazwisko, imię). Działa więc dla zapytań używających **lewego prefiksu**: `a`, `a,b`, `a,b,c`. Zapytanie tylko po `b` zwykle go nie wykorzysta efektywnie (PG może zrobić pełny skan indeksu, a od PG18 skip scan w części przypadków).\n\nZasady doboru kolejności: najpierw kolumny porównywane **równością**, potem kolumna **zakresowa** (`>`, `BETWEEN`) lub sortowania – po zakresie kolejne kolumny nie zawężają wyszukiwania w drzewie. Np. dla `WHERE tenant_id = ? AND status = ? AND created_at > ? ORDER BY created_at` → indeks `(tenant_id, status, created_at)`. Indeks może też obsłużyć `ORDER BY ... LIMIT` bez sortowania (top-N).\n\nSelektywność jako jedyne kryterium to mit – ważniejsze jest, jakie zapytania indeks ma obsłużyć. Jeden dobrze zaprojektowany indeks złożony często zastępuje kilka pojedynczych (i jest lepszy niż bitmap AND dwóch indeksów).",
+      "example": "```sql\nCREATE INDEX idx_orders_tenant_status_created\n  ON orders (tenant_id, status, created_at DESC);\n\n-- użyje indeksu w pełni, bez sortowania:\nSELECT * FROM orders\nWHERE tenant_id = 42 AND status = 'paid'\nORDER BY created_at DESC\nLIMIT 20;\n\n-- nie użyje efektywnie (brak tenant_id – lewego prefiksu):\nSELECT * FROM orders WHERE status = 'paid';\n```",
+      "followUps": [
+        "Dlaczego kolumna zakresowa powinna być na końcu?",
+        "Czy indeks (a,b) zastępuje indeks (a)?"
+      ],
+      "links": [
+        {
+          "title": "Use The Index, Luke: Concatenated Indexes",
+          "url": "https://use-the-index-luke.com/sql/where-clause/the-equals-operator/concatenated-keys"
+        },
+        {
+          "title": "PostgreSQL: Multicolumn Indexes",
+          "url": "https://www.postgresql.org/docs/current/indexes-multicolumn.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "indexes",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-sql-covering-partial-index",
+      "level": "mid",
+      "question": "Czym są covering index (index-only scan) i partial index?",
+      "questionEn": "What are a covering index (index-only scan) and a partial index?",
+      "answer": "**Covering index** zawiera wszystkie kolumny potrzebne zapytaniu, więc baza nie musi sięgać do tabeli (heap) – **Index Only Scan**. W PG można dodać kolumny „ładunkowe” niebędące częścią klucza przez `INCLUDE`. W PostgreSQL index-only scan działa w pełni tylko dla stron oznaczonych w **visibility map** jako all-visible (stąd znaczenie VACUUM) – w EXPLAIN widać `Heap Fetches`.\n\n**Partial index** indeksuje tylko wiersze spełniające warunek `WHERE`. Mniejszy, szybszy, tańszy w utrzymaniu. Przykłady: tylko aktywne rekordy (`WHERE deleted_at IS NULL`), tylko „gorące” statusy (`WHERE status = 'pending'` przy 99% `done`), oraz **unikalność warunkowa** – np. jeden aktywny email na użytkownika przy soft delete.\n\nZapytanie musi zawierać warunek implikujący predykat indeksu, inaczej planner go nie użyje.",
+      "example": "```sql\n-- covering: lista zamówień klienta bez odwołań do tabeli\nCREATE INDEX idx_orders_customer ON orders (customer_id, created_at)\n  INCLUDE (total_cents, status);\n\n-- partial unique: email unikalny tylko wśród nieusuniętych\nCREATE UNIQUE INDEX uniq_users_email_active\n  ON users (lower(email)) WHERE deleted_at IS NULL;\n\n-- partial: kolejka zadań\nCREATE INDEX idx_jobs_pending ON jobs (run_at) WHERE status = 'pending';\n```",
+      "followUps": [
+        "Dlaczego index-only scan w PG wciąż może czytać heap?",
+        "Jak zaimplementować unikalność przy soft delete?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Index-Only Scans and Covering Indexes",
+          "url": "https://www.postgresql.org/docs/current/indexes-index-only-scans.html"
+        },
+        {
+          "title": "PostgreSQL: Partial Indexes",
+          "url": "https://www.postgresql.org/docs/current/indexes-partial.html"
+        },
+        {
+          "title": "Use The Index, Luke: Index-Only Scan",
+          "url": "https://use-the-index-luke.com/sql/clustering/index-only-scan-covering-index"
+        }
+      ],
+      "tags": [
+        "sql",
+        "indexes",
+        "postgresql"
+      ]
+    },
+    {
+      "id": "be-sql-explain",
+      "level": "mid",
+      "question": "Jak czytać EXPLAIN / EXPLAIN ANALYZE w PostgreSQL i na co zwracać uwagę?",
+      "questionEn": "How do you read EXPLAIN / EXPLAIN ANALYZE in PostgreSQL and what do you look for?",
+      "answer": "`EXPLAIN` pokazuje plan wybrany przez planner z **szacunkami** (cost, rows); `EXPLAIN ANALYZE` faktycznie wykonuje zapytanie i dodaje **rzeczywiste** czasy i liczbę wierszy (uwaga: wykonuje też UPDATE/DELETE – opakuj w transakcję z ROLLBACK). `BUFFERS` pokazuje odczyty stron (shared hit = z cache, read = z dysku).\n\nPlan czytamy od najbardziej zagnieżdżonego węzła. Na co patrzeć:\n- **Seq Scan** na dużej tabeli z filtrem odrzucającym większość wierszy (`Rows Removed by Filter`) → brakujący indeks.\n- **Duża rozbieżność estimated vs actual rows** → nieaktualne statystyki (`ANALYZE`), skorelowane kolumny (extended statistics) – prowadzi do złego wyboru joina.\n- Typ joina: **Nested Loop** (dobry dla małej liczby wierszy z indeksem po wewnętrznej stronie), **Hash Join** (duże zbiory, równość), **Merge Join** (posortowane wejścia).\n- **Sort** z `external merge Disk` → za mały `work_mem` lub brak indeksu do sortowania.\n- `loops=N` – czas węzła mnożony przez liczbę pętli.",
+      "example": "```sql\nEXPLAIN (ANALYZE, BUFFERS)\nSELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 10;\n\n-- Limit (actual time=0.05..0.09 rows=10 loops=1)\n--   -> Index Scan using idx_orders_customer on orders (rows=10 loops=1)\n--        Index Cond: (customer_id = 42)\n--        Buffers: shared hit=5\n```",
+      "followUps": [
+        "Co oznacza duża różnica między rows estimated i actual?",
+        "Kiedy planner wybiera seq scan mimo istniejącego indeksu?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Using EXPLAIN",
+          "url": "https://www.postgresql.org/docs/current/using-explain.html"
+        },
+        {
+          "title": "Use The Index, Luke: Getting an execution plan (PostgreSQL)",
+          "url": "https://use-the-index-luke.com/sql/explain-plan/postgresql/getting-an-execution-plan"
+        }
+      ],
+      "tags": [
+        "sql",
+        "explain",
+        "performance",
+        "postgresql"
+      ]
+    },
+    {
+      "id": "be-sql-isolation-levels",
+      "level": "mid",
+      "question": "Omów poziomy izolacji transakcji i anomalie, przed którymi chronią.",
+      "questionEn": "Explain transaction isolation levels and which anomalies they prevent.",
+      "answer": "Anomalie: **dirty read** (czytanie niezatwierdzonych zmian), **non-repeatable read** (ten sam wiersz czytany dwa razy daje inny wynik), **phantom read** (ponowne zapytanie z warunkiem zwraca inny zbiór wierszy), **lost update** (dwa read-modify-write nadpisują się), **write skew** (dwie transakcje czytają ten sam zbiór, podejmują decyzję i zapisują *różne* wiersze, łamiąc wspólny niezmiennik).\n\nPoziomy SQL: **Read Uncommitted**, **Read Committed**, **Repeatable Read**, **Serializable**.\n\nW PostgreSQL: Read Uncommitted działa jak Read Committed (brak dirty reads). **Read Committed** (domyślny) – każde *zapytanie* widzi snapshot z chwili swojego startu; możliwe non-repeatable reads, phantomy, lost update. **Repeatable Read** – snapshot z początku transakcji (snapshot isolation); chroni też przed phantomami, przy konflikcie zapisu rzuca `could not serialize access` – ale dopuszcza **write skew**. **Serializable** (SSI) – wykrywa niebezpieczne zależności i przerywa jedną z transakcji; aplikacja **musi umieć ponowić** transakcję (SQLSTATE 40001).\n\nMySQL InnoDB ma domyślnie Repeatable Read z gap lockami – semantyka różni się od PG; warto to zaznaczyć.",
+      "example": "```sql\n-- write skew: w dyżurze musi zostać min. 1 lekarz\n-- T1 i T2 równolegle (Repeatable Read):\nSELECT count(*) FROM doctors WHERE on_call;          -- obie widzą 2\nUPDATE doctors SET on_call = false WHERE id = :me;   -- różne wiersze\nCOMMIT;                                               -- obie przechodzą -> 0 lekarzy!\n-- Serializable: jedna z transakcji dostanie błąd 40001 i musi być ponowiona\n```",
+      "followUps": [
+        "Czym jest write skew i jak mu zapobiec bez Serializable?",
+        "Dlaczego przy Serializable potrzebna jest logika retry?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Transaction Isolation",
+          "url": "https://www.postgresql.org/docs/current/transaction-iso.html"
+        },
+        {
+          "title": "PostgreSQL: Introduction to MVCC",
+          "url": "https://www.postgresql.org/docs/current/mvcc-intro.html"
+        },
+        {
+          "title": "Jepsen: Consistency Models",
+          "url": "https://jepsen.io/consistency"
+        }
+      ],
+      "tags": [
+        "sql",
+        "transactions",
+        "isolation",
+        "postgresql"
+      ]
+    },
+    {
+      "id": "be-sql-lost-update",
+      "level": "mid",
+      "question": "Jak zapobiec lost update przy wzorcu read-modify-write?",
+      "questionEn": "How do you prevent lost updates in a read-modify-write pattern?",
+      "answer": "Lost update: dwie transakcje czytają saldo 100, każda dodaje 10 w aplikacji i zapisuje 110 – jedna zmiana ginie. Rozwiązania:\n\n1. **Atomowy UPDATE** w bazie: `UPDATE accounts SET balance = balance + 10 WHERE id = 1` – najlepsze, gdy logika da się wyrazić w SQL. Można dodać warunek: `... WHERE id = 1 AND balance >= 10` i sprawdzić liczbę zmienionych wierszy.\n2. **Pessimistic locking**: `SELECT ... FOR UPDATE` blokuje wiersz do końca transakcji; druga transakcja czeka.\n3. **Optimistic locking**: kolumna `version`; `UPDATE ... SET ..., version = version + 1 WHERE id = ? AND version = ?` – jeśli 0 wierszy, ktoś nas wyprzedził → ponów lub zwróć 409.\n4. **Wyższy poziom izolacji** (Repeatable Read/Serializable w PG wykryje konflikt) + retry.\n\nWybór: optimistic przy rzadkich konfliktach i długich „transakcjach użytkownika” (formularz edycji), pessimistic przy częstych konfliktach i krótkich transakcjach.",
+      "example": "```sql\n-- optimistic locking\nUPDATE products\nSET stock = $1, version = version + 1\nWHERE id = $2 AND version = $3;\n-- rowCount = 0  => konflikt: odczytaj ponownie / 409 Conflict\n\n-- pessimistic\nBEGIN;\nSELECT stock FROM products WHERE id = 7 FOR UPDATE;\nUPDATE products SET stock = stock - 1 WHERE id = 7;\nCOMMIT;\n```",
+      "followUps": [
+        "Co to jest SELECT ... FOR UPDATE SKIP LOCKED i do czego się przydaje?",
+        "Jak ORM (np. Prisma/TypeORM) wspiera optimistic locking?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Explicit Locking",
+          "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+        },
+        {
+          "title": "Martin Fowler: Optimistic Offline Lock",
+          "url": "https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html"
+        },
+        {
+          "title": "2ndQuadrant: PostgreSQL anti-patterns – read-modify-write cycles",
+          "url": "https://www.2ndquadrant.com/en/blog/postgresql-anti-patterns-read-modify-write-cycles/"
+        }
+      ],
+      "tags": [
+        "sql",
+        "concurrency",
+        "locking"
+      ]
+    },
+    {
+      "id": "be-sql-deadlocks",
+      "level": "mid",
+      "question": "Czym jest deadlock w bazie danych, jak go wykryć i jak unikać?",
+      "questionEn": "What is a database deadlock, how is it detected and how do you avoid it?",
+      "answer": "Deadlock: T1 trzyma lock na wierszu A i czeka na B, T2 trzyma B i czeka na A. Żadna nie może kontynuować. PostgreSQL co `deadlock_timeout` (domyślnie 1 s) sprawdza graf oczekiwań i przerywa jedną z transakcji błędem `deadlock detected` (SQLSTATE 40P01).\n\nUnikanie:\n- **Stała kolejność blokowania** zasobów (np. przelewy: zawsze lockuj konto o mniejszym id najpierw; batch update posortowany po id).\n- **Krótkie transakcje** – żadnych wywołań HTTP ani czekania na użytkownika wewnątrz transakcji.\n- Blokuj od razu to, co zamierzasz zmienić (`FOR UPDATE`), zamiast eskalować później.\n- Indeksy na kluczach obcych (bez nich operacje na rodzicu blokują więcej).\n- `lock_timeout` / `statement_timeout`, żeby nie czekać w nieskończoność.\n\nPonieważ deadlocków nie da się wyeliminować w 100%, aplikacja powinna **ponawiać** transakcję przy 40P01/40001. Diagnoza: logi PG (`log_lock_waits`), `pg_locks` + `pg_stat_activity`.",
+      "example": "```ts\nasync function transfer(from: number, to: number, amount: number) {\n  const [first, second] = from < to ? [from, to] : [to, from]; // stała kolejność\n  await db.tx(async (t) => {\n    await t.query('SELECT 1 FROM accounts WHERE id IN ($1,$2) ORDER BY id FOR UPDATE', [first, second]);\n    await t.query('UPDATE accounts SET balance = balance - $2 WHERE id = $1', [from, amount]);\n    await t.query('UPDATE accounts SET balance = balance + $2 WHERE id = $1', [to, amount]);\n  });\n}\n```",
+      "followUps": [
+        "Jak napisać generyczny retry dla transakcji z błędami serializacji?",
+        "Dlaczego brak indeksu na FK zwiększa ryzyko blokad?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Explicit Locking (Deadlocks)",
+          "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "deadlock",
+        "locking",
+        "transactions"
+      ]
+    },
+    {
+      "id": "be-sql-mvcc",
+      "level": "senior",
+      "question": "Jak działa MVCC w PostgreSQL i jakie ma konsekwencje operacyjne (VACUUM, bloat, wraparound)?",
+      "questionEn": "How does MVCC work in PostgreSQL and what are its operational consequences (VACUUM, bloat, wraparound)?",
+      "answer": "**MVCC** (Multi-Version Concurrency Control): UPDATE nie nadpisuje wiersza w miejscu, tylko tworzy **nową wersję** (tuple), a starą oznacza jako usuniętą. Każda tuple ma `xmin` (transakcja, która ją utworzyła) i `xmax` (która ją usunęła). Transakcja widzi wersje zgodne ze swoim **snapshotem**. Efekt: czytelnicy nie blokują piszących i odwrotnie.\n\nKonsekwencje:\n- **Dead tuples** zostają w tabeli i indeksach → **VACUUM** (autovacuum) oznacza miejsce do ponownego użycia; nie zmniejsza pliku (to robi `VACUUM FULL`/pg_repack z blokadą/kopiowaniem). Zaniedbany vacuum = **bloat**, wolniejsze skany i indeksy.\n- **Długie transakcje** (także `idle in transaction`, zapomniane replication sloty) trzymają stary snapshot i blokują sprzątanie w *całej* bazie.\n- UPDATE dotykający kolumny indeksowanej musi aktualizować indeksy; **HOT updates** omijają to, gdy nie zmieniono kolumn indeksowanych i jest miejsce na stronie (`fillfactor`).\n- **Transaction ID wraparound**: XID jest 32-bitowy; VACUUM musi „zamrażać” stare tuple, inaczej baza w końcu przechodzi w tryb ochronny i odmawia zapisów. Monitoruj `age(datfrozenxid)`.\n- VACUUM aktualizuje też **visibility map** (index-only scans).\n\nPraktyka: tuning autovacuum per gorąca tabela (`autovacuum_vacuum_scale_factor`), `idle_in_transaction_session_timeout`, monitoring `n_dead_tup`.",
+      "followUps": [
+        "Dlaczego długa transakcja raportowa może spowolnić całą bazę?",
+        "Czym są HOT updates i jak pomaga fillfactor?",
+        "Jak MySQL InnoDB realizuje MVCC inaczej (undo log)?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Introduction to MVCC",
+          "url": "https://www.postgresql.org/docs/current/mvcc-intro.html"
+        },
+        {
+          "title": "PostgreSQL: Routine Vacuuming",
+          "url": "https://www.postgresql.org/docs/current/routine-vacuuming.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "postgresql",
+        "mvcc",
+        "vacuum",
+        "internals"
+      ]
+    },
+    {
+      "id": "be-sql-n-plus-one-orm",
+      "level": "junior",
+      "question": "Czym jest problem N+1 zapytań i jak go rozwiązać w ORM?",
+      "questionEn": "What is the N+1 query problem and how do you solve it with an ORM?",
+      "answer": "N+1: pobierasz listę N encji jednym zapytaniem, a potem dla każdej leniwie (lazy loading) pobierasz relację osobnym zapytaniem – razem N+1 roundtripów do bazy. Przy 100 elementach i 2 ms latencji to 200 ms samego czekania; problem często niewidoczny lokalnie, a bolesny na produkcji.\n\nRozwiązania: **eager loading** (`include`/`relations`/`with` w ORM) – ORM wykona JOIN albo drugie zapytanie `WHERE id IN (...)`; ręczny **batching** (zebranie id i jedno zapytanie, DataLoader); JOIN z agregacją w SQL (`json_agg`); projekcja tylko potrzebnych pól.\n\nWykrywanie: logowanie zapytań w dev, licznik zapytań per request w testach, APM/tracing (wiele identycznych spanów SQL). Uwaga: eager loading wszystkiego też jest problemem (kartezjańska eksplozja przy wielu JOIN-ach kolekcji, nadmiar danych).",
+      "example": "```ts\n// N+1\nconst posts = await prisma.post.findMany();\nfor (const p of posts) {\n  p.author = await prisma.user.findUnique({ where: { id: p.authorId } });\n}\n\n// 2 zapytania zamiast N+1\nconst posts2 = await prisma.post.findMany({ include: { author: true } });\n```",
+      "followUps": [
+        "Czym grozi eager loading wielu kolekcji przez JOIN?",
+        "Jak wykryć N+1 automatycznie w testach?"
+      ],
+      "links": [
+        {
+          "title": "Use The Index, Luke: Nested Loops and the N+1 problem",
+          "url": "https://use-the-index-luke.com/sql/join/nested-loops-join-n1-problem"
+        },
+        {
+          "title": "Prisma: Query optimization",
+          "url": "https://www.prisma.io/docs/orm/prisma-client/queries/query-optimization-performance"
+        }
+      ],
+      "tags": [
+        "sql",
+        "orm",
+        "n+1",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-sql-orm-tradeoffs",
+      "level": "mid",
+      "question": "Jakie są zalety i wady ORM-ów w porównaniu z query builderami i czystym SQL?",
+      "questionEn": "What are the pros and cons of ORMs compared to query builders and raw SQL?",
+      "answer": "**ORM** (Prisma, TypeORM, MikroORM, Sequelize): mapowanie tabel na obiekty, relacje, migracje, typy, unit of work, szybki CRUD. Wady: „leaky abstraction” – generowane zapytania bywają nieoptymalne, N+1 przez lazy loading, trudniejsze złożone zapytania (window functions, CTE, upserty z warunkami), ukryta magia (dirty checking, kaskady), czasem słabe wsparcie dla specyficznych funkcji bazy.\n\n**Query builder** (Knex, Kysely, Drizzle w trybie SQL-like): składnia bliska SQL z typami, kompozycja zapytań, pełna kontrola, mniej magii; brak/mniejsze zarządzanie relacjami.\n\n**Raw SQL** (pg, postgres.js, slonik): pełna moc bazy, przewidywalność; ręczne mapowanie i typy, ryzyko SQL injection przy konkatenacji (zawsze parametry).\n\nPragmatyczna odpowiedź: ORM/builder dla 80% CRUD-a, surowy SQL dla raportów i krytycznych ścieżek, zawsze z umiejętnością przeczytania wygenerowanego SQL i EXPLAIN. Developer musi znać SQL niezależnie od narzędzia.",
+      "followUps": [
+        "Jak debugujesz zapytanie wygenerowane przez ORM?",
+        "Czym jest wzorzec Unit of Work?"
+      ],
+      "links": [
+        {
+          "title": "Drizzle ORM: Overview",
+          "url": "https://orm.drizzle.team/docs/overview"
+        },
+        {
+          "title": "Prisma: Query optimization",
+          "url": "https://www.prisma.io/docs/orm/prisma-client/queries/query-optimization-performance"
+        }
+      ],
+      "tags": [
+        "orm",
+        "sql",
+        "tooling"
+      ]
+    },
+    {
+      "id": "be-sql-migrations-zero-downtime",
+      "level": "senior",
+      "question": "Jak przeprowadzić migrację schematu bazy bez przestoju (zero-downtime), np. zmianę nazwy kolumny w dużej tabeli?",
+      "questionEn": "How do you perform a zero-downtime schema migration, e.g. renaming a column in a large table?",
+      "answer": "Podstawą jest wzorzec **expand/contract** (parallel change) i fakt, że podczas rolling deployu działają jednocześnie stara i nowa wersja aplikacji – schemat musi być kompatybilny z obiema.\n\nZmiana nazwy `name` → `full_name`:\n1. **Expand**: dodaj kolumnę `full_name` (nullable, bez domyślnej wartości wymagającej przepisania tabeli).\n2. Deploy aplikacji, która **zapisuje do obu** kolumn (lub trigger synchronizujący), czyta ze starej.\n3. **Backfill** w batchach (np. po 10k wierszy, z przerwami) – jeden gigantyczny UPDATE to długa transakcja, bloat i locki.\n4. Deploy czytający z nowej kolumny.\n5. Deploy przestający pisać do starej.\n6. **Contract**: usuń starą kolumnę.\n\nPułapki w PostgreSQL: `ALTER TABLE` bierze `ACCESS EXCLUSIVE` lock – nawet szybka operacja zablokuje się w kolejce za długim zapytaniem i zablokuje wszystkich za sobą → ustaw `lock_timeout` i ponawiaj. Indeksy twórz `CREATE INDEX CONCURRENTLY` (poza transakcją). `NOT NULL`/FK dodawaj przez `NOT VALID` + osobne `VALIDATE CONSTRAINT`. Każda migracja powinna mieć plan rollbacku, a destrukcyjne kroki – osobny, późniejszy release.",
+      "example": "```sql\nSET lock_timeout = '3s';\nALTER TABLE users ADD COLUMN full_name text;           -- szybkie (metadata only)\n\nCREATE INDEX CONCURRENTLY idx_users_full_name ON users (full_name);\n\nALTER TABLE orders ADD CONSTRAINT fk_orders_user\n  FOREIGN KEY (user_id) REFERENCES users(id) NOT VALID;  -- bez skanu\nALTER TABLE orders VALIDATE CONSTRAINT fk_orders_user;    -- skan bez blokowania zapisów\n```",
+      "followUps": [
+        "Dlaczego ALTER TABLE potrafi położyć produkcję mimo że trwa milisekundy?",
+        "Jak zrobić backfill 500 mln wierszy?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: CREATE INDEX (CONCURRENTLY)",
+          "url": "https://www.postgresql.org/docs/current/sql-createindex.html"
+        },
+        {
+          "title": "PostgreSQL: Explicit Locking",
+          "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "migrations",
+        "postgresql",
+        "zero-downtime"
+      ]
+    },
+    {
+      "id": "be-sql-connection-pooling",
+      "level": "mid",
+      "question": "Dlaczego używa się puli połączeń do bazy i jak dobrać jej rozmiar?",
+      "questionEn": "Why use a database connection pool and how do you size it?",
+      "answer": "Nawiązanie połączenia z PostgreSQL jest drogie (TCP + TLS + auth + **osobny proces backendu** w PG, kilka MB pamięci). Pula utrzymuje otwarte połączenia i wypożycza je zapytaniom.\n\nRozmiar: więcej ≠ szybciej. Baza ma ograniczoną liczbę rdzeni i dysków; setki aktywnych połączeń to context switching i rywalizacja o locki. Heurystyka z HikariCP: `connections ≈ (core_count * 2) + effective_spindle_count` *dla całej bazy*. Trzeba policzyć sumę: `pool_size × liczba instancji aplikacji` ≤ `max_connections` (z zapasem na admina, migracje, repliki). Przy autoskalowaniu i serverless łatwo przekroczyć limit → **PgBouncer** (transaction pooling) przed bazą; uwaga: w trybie transaction pooling nie działają funkcje sesyjne (np. `SET`, advisory locki sesyjne, czasem prepared statements).\n\nKonfiguruj: `connectionTimeoutMillis` (jak długo czekać na wolne połączenie), `idleTimeout`, `statement_timeout`; monitoruj liczbę oczekujących. Zawsze zwalniaj połączenie (`finally`/helpery transakcyjne) – wyciek połączeń to klasyczna przyczyna zawieszenia serwisu.",
+      "followUps": [
+        "Czym różni się session pooling od transaction pooling w PgBouncer?",
+        "Co się stanie przy 50 podach × pool 20 i max_connections=100?"
+      ],
+      "links": [
+        {
+          "title": "HikariCP: About Pool Sizing",
+          "url": "https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing"
+        },
+        {
+          "title": "PostgreSQL: Connections and Authentication settings",
+          "url": "https://www.postgresql.org/docs/current/runtime-config-connection.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "connection-pool",
+        "postgresql",
+        "performance"
+      ]
+    },
+    {
+      "id": "be-sql-window-cte",
+      "level": "mid",
+      "question": "Czym są CTE i window functions? Podaj przykład zastosowania.",
+      "questionEn": "What are CTEs and window functions? Give a use case.",
+      "answer": "**CTE** (`WITH`) to nazwane podzapytanie poprawiające czytelność; **rekurencyjne CTE** (`WITH RECURSIVE`) pozwala przechodzić hierarchie (drzewo kategorii, org chart). W PG od v12 nierekurencyjne CTE mogą być inline'owane przez planner (wcześniej były „optimization fence”; można wymusić `MATERIALIZED`).\n\n**Window functions** liczą wartość dla każdego wiersza na podstawie „okna” powiązanych wierszy, *bez* zwijania ich jak `GROUP BY`: `ROW_NUMBER()`, `RANK()`, `LAG/LEAD`, `SUM() OVER (...)` (suma narastająca), średnie kroczące. `PARTITION BY` dzieli na grupy, `ORDER BY` w oknie ustala kolejność.\n\nTypowe zadania rekrutacyjne: top-N per grupa (najnowsze zamówienie każdego klienta), suma narastająca, różnica względem poprzedniego okresu, deduplikacja.",
+      "example": "```sql\n-- ostatnie zamówienie każdego klienta\nWITH ranked AS (\n  SELECT o.*,\n         ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC) AS rn\n  FROM orders o\n)\nSELECT * FROM ranked WHERE rn = 1;\n\n-- przychód dzienny + suma narastająca\nSELECT day, revenue,\n       SUM(revenue) OVER (ORDER BY day) AS running_total,\n       revenue - LAG(revenue) OVER (ORDER BY day) AS diff_vs_prev\nFROM daily_revenue;\n```",
+      "followUps": [
+        "Czym różni się RANK od DENSE_RANK i ROW_NUMBER?",
+        "Jak w PG zrobić top-N per grupa inaczej (DISTINCT ON, LATERAL)?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Window Functions tutorial",
+          "url": "https://www.postgresql.org/docs/current/tutorial-window.html"
+        },
+        {
+          "title": "PostgreSQL: WITH Queries (CTE)",
+          "url": "https://www.postgresql.org/docs/current/queries-with.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "cte",
+        "window-functions"
+      ]
+    },
+    {
+      "id": "be-sql-constraints",
+      "level": "junior",
+      "question": "Jakie znasz ograniczenia (constraints) w SQL i dlaczego warto je mieć w bazie, a nie tylko w aplikacji?",
+      "questionEn": "Which SQL constraints do you know and why enforce them in the database, not only in the application?",
+      "answer": "`PRIMARY KEY`, `FOREIGN KEY` (z akcjami `ON DELETE CASCADE/RESTRICT/SET NULL`), `UNIQUE`, `NOT NULL`, `CHECK` (np. `amount > 0`), w PG także `EXCLUDE` (np. brak nakładających się rezerwacji).\n\nDlaczego w bazie: walidacja w aplikacji ma **race conditions** – dwa równoległe requesty mogą oba sprawdzić „email wolny” i oba zapisać. Tylko unikalny indeks w bazie gwarantuje unikalność. Ponadto do bazy piszą też migracje, skrypty, inne serwisy, ręczne poprawki. Constraints to ostatnia linia obrony integralności danych, a błędy naruszeń (`23505 unique_violation`) można mapować na 409.\n\nWalidacja w aplikacji nadal ma sens dla dobrych komunikatów dla użytkownika – oba poziomy się uzupełniają.",
+      "example": "```sql\nCREATE TABLE reservations (\n  id bigserial PRIMARY KEY,\n  room_id bigint NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT,\n  during tstzrange NOT NULL,\n  price_cents int NOT NULL CHECK (price_cents >= 0),\n  EXCLUDE USING gist (room_id WITH =, during WITH &&)  -- brak nakładających się rezerwacji\n);\n```",
+      "followUps": [
+        "Jak obsłużyć w aplikacji naruszenie unique constraint?",
+        "Kiedy ON DELETE CASCADE jest niebezpieczne?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Constraints",
+          "url": "https://www.postgresql.org/docs/current/ddl-constraints.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "constraints",
+        "data-integrity"
+      ]
+    },
+    {
+      "id": "be-sql-replication-scaling",
+      "level": "senior",
+      "question": "Jak skalować relacyjną bazę danych? Omów repliki odczytu, partycjonowanie i sharding.",
+      "questionEn": "How do you scale a relational database? Discuss read replicas, partitioning and sharding.",
+      "answer": "Kolejność zwykle: najpierw **optymalizacja zapytań i indeksów**, **cache**, **pionowe skalowanie** (większa maszyna – nadal bardzo opłacalne), potem:\n\n- **Read replicas** (streaming replication): odczyty kierowane na repliki. Replikacja asynchroniczna → **replication lag**: użytkownik zapisuje i od razu nie widzi zmian (*read-your-writes*). Rozwiązania: czytanie z primary przez chwilę po zapisie danego użytkownika, sticky do primary dla sesji, synchronous replication (kosztem latencji zapisu).\n- **Partycjonowanie** (w jednej bazie, declarative partitioning w PG): tabela dzielona np. po zakresie dat lub tenant. Zalety: partition pruning, szybkie usuwanie starych danych (`DROP PARTITION` zamiast `DELETE`), mniejsze indeksy. Wymaga klucza partycji w zapytaniach i w kluczach unikalnych.\n- **Sharding** (dane rozłożone na wiele baz): skaluje zapisy, ale komplikuje wszystko – wybór klucza shardu (np. tenant_id), zapytania cross-shard, transakcje rozproszone, resharding (consistent hashing), unikalne ID globalne. Gotowe rozwiązania: Citus, Vitess, bazy NewSQL (CockroachDB, Spanner).\n- **CQRS** / osobne magazyny do odczytu (Elasticsearch, hurtownia) dla specyficznych wzorców.\n\nSeniorska odpowiedź: sharding to ostateczność; najpierw zmierz, gdzie jest wąskie gardło.",
+      "followUps": [
+        "Jak zapewnić read-your-writes przy replikach asynchronicznych?",
+        "Jak wybrać klucz shardowania w aplikacji multi-tenant?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Table Partitioning",
+          "url": "https://www.postgresql.org/docs/current/ddl-partitioning.html"
+        },
+        {
+          "title": "PostgreSQL: High Availability, Load Balancing, and Replication",
+          "url": "https://www.postgresql.org/docs/current/warm-standby.html"
+        },
+        {
+          "title": "Wikipedia: Consistent hashing",
+          "url": "https://en.wikipedia.org/wiki/Consistent_hashing"
+        }
+      ],
+      "tags": [
+        "sql",
+        "scaling",
+        "replication",
+        "sharding",
+        "partitioning"
+      ]
+    },
+    {
+      "id": "be-sql-query-optimization-case",
+      "level": "senior",
+      "question": "Zapytanie listujące zamówienia w panelu nagle zwalnia z 50 ms do 8 s po wzroście danych. Jak diagnozujesz i naprawiasz?",
+      "questionEn": "A query listing orders in an admin panel slows from 50 ms to 8 s after data growth. How do you diagnose and fix it?",
+      "answer": "1. **Zidentyfikuj zapytanie i parametry**: `pg_stat_statements` (total/mean time), slow query log, tracing. Sprawdź, czy wolne jest dla wszystkich parametrów czy np. dla dużego tenanta (data skew).\n2. **`EXPLAIN (ANALYZE, BUFFERS)`** na produkcyjnych danych (lub kopii): seq scan? sort na dysku? rozbieżne estymaty? nested loop z milionem pętli?\n3. **Typowe przyczyny wzrostowe**: `OFFSET` rosnący z numerem strony; `COUNT(*)` po całej tabeli dla paginacji; brak indeksu pasującego do `WHERE + ORDER BY`; nieaktualne statystyki; zmiana planu (generic plan prepared statement dla skośnych danych); bloat po masowych update'ach; funkcja na kolumnie (`date(created_at) = ...`); `OR`/`ILIKE '%x%'`.\n4. **Naprawa**: indeks złożony dopasowany do filtra i sortowania, keyset pagination, przybliżony count (`reltuples`) lub brak total, przepisanie predykatów na sargowalne (`created_at >= d AND created_at < d+1`), trigram index (pg_trgm) dla wyszukiwania, `ANALYZE`/extended statistics, materialized view dla agregatów.\n5. **Weryfikacja** po wdrożeniu i zabezpieczenie: `statement_timeout`, alert na p95 zapytań, test wydajnościowy na realistycznym wolumenie.",
+      "example": "```sql\n-- przed: niesargowalne + offset\nSELECT * FROM orders WHERE date(created_at) = '2026-01-10'\nORDER BY id DESC OFFSET 50000 LIMIT 50;\n\n-- po: zakres + keyset + indeks (created_at, id)\nSELECT * FROM orders\nWHERE created_at >= '2026-01-10' AND created_at < '2026-01-11'\n  AND id < $last_seen_id\nORDER BY id DESC LIMIT 50;\n```",
+      "followUps": [
+        "Co to jest sargowalny predykat?",
+        "Jak pg_stat_statements pomaga znaleźć najdroższe zapytania?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: Using EXPLAIN",
+          "url": "https://www.postgresql.org/docs/current/using-explain.html"
+        },
+        {
+          "title": "Use The Index, Luke: No Offset",
+          "url": "https://use-the-index-luke.com/no-offset"
+        },
+        {
+          "title": "Use The Index, Luke: Function-based index (case-insensitive search)",
+          "url": "https://use-the-index-luke.com/sql/where-clause/functions/case-insensitive-search"
+        }
+      ],
+      "tags": [
+        "sql",
+        "performance",
+        "debugging",
+        "senior"
+      ]
+    },
+    {
+      "id": "be-sql-skip-locked-queue",
+      "level": "senior",
+      "question": "Jak zbudować niezawodną kolejkę zadań na PostgreSQL? Do czego służy FOR UPDATE SKIP LOCKED?",
+      "questionEn": "How do you build a reliable job queue on PostgreSQL? What is FOR UPDATE SKIP LOCKED for?",
+      "answer": "`SELECT ... FOR UPDATE SKIP LOCKED` blokuje wybrane wiersze, ale **pomija** te już zablokowane przez inne transakcje zamiast na nie czekać. Dzięki temu wielu workerów może równolegle pobierać różne zadania z tej samej tabeli bez kolizji i bez kolejki oczekujących.\n\nWzorzec: worker w transakcji wybiera `LIMIT n` zadań `pending` z `run_at <= now()`, przetwarza i oznacza `done` – albo (lepiej, by nie trzymać długiej transakcji) oznacza je `processing` z `locked_until`, commituje, przetwarza i potem aktualizuje status; zadania z przeterminowanym `locked_until` wracają do puli (visibility timeout). Dodaj liczbę prób, backoff, DLQ (status `failed`), partial index na zadaniach oczekujących.\n\nZalety: transakcyjność z danymi biznesowymi (zadanie powstaje atomowo z zamówieniem – naturalny outbox), brak dodatkowej infrastruktury. Wady: obciążenie bazy przy dużej przepustowości, bloat od częstych update'ów (autovacuum!), polling (można wspomóc `LISTEN/NOTIFY`). Biblioteki: pg-boss, graphile-worker. Przy dziesiątkach tysięcy msg/s – dedykowany broker.",
+      "example": "```sql\nWITH next AS (\n  SELECT id FROM jobs\n  WHERE status = 'pending' AND run_at <= now()\n  ORDER BY run_at\n  LIMIT 10\n  FOR UPDATE SKIP LOCKED\n)\nUPDATE jobs j\nSET status = 'processing', locked_until = now() + interval '5 minutes', attempts = attempts + 1\nFROM next WHERE j.id = next.id\nRETURNING j.*;\n```",
+      "followUps": [
+        "Co się stanie z zadaniem, gdy worker padnie w trakcie przetwarzania?",
+        "Kiedy przejść z Postgresa na RabbitMQ/Kafka?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: SELECT (locking clause, SKIP LOCKED)",
+          "url": "https://www.postgresql.org/docs/current/sql-select.html"
+        },
+        {
+          "title": "PostgreSQL: Explicit Locking",
+          "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+        }
+      ],
+      "tags": [
+        "sql",
+        "postgresql",
+        "queues",
+        "concurrency"
+      ]
+    },
+    {
+      "id": "be-sql-jsonb",
+      "level": "mid",
+      "question": "Kiedy używać kolumn JSONB w PostgreSQL, a kiedy zwykłych kolumn/tabel?",
+      "questionEn": "When should you use JSONB columns in PostgreSQL vs regular columns/tables?",
+      "answer": "**JSONB** przechowuje JSON w binarnej, sparsowanej postaci (szybkie operatory, indeksowanie GIN, brak zachowania kolejności kluczy i duplikatów – w przeciwieństwie do `json`). Dobre zastosowania: dane o zmiennej/rzadkiej strukturze (atrybuty produktów różnych kategorii, ustawienia, metadane), payloady z zewnętrznych API przechowywane do audytu, eventy.\n\nKiedy nie: pola, po których często filtrujesz, sortujesz, robisz JOIN, które mają relacje i wymagają constraintów (FK, NOT NULL, CHECK na typie) – wtedy zwykłe kolumny. Statystyki plannera dla wnętrza JSONB są słabe → złe estymaty. Aktualizacja jednego klucza przepisuje cały dokument (MVCC, TOAST dla dużych).\n\nIndeksy: `GIN (data)` lub `GIN (data jsonb_path_ops)` dla zapytań zawierania `@>`; indeks wyrażeniowy B-tree na konkretnym kluczu `((data->>'sku'))`. Hybryda jest częsta: kluczowe pola jako kolumny + reszta w JSONB.",
+      "example": "```sql\nCREATE TABLE products (\n  id bigserial PRIMARY KEY,\n  category text NOT NULL,\n  attrs jsonb NOT NULL DEFAULT '{}'\n);\nCREATE INDEX idx_products_attrs ON products USING gin (attrs jsonb_path_ops);\n\nSELECT id FROM products WHERE attrs @> '{\"color\": \"red\", \"size\": \"M\"}';\n```",
+      "followUps": [
+        "Czym różni się json od jsonb?",
+        "Jak walidować strukturę JSONB w bazie?"
+      ],
+      "links": [
+        {
+          "title": "PostgreSQL: JSON Types",
+          "url": "https://www.postgresql.org/docs/current/datatype-json.html"
+        },
+        {
+          "title": "PostgreSQL: JSON Functions and Operators",
+          "url": "https://www.postgresql.org/docs/current/functions-json.html"
+        }
+      ],
+      "tags": [
+        "postgresql",
+        "jsonb",
+        "modeling"
+      ]
+    }
+  ]
+}

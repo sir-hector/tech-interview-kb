@@ -1,0 +1,458 @@
+{
+  "domain": "frontend",
+  "category": "JavaScript — fundamenty i zaawansowane",
+  "categorySlug": "javascript-core",
+  "questions": [
+    {
+      "id": "fe-js-types",
+      "level": "junior",
+      "question": "Jakie typy danych istnieją w JavaScript i czym różnią się prymitywy od obiektów?",
+      "questionEn": "What data types exist in JavaScript and how do primitives differ from objects?",
+      "answer": "JavaScript ma 7 typów prymitywnych: `string`, `number`, `bigint`, `boolean`, `undefined`, `null`, `symbol` oraz jeden typ referencyjny: `object` (do którego należą też tablice, funkcje, `Date`, `Map` itd.).\n\nPrymitywy są **immutable** i porównywane **przez wartość** — `'a' === 'a'` zwraca `true`. Obiekty są porównywane **przez referencję** — dwa identyczne literały `{}` to dwa różne obiekty w pamięci.\n\nPrzy przekazywaniu do funkcji wszystko jest przekazywane \"by value\", ale dla obiektów tą wartością jest referencja — dlatego mutacja pola wewnątrz funkcji jest widoczna na zewnątrz, a przypisanie nowego obiektu do parametru już nie.\n\nPułapki, o które pyta rekruter: `typeof null === 'object'` (historyczny bug), `typeof function(){} === 'function'` mimo że funkcja to obiekt, `NaN` jest typu `number` i nie jest równy samemu sobie. Do sprawdzania tablic używaj `Array.isArray`, a nie `typeof`.",
+      "example": "```js\nconst a = { x: 1 };\nconst b = { x: 1 };\na === b;          // false – różne referencje\ntypeof null;      // 'object'\nNumber.isNaN(NaN) // true, NaN !== NaN\n\nfunction mutate(o) { o.x = 2; o = { x: 3 }; }\nmutate(a); a.x;   // 2\n```",
+      "followUps": [
+        "Dlaczego `typeof null` zwraca 'object'?",
+        "Czym różni się `Number.isNaN` od globalnego `isNaN`?",
+        "Kiedy użyłbyś `BigInt`?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Equality comparisons and sameness",
+          "url": "https://developer.mozilla.org/docs/Web/JavaScript/Equality_comparisons_and_sameness"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "types",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-js-var-let-const",
+      "level": "junior",
+      "question": "Czym różnią się `var`, `let` i `const`? Co to jest hoisting i Temporal Dead Zone?",
+      "questionEn": "What are the differences between var, let and const? What are hoisting and the Temporal Dead Zone?",
+      "answer": "`var` ma **function scope**, jest hoistowany i inicjalizowany wartością `undefined`, można go redeklarować. `let` i `const` mają **block scope** (`{}`), nie można ich redeklarować w tym samym scope.\n\n**Hoisting** to zachowanie, w którym deklaracje są \"rejestrowane\" na początku scope'u w fazie tworzenia kontekstu wykonania. `let`/`const`/`class` też są technicznie hoistowane, ale nie są inicjalizowane — dostęp do nich przed linią deklaracji rzuca `ReferenceError`. Ten okres od początku bloku do deklaracji to **Temporal Dead Zone (TDZ)**.\n\n`const` nie oznacza niemutowalności wartości — tylko to, że nie można ponownie przypisać zmiennej. Obiekt w `const` nadal można mutować.\n\nKlasyczny przykład z rozmowy: pętla `for (var i...)` z `setTimeout` wypisuje trzy razy `3`, bo wszystkie callbacki zamykają tę samą zmienną; z `let` każda iteracja ma własne wiązanie. Dobra praktyka: domyślnie `const`, `let` gdy potrzebne jest przypisanie, `var` praktycznie nigdy.",
+      "example": "```js\nfor (var i = 0; i < 3; i++) setTimeout(() => console.log(i)); // 3 3 3\nfor (let j = 0; j < 3; j++) setTimeout(() => console.log(j)); // 0 1 2\n\nconsole.log(x); // undefined\nvar x = 1;\nconsole.log(y); // ReferenceError (TDZ)\nlet y = 1;\n```",
+      "followUps": [
+        "Czy deklaracje funkcji (`function foo(){}`) i function expressions są hoistowane tak samo?",
+        "Dlaczego `let` w pętli `for` tworzy nowe wiązanie na każdą iterację?"
+      ],
+      "links": [
+        {
+          "title": "MDN Glossary: Hoisting",
+          "url": "https://developer.mozilla.org/docs/Glossary/Hoisting"
+        },
+        {
+          "title": "freeCodeCamp: Temporal Dead Zone and hoisting",
+          "url": "https://www.freecodecamp.org/news/javascript-temporal-dead-zone-and-hoisting-explained"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "scope",
+        "hoisting"
+      ]
+    },
+    {
+      "id": "fe-js-closures",
+      "level": "junior",
+      "question": "Czym jest closure (domknięcie) i do czego się go używa w praktyce?",
+      "questionEn": "What is a closure and what is it used for in practice?",
+      "answer": "**Closure** to funkcja razem z referencją do **lexical environment**, w którym została zdefiniowana. Dzięki temu funkcja ma dostęp do zmiennych zewnętrznego scope'u nawet po tym, jak zewnętrzna funkcja zakończyła działanie.\n\nWażne: closure trzyma **referencję do zmiennej**, a nie kopię jej wartości z momentu utworzenia. Jeśli zmienna się zmieni, closure zobaczy nową wartość (chyba że zmienna jest \"zamrożona\" w danym renderze, jak w React — stąd stale closures).\n\nZastosowania: enkapsulacja / prywatny stan (module pattern, fabryki), memoizacja, currying i partial application, event handlery i callbacki, `debounce`/`throttle`, hooki w React (każdy render to nowa closure).\n\nKoszt: closure utrzymuje przy życiu cały potrzebny scope, więc może być źródłem memory leaków, np. gdy handler zamyka duży obiekt lub węzeł DOM i nie jest odpinany.",
+      "example": "```js\nfunction createCounter() {\n  let count = 0;               // prywatny stan\n  return {\n    inc: () => ++count,\n    get: () => count,\n  };\n}\nconst c = createCounter();\nc.inc(); c.inc();\nc.get(); // 2 – `count` niedostępny z zewnątrz\n```",
+      "followUps": [
+        "Jak closure może spowodować memory leak?",
+        "Zaimplementuj `debounce` z użyciem closure.",
+        "Jak silnik decyduje, które zmienne utrzymać w closure?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Closures",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Closures"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "closures",
+        "scope"
+      ]
+    },
+    {
+      "id": "fe-js-this",
+      "level": "junior",
+      "question": "Jak ustalana jest wartość `this` w JavaScript?",
+      "questionEn": "How is the value of `this` determined in JavaScript?",
+      "answer": "`this` jest ustalane w momencie **wywołania** funkcji (runtime binding), a nie definicji — z wyjątkiem arrow functions. Reguły w kolejności priorytetu:\n\n1. **`new`** — `this` to nowo tworzony obiekt.\n2. **Explicit binding** — `call`, `apply`, `bind` ustawiają `this` jawnie (`bind` zwraca nową funkcję na stałe związaną).\n3. **Implicit binding** — wywołanie jako metoda `obj.method()` → `this === obj`.\n4. **Default binding** — zwykłe wywołanie `fn()` → `undefined` w strict mode (moduły ES i klasy są zawsze strict), `globalThis` w sloppy mode.\n\n**Arrow functions** nie mają własnego `this` — biorą je leksykalnie z otaczającego scope'u, nie da się go zmienić `bind`em.\n\nTypowy bug: przekazanie metody jako callbacka (`button.addEventListener('click', obj.handle)` albo `setTimeout(obj.method)`) gubi kontekst. Rozwiązania: arrow function, `bind`, class field z arrow function. W event listenerach DOM zwykła funkcja dostaje `this === currentTarget`.",
+      "example": "```js\nconst user = {\n  name: 'Ala',\n  hi() { return this.name; },\n  hiArrow: () => this?.name,\n};\nuser.hi();              // 'Ala'\nconst f = user.hi; f(); // TypeError/undefined – utracony kontekst\nuser.hiArrow();         // undefined – this z modułu\nconst bound = user.hi.bind({ name: 'Ola' }); bound(); // 'Ola'\n```",
+      "followUps": [
+        "Co się stanie, gdy zrobisz `bind` na funkcji, która już jest zbindowana?",
+        "Dlaczego w React class components bindowało się handlery w konstruktorze?"
+      ],
+      "links": [
+        {
+          "title": "MDN: this",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/this"
+        },
+        {
+          "title": "web.dev Learn JavaScript: The this keyword",
+          "url": "https://web.dev/learn/javascript/functions/this?authuser=2"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "this"
+      ]
+    },
+    {
+      "id": "fe-js-prototypes",
+      "level": "junior",
+      "question": "Jak działa dziedziczenie prototypowe w JavaScript?",
+      "questionEn": "How does prototypal inheritance work in JavaScript?",
+      "answer": "Każdy obiekt ma wewnętrzny link `[[Prototype]]` do innego obiektu (lub `null`). Przy odczycie właściwości silnik szuka jej najpierw w samym obiekcie, potem idzie w górę **prototype chain** aż do `Object.prototype` i `null`. Zapis właściwości (bez setterów) zawsze tworzy ją na samym obiekcie (shadowing).\n\nFunkcje-konstruktory mają właściwość `prototype`, która staje się `[[Prototype]]` obiektów utworzonych przez `new`. Składnia `class` to w dużej mierze syntactic sugar nad tym mechanizmem (z dodatkami: strict mode, `super`, prywatne pola `#x`, brak hoistingu w sensie użycia przed deklaracją).\n\nMetody współdzielone trzyma się na prototypie, żeby nie duplikować ich w każdej instancji. Do sprawdzenia własnej właściwości używaj `Object.hasOwn(obj, key)` zamiast `in` (które patrzy też na łańcuch).\n\nRekruter chce usłyszeć różnicę między `__proto__`/`Object.getPrototypeOf` (prototyp instancji) a `Function.prototype` (obiekt, który zostanie prototypem instancji), oraz że modyfikacja `Object.prototype` wpływa na wszystkie obiekty — co jest podstawą ataku prototype pollution.",
+      "example": "```js\nconst animal = { speak() { return `${this.name} wydaje dźwięk`; } };\nconst dog = Object.create(animal);\ndog.name = 'Burek';\ndog.speak();                         // znalezione w prototypie\nObject.getPrototypeOf(dog) === animal; // true\nObject.hasOwn(dog, 'speak');          // false\n```",
+      "followUps": [
+        "Czym różni się `Object.create(null)` od `{}`?",
+        "Jak zaimplementowałbyś dziedziczenie bez `class`?",
+        "Dlaczego zmiana prototypu w runtime (`Object.setPrototypeOf`) jest wolna?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Inheritance and the prototype chain",
+          "url": "https://developer.mozilla.org/en-US/docs/JavaScript/Guide/Inheritance_Revisited"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "prototypes",
+        "oop"
+      ]
+    },
+    {
+      "id": "fe-js-equality-coercion",
+      "level": "junior",
+      "question": "Czym różni się `==` od `===` i jak działa type coercion?",
+      "questionEn": "What is the difference between == and === and how does type coercion work?",
+      "answer": "`===` (strict equality) porównuje bez konwersji typów — różne typy to zawsze `false`. `==` (loose equality) przed porównaniem wykonuje **type coercion** według algorytmu Abstract Equality: np. string i number → string konwertowany na number, boolean → number, obiekt → prymityw przez `valueOf`/`toString` (`Symbol.toPrimitive`).\n\nJest też trzecie porównanie: `Object.is`, które różni się od `===` tylko dla `NaN` (`Object.is(NaN, NaN) === true`) i `+0/-0` (`Object.is(0, -0) === false`). Tego algorytmu (SameValueZero, wariant) używają m.in. `Map`, `Set`, `includes` i React do porównywania stanu i zależności.\n\nCoercion występuje też niejawnie: `+` z jednym stringiem konkatenuje, inne operatory arytmetyczne konwertują na number, a warunki konwertują na boolean (falsy: `false, 0, -0, 0n, '', null, undefined, NaN`).\n\nJedyny często akceptowany przypadek `==` to `x == null`, które łapie jednocześnie `null` i `undefined`. Poza tym w kodzie produkcyjnym używa się `===` (i reguła ESLint `eqeqeq`).",
+      "example": "```js\n0 == '';          // true\n'0' == false;     // true\nnull == undefined;// true, ale null == 0 → false\n[] + {};          // '[object Object]'\n'5' - 2;          // 3,  '5' + 2 → '52'\nObject.is(NaN, NaN); // true\n```",
+      "followUps": [
+        "Dlaczego `[] == ![]` zwraca `true`?",
+        "Jakiego porównania używa `Array.prototype.includes`, a jakiego `indexOf`?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Equality comparisons and sameness",
+          "url": "https://developer.mozilla.org/docs/Web/JavaScript/Equality_comparisons_and_sameness"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "coercion",
+        "equality"
+      ]
+    },
+    {
+      "id": "fe-js-scope-chain",
+      "level": "junior",
+      "question": "Czym jest lexical scope i scope chain?",
+      "questionEn": "What are lexical scope and the scope chain?",
+      "answer": "**Lexical (static) scope** oznacza, że dostępność zmiennych wynika z miejsca, w którym kod został **napisany**, a nie z tego, skąd funkcja jest wywoływana. Każda funkcja i blok tworzy nowe środowisko leksykalne z referencją do środowiska zewnętrznego.\n\nPrzy odwołaniu do identyfikatora silnik szuka go w bieżącym scope, potem w zewnętrznym i tak dalej aż do global scope — to **scope chain**. Jeśli nie znajdzie, rzuca `ReferenceError` (w strict mode; w sloppy mode przypisanie do niezadeklarowanej zmiennej tworzy globalną — źródło bugów).\n\nRodzaje scope'ów: global, module (każdy moduł ES ma własny), function, block (`let`/`const`/`class`). **Shadowing** to deklaracja zmiennej o tej samej nazwie w wewnętrznym scope, która przesłania zewnętrzną.\n\nLexical scope jest fundamentem closures — funkcja \"pamięta\" łańcuch scope'ów z miejsca definicji. W przeciwieństwie do `this`, które jest dynamiczne (zależy od wywołania).",
+      "example": "```js\nconst x = 'global';\nfunction outer() {\n  const x = 'outer';\n  return function inner() { return x; };\n}\nfunction caller() { const x = 'caller'; return outer()(); }\ncaller(); // 'outer' – liczy się miejsce definicji, nie wywołania\n```",
+      "links": [
+        {
+          "title": "MDN: Closures",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Closures"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "scope"
+      ]
+    },
+    {
+      "id": "fe-js-shallow-deep-copy",
+      "level": "junior",
+      "question": "Jak skopiować obiekt w JavaScript? Czym różni się shallow copy od deep copy?",
+      "questionEn": "How do you copy an object in JavaScript? Shallow vs deep copy?",
+      "answer": "**Shallow copy** kopiuje tylko pierwszy poziom — zagnieżdżone obiekty są nadal współdzielone przez referencję. Sposoby: spread `{...obj}`, `[...arr]`, `Object.assign({}, obj)`, `Array.from`, `slice()`.\n\n**Deep copy** rekurencyjnie kopiuje całą strukturę. Nowoczesny sposób: `structuredClone(value)` — obsługuje `Date`, `Map`, `Set`, `RegExp`, typed arrays, cykle w referencjach. Nie kopiuje funkcji (rzuca `DataCloneError`), DOM nodes, prototypów klas (instancja klasy staje się zwykłym obiektem), getterów.\n\nStary trik `JSON.parse(JSON.stringify(obj))` gubi `undefined`, funkcje, `Date` (zamienia na string), `Map`/`Set`, `NaN`/`Infinity` (na `null`) i wywraca się na cyklach.\n\nW praktyce frontendowej często **nie potrzebujesz** deep copy — przy immutable updates kopiujesz tylko ścieżkę, którą zmieniasz (structural sharing), co jest tańsze i zachowuje referencje niezmienionych gałęzi.",
+      "example": "```js\nconst state = { user: { name: 'Ala' }, tags: ['a'] };\nconst shallow = { ...state };\nshallow.user.name = 'Ola';   // zmienia też state.user!\n\nconst deep = structuredClone(state);\ndeep.user.name = 'Ewa';      // state nietknięty\n```",
+      "followUps": [
+        "Jakie typy nie są obsługiwane przez structured clone algorithm?",
+        "Gdzie jeszcze przeglądarka używa structured clone (podpowiedź: postMessage, IndexedDB)?"
+      ],
+      "links": [
+        {
+          "title": "MDN: structuredClone()",
+          "url": "https://developer.mozilla.org/docs/Web/API/structuredClone"
+        },
+        {
+          "title": "web.dev: Deep-copying in JavaScript using structuredClone",
+          "url": "https://web.dev/articles/structured-clone"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "immutability",
+        "objects"
+      ]
+    },
+    {
+      "id": "fe-js-stale-closure",
+      "level": "mid",
+      "question": "Czym jest problem stale closure i jak go rozwiązać?",
+      "questionEn": "What is the stale closure problem and how do you fix it?",
+      "answer": "**Stale closure** występuje, gdy funkcja (callback, handler, interval) zamknęła zmienną z wcześniejszego momentu i dalej używa jej **nieaktualnej wartości**, bo w międzyczasie powstało nowe wiązanie (np. nowy render w React), a stara funkcja wciąż żyje.\n\nNajczęstszy przypadek: React `useEffect` z `setInterval` i pustą tablicą zależności — callback widzi `count` z pierwszego renderu na zawsze. W czystym JS to samo zdarza się z event listenerami rejestrowanymi raz, które zamknęły zmienną `const` z konkretnego wywołania funkcji.\n\nRozwiązania:\n- **Functional update**: `setCount(c => c + 1)` — nie potrzebujesz bieżącej wartości w closure.\n- **Poprawne zależności** efektu (`react-hooks/exhaustive-deps`) — efekt i jego closure są odtwarzane przy zmianie.\n- **Ref jako mutowalny kontener**: `ref.current = latestValue` w każdym renderze, callback czyta `ref.current` (wzorzec \"latest ref\"; React wprowadza też `useEffectEvent`).\n- Odpinanie i ponowne podpinanie listenera przy zmianie danych.\n\nDobra odpowiedź wyjaśnia, że to nie bug Reacta, tylko konsekwencja tego, że closure trzyma wiązania z danego wywołania funkcji komponentu.",
+      "example": "```jsx\nfunction Timer() {\n  const [count, setCount] = useState(0);\n  useEffect(() => {\n    const id = setInterval(() => {\n      // setCount(count + 1); // STALE: count zawsze 0 → licznik stoi na 1\n      setCount(c => c + 1);   // OK\n    }, 1000);\n    return () => clearInterval(id);\n  }, []);\n  return <span>{count}</span>;\n}\n```",
+      "followUps": [
+        "Kiedy wzorzec 'latest ref' jest niebezpieczny?",
+        "Czym jest `useEffectEvent` i jaki problem rozwiązuje?",
+        "Jak stale closure objawia się w `useCallback` z niepełnymi deps?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Closures",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Closures"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "closures",
+        "react",
+        "bugs"
+      ]
+    },
+    {
+      "id": "fe-js-referential-equality",
+      "level": "mid",
+      "question": "Czym jest referential equality i dlaczego jest kluczowa we frameworkach UI?",
+      "questionEn": "What is referential equality and why does it matter in UI frameworks?",
+      "answer": "**Referential equality** oznacza, że dwie wartości wskazują na **ten sam obiekt w pamięci** (`a === b` dla obiektów). Dwa strukturalnie identyczne obiekty nie są sobie równe referencyjnie.\n\nFrameworki (React, Redux, Vue computed, Angular OnPush, biblioteki selektorów) używają porównań referencyjnych (`Object.is`, shallow compare), bo są **O(1)**, zamiast drogiego deep equal. Konsekwencje:\n- Nowy obiekt/tablica/funkcja tworzone w każdym renderze (`style={{...}}`, `onClick={() => ...}`, `items.filter(...)`) psują `React.memo`, `useMemo`/`useEffect` deps i selektory — komponenty re-renderują się lub efekty odpalają w kółko.\n- Mutacja obiektu \"w miejscu\" **zachowuje** referencję, więc framework nie zauważy zmiany (`state.push(x); setState(state)` nic nie zrobi).\n\nNarzędzia: `useMemo`/`useCallback` (stabilizacja referencji), memoizowane selektory (reselect), immutable updates (nowa referencja tylko dla zmienionej ścieżki). Ważne by powiedzieć, że stabilizacja referencji to optymalizacja — React Compiler w dużej mierze ją automatyzuje.",
+      "example": "```js\nconst a = { id: 1 };\nconst b = { id: 1 };\na === b;            // false\nObject.is(a, a);    // true\n\n// Redux selector zwracający nową tablicę za każdym razem:\nconst selectActive = s => s.todos.filter(t => !t.done); // re-render przy każdej akcji\n// Rozwiązanie: createSelector(...) – zwraca tę samą referencję, gdy wejście się nie zmieniło\n```",
+      "followUps": [
+        "Kiedy `useMemo` jest przeciwwskazane?",
+        "Czym jest shallow comparison i jak działa `React.memo` domyślnie?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Equality comparisons and sameness",
+          "url": "https://developer.mozilla.org/docs/Web/JavaScript/Equality_comparisons_and_sameness"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "react",
+        "performance",
+        "equality"
+      ]
+    },
+    {
+      "id": "fe-js-immutability",
+      "level": "mid",
+      "question": "Jakie znasz wzorce immutable data i jakie mają trade-offy?",
+      "questionEn": "What immutable data patterns do you know and what are their trade-offs?",
+      "answer": "**Immutability** oznacza, że zamiast zmieniać istniejące dane, tworzysz nową wersję. Daje to: tanie wykrywanie zmian (porównanie referencji), przewidywalność, łatwe undo/redo i time-travel debugging, bezpieczne współdzielenie danych między modułami/wątkami.\n\nWzorce:\n- **Spread / rest i metody niemutujące**: `{...obj, a: 1}`, `arr.map/filter/concat`, nowe `toSorted`, `toReversed`, `toSpliced`, `with` (ES2023).\n- **`Object.freeze`** — płytkie zamrożenie (w strict mode zapis rzuca błąd); deep freeze wymaga rekurencji. Przydatne w dev/testach do wykrywania mutacji.\n- **Immer** — piszesz \"mutujący\" kod na draft (Proxy), a biblioteka produkuje nowy stan ze structural sharing. Standard w Redux Toolkit.\n- **Persistent data structures** (Immutable.js, wcześniej) — trie z dzieleniem węzłów, wydajne dla bardzo dużych kolekcji, ale własne API i koszt konwersji.\n\nTrade-offy: więcej alokacji i presja na GC, ryzyko przypadkowych głębokich kopii, verbose zagnieżdżone spready. TypeScript pomaga przez `readonly` i `Readonly<T>`/`ReadonlyArray<T>` — ale to tylko compile time.",
+      "example": "```js\nconst state = { user: { name: 'Ala', address: { city: 'Kraków' } }, todos: [] };\nconst next = {\n  ...state,\n  user: { ...state.user, address: { ...state.user.address, city: 'Gdańsk' } },\n};\nnext.todos === state.todos; // true – niezmieniona gałąź współdzielona\n\nconst sorted = [3, 1, 2].toSorted(); // nie mutuje oryginału\n```",
+      "followUps": [
+        "Jak Immer wykrywa, które części drzewa się zmieniły?",
+        "Dlaczego `Object.freeze` nie jest używany w produkcji jako mechanizm immutability?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Object.freeze()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global%5FObjects/Object/freeze"
+        },
+        {
+          "title": "web.dev: Deep-copying in JavaScript using structuredClone",
+          "url": "https://web.dev/articles/structured-clone"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "immutability",
+        "state"
+      ]
+    },
+    {
+      "id": "fe-js-structural-sharing",
+      "level": "senior",
+      "question": "Czym jest structural sharing i dlaczego immutable updates nie muszą być kosztowne?",
+      "questionEn": "What is structural sharing and why don't immutable updates have to be expensive?",
+      "answer": "**Structural sharing** to technika, w której nowa wersja niemutowalnej struktury **współdzieli z poprzednią wszystkie niezmienione poddrzewa**, a kopiowane są tylko węzły na ścieżce od korzenia do miejsca zmiany. Aktualizacja głęboko zagnieżdżonego pola w drzewie o N węzłach kosztuje więc O(głębokość), a nie O(N).\n\nDaje to dwie korzyści naraz: oszczędność pamięci/CPU i **tani change detection** — jeśli `prev.todos === next.todos`, wiesz bez porównywania zawartości, że ta gałąź się nie zmieniła. Na tym opierają się memoizowane selektory, `React.memo`, TanStack Query (które strukturalnie \"scala\" nowe dane z cache, by zachować referencje niezmienionych obiektów i ograniczyć re-rendery).\n\nPersistent data structures (HAMT, wektory oparte o trie z rozgałęzieniem 32 jak w Clojure/Immutable.js) uogólniają to na kolekcje: `set` w mapie miliona elementów kopiuje ~log32(N) węzłów.\n\nNa co uważać: structural sharing działa tylko, gdy wszyscy przestrzegają immutability — jedna mutacja współdzielonego węzła \"przecieka\" do wszystkich wersji. Deep clone na każdą zmianę niszczy zalety (wszystkie referencje są nowe → wszystko się re-renderuje).",
+      "example": "```js\n// Immer: tylko ścieżka do zmienionego elementu dostaje nowe referencje\nimport { produce } from 'immer';\nconst next = produce(state, draft => { draft.todos[3].done = true; });\nnext === state;                   // false\nnext.todos === state.todos;       // false (ścieżka)\nnext.todos[0] === state.todos[0]; // true  (współdzielone)\nnext.user === state.user;         // true  (współdzielone)\n```",
+      "followUps": [
+        "Jak TanStack Query realizuje 'structural sharing' przy refetchu?",
+        "Jakie są koszty persistent data structures przy iteracji w porównaniu do zwykłych tablic?",
+        "Jak wykryłbyś przypadkową mutację współdzielonego stanu?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Object.freeze()",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global%5FObjects/Object/freeze"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "immutability",
+        "performance",
+        "state"
+      ]
+    },
+    {
+      "id": "fe-js-event-delegation",
+      "level": "mid",
+      "question": "Jak działa propagacja zdarzeń (capturing/bubbling) i event delegation?",
+      "questionEn": "How do event propagation (capturing/bubbling) and event delegation work?",
+      "answer": "Zdarzenie DOM przechodzi trzy fazy: **capturing** (od `window` w dół do celu), **target**, **bubbling** (od celu w górę). Domyślnie `addEventListener` nasłuchuje w fazie bubbling; `{ capture: true }` — w capturing. Nie wszystkie zdarzenia bąbelkują (np. `focus`, `blur`, `mouseenter` — są ich bąbelkujące odpowiedniki `focusin`/`focusout`).\n\n`event.target` to element, na którym zdarzenie powstało, `event.currentTarget` — element z podpiętym listenerem. `stopPropagation()` zatrzymuje dalszą propagację, `preventDefault()` blokuje domyślną akcję przeglądarki (to dwie różne rzeczy).\n\n**Event delegation**: zamiast podpinać listener do każdego z 1000 elementów listy, podpinasz jeden do rodzica i rozpoznajesz cel przez `event.target.closest(selector)`. Zalety: mniej pamięci, działa dla dynamicznie dodawanych elementów. React historycznie robił to globalnie (od v17 na root kontenerze).\n\nOpcje `{ passive: true }` (obietnica, że nie wywołasz `preventDefault` — pozwala przeglądarce scrollować bez czekania na JS) i `{ once: true }`, `{ signal }` do łatwego odpinania przez `AbortController`.",
+      "example": "```js\nconst ac = new AbortController();\nlist.addEventListener('click', (e) => {\n  const item = e.target.closest('li[data-id]');\n  if (!item || !list.contains(item)) return;\n  select(item.dataset.id);\n}, { signal: ac.signal });\n// później: ac.abort() odpina listener\n```",
+      "followUps": [
+        "Co się stanie ze `stopPropagation` w shadow DOM (event retargeting)?",
+        "Dlaczego passive listeners poprawiają scroll performance?"
+      ],
+      "links": [],
+      "tags": [
+        "javascript",
+        "dom",
+        "events"
+      ]
+    },
+    {
+      "id": "fe-js-closures-loop-memory",
+      "level": "mid",
+      "question": "Jak closures i referencje wpływają na garbage collection? Podaj typowe źródła memory leaków w JS.",
+      "questionEn": "How do closures and references affect garbage collection? Typical sources of memory leaks in JS?",
+      "answer": "Silniki JS używają **mark-and-sweep** (w V8 generacyjny GC: młoda generacja — Scavenger, stara — Mark-Compact, w dużej mierze współbieżny/inkrementalny). Obiekt jest zbierany, gdy jest **nieosiągalny** z rootów (global, stos, aktywne closures, handle'e przeglądarki). Leak w JS to więc zawsze **niechciana referencja**, która utrzymuje obiekt osiągalnym.\n\nTypowe źródła:\n- Event listenery i subskrypcje (`addEventListener`, `store.subscribe`, `ResizeObserver`), które nie są odpinane przy unmount.\n- `setInterval`/`setTimeout` z closure trzymającą duże dane lub komponent.\n- Globalne cache/Mapy rosnące bez limitu (rozwiązanie: LRU, `WeakMap`, `WeakRef`).\n- **Detached DOM nodes** — węzły usunięte z dokumentu, ale wciąż referencjonowane z JS.\n- Closures trzymające więcej niż trzeba (silnik może współdzielić context między closures z tej samej funkcji).\n- `console.log` obiektów w devtools (trzyma referencje), niezakończone Promise'y trzymające closures.\n\n`WeakMap`/`WeakSet` trzymają klucze słabo — idealne do metadanych przypisanych do obiektów/węzłów DOM. `FinalizationRegistry` pozwala reagować na zebranie obiektu, ale timing GC jest niedeterministyczny, więc nie wolno na nim opierać logiki.",
+      "example": "```js\n// Leak: cache rośnie w nieskończoność, trzyma węzły DOM\nconst cache = new Map();\nfunction meta(el) { if (!cache.has(el)) cache.set(el, compute(el)); return cache.get(el); }\n\n// Lepiej: WeakMap – wpis znika razem z węzłem\nconst weakCache = new WeakMap();\n```",
+      "followUps": [
+        "Czym różni się WeakRef od WeakMap?",
+        "Jak zdiagnozujesz leak w Chrome DevTools?"
+      ],
+      "links": [
+        {
+          "title": "Chrome DevTools: Fix memory problems",
+          "url": "https://developer.chrome.com/docs/devtools/memory-problems"
+        }
+      ],
+      "tags": [
+        "javascript",
+        "memory",
+        "gc"
+      ]
+    },
+    {
+      "id": "fe-js-modules",
+      "level": "mid",
+      "question": "Czym różnią się ES Modules od CommonJS?",
+      "questionEn": "How do ES Modules differ from CommonJS?",
+      "answer": "**ESM** (`import`/`export`) to standard języka: importy są **statyczne** (analizowalne w czasie budowania → tree shaking), ładowanie jest asynchroniczne, moduł zawsze działa w strict mode, top-level `this` to `undefined`, dozwolony jest **top-level await**. Importy to **live bindings** — widzisz aktualną wartość eksportowanej zmiennej. Moduł jest ewaluowany raz (singleton per URL).\n\n**CommonJS** (`require`/`module.exports`) — format Node.js: ładowanie synchroniczne i dynamiczne (`require` może być w `if`), eksport to **kopia wartości** w chwili requira (dla prymitywów), trudny do tree shakingu.\n\nW przeglądarce `<script type=\"module\">` jest domyślnie `defer`, respektuje CORS, wspiera `import()` (dynamic import → code splitting) i `import maps`. Cykliczne zależności działają w obu, ale ESM może trafić na TDZ przy dostępie do jeszcze niezainicjalizowanego bindingu.\n\nInterop (dual packages, `exports` w `package.json`, `\"type\": \"module\"`) to częste źródło problemów w toolingu — warto wspomnieć o \"dual package hazard\" (dwie instancje tej samej biblioteki).",
+      "example": "```js\n// counter.mjs\nexport let count = 0;\nexport const inc = () => count++;\n// main.mjs\nimport { count, inc } from './counter.mjs';\ninc(); console.log(count); // 1 – live binding\n\nconst { heavy } = await import('./heavy.mjs'); // code splitting\n```",
+      "links": [],
+      "tags": [
+        "javascript",
+        "modules",
+        "tooling"
+      ]
+    },
+    {
+      "id": "fe-js-generators-iterators",
+      "level": "mid",
+      "question": "Czym są iteratory i generatory i gdzie się przydają?",
+      "questionEn": "What are iterators and generators and where are they useful?",
+      "answer": "**Iterator protocol**: obiekt z metodą `next()` zwracającą `{ value, done }`. **Iterable**: obiekt z metodą `[Symbol.iterator]()` zwracającą iterator — to umożliwia `for...of`, spread, destrukturyzację, `Array.from`. Wbudowane iterable: tablice, stringi, `Map`, `Set`, `NodeList`, argumenty.\n\n**Generator** (`function*`) to funkcja, której wykonanie można wstrzymać przez `yield` i wznowić `next()`. Zwraca obiekt będący jednocześnie iteratorem i iterable. Pozwala na **leniwe** sekwencje (nieskończone, paginowane), dwukierunkową komunikację (`next(value)`), `return()`/`throw()` do sprzątania.\n\n**Async generators** (`async function*`) + `for await...of` świetnie pasują do strumieni danych: paginacja API, czytanie `ReadableStream`, przetwarzanie chunków z backpressure (konsument pobiera, kiedy jest gotowy).\n\nHistorycznie generatory były podstawą `async/await` (co, redux-saga). Nowe **Iterator helpers** (`.map`, `.filter`, `.take` na iteratorach) pozwalają na leniwe pipeline'y bez tworzenia pośrednich tablic.",
+      "example": "```js\nasync function* fetchPages(url) {\n  while (url) {\n    const res = await fetch(url);\n    const { items, next } = await res.json();\n    yield* items;\n    url = next;\n  }\n}\nfor await (const item of fetchPages('/api/items')) {\n  if (item.id === target) break; // break wywołuje return() → przestajemy pobierać\n}\n```",
+      "links": [],
+      "tags": [
+        "javascript",
+        "generators",
+        "iterators"
+      ]
+    },
+    {
+      "id": "fe-js-weakref-finalization",
+      "level": "senior",
+      "question": "Kiedy użyłbyś WeakRef i FinalizationRegistry i dlaczego są niebezpieczne?",
+      "questionEn": "When would you use WeakRef and FinalizationRegistry and why are they dangerous?",
+      "answer": "`WeakRef` trzyma **słabą referencję** do obiektu — nie przeszkadza GC go zebrać; `deref()` zwraca obiekt albo `undefined`. `FinalizationRegistry` pozwala zarejestrować callback wywoływany **kiedyś** po zebraniu obiektu.\n\nZastosowania: cache dużych obiektów (np. zdekodowanych obrazów, sparsowanych dokumentów), które mogą zniknąć pod presją pamięci; sprzątanie zasobów zewnętrznych (np. uchwyty w WebAssembly memory, obiekty w workerze) jako **siatka bezpieczeństwa**, gdy użytkownik zapomni wywołać `dispose()`.\n\nDlaczego niebezpieczne:\n- Moment GC jest **niedeterministyczny** i zależy od silnika, presji pamięci, heurystyk (V8 może nigdy nie zebrać obiektu przed zamknięciem karty). Callback finalizacji może nie wywołać się wcale.\n- Obiekt pozostaje żywy co najmniej do końca bieżącego zadania (silnik trzyma \"kept-alive\" listę), więc `deref()` w tym samym tasku jest stabilne, ale między taskami nie.\n- Logika biznesowa zależna od GC = trudne do odtworzenia bugi, różne zachowanie między przeglądarkami.\n\nSpec i MDN wprost zalecają unikanie tych API, jeśli nie ma innej drogi. Do jawnego zarządzania zasobami służy nowa składnia `using`/`Symbol.dispose` (Explicit Resource Management).",
+      "example": "```js\nconst cache = new Map();\nconst registry = new FinalizationRegistry(key => {\n  if (!cache.get(key)?.deref()) cache.delete(key); // sprzątamy martwy wpis\n});\nfunction getImage(key) {\n  const img = cache.get(key)?.deref();\n  if (img) return img;\n  const fresh = decode(key);\n  cache.set(key, new WeakRef(fresh));\n  registry.register(fresh, key);\n  return fresh;\n}\n```",
+      "followUps": [
+        "Czym jest Explicit Resource Management (`using`)?",
+        "Dlaczego nie można zaimplementować `WeakMap` z iteracją?"
+      ],
+      "links": [],
+      "tags": [
+        "javascript",
+        "memory",
+        "gc"
+      ]
+    },
+    {
+      "id": "fe-js-proxy-reflect",
+      "level": "senior",
+      "question": "Jak działają Proxy i Reflect i gdzie są używane we frameworkach?",
+      "questionEn": "How do Proxy and Reflect work and where are they used in frameworks?",
+      "answer": "`Proxy` opakowuje obiekt i pozwala przechwycić fundamentalne operacje przez **trapy**: `get`, `set`, `has`, `deleteProperty`, `ownKeys`, `apply`, `construct` itd. `Reflect` udostępnia domyślne implementacje tych operacji z poprawną semantyką (np. `Reflect.set` zwraca boolean, `Reflect.get(target, key, receiver)` poprawnie obsługuje gettery i dziedziczenie).\n\nZastosowania we frameworkach:\n- **Reaktywność**: Vue 3 (`reactive`), MobX, Solid stores, Valtio — trap `get` rejestruje zależność (track), `set` wyzwala efekty (trigger). Pozwala wykrywać dodanie nowych kluczy, czego nie umiało `Object.defineProperty` (Vue 2).\n- **Immer**: draft to Proxy rejestrujący zmiany copy-on-write.\n- Walidacja, logowanie, mocki w testach, \"negative array index\", API klientów generowanych dynamicznie.\n\nPułapki: Proxy nie jest `===` z oryginałem (problem z identycznością, `Set.has`), wbudowane obiekty z wewnętrznymi slotami (`Map`, `Date`, prywatne pola `#x`) wymagają specjalnej obsługi (trap `get` z bindowaniem metod), narzut wydajnościowy na gorących ścieżkach, invariants (np. non-configurable property musi być raportowana zgodnie z targetem).",
+      "example": "```js\nfunction reactive(obj, onChange) {\n  return new Proxy(obj, {\n    get(t, k, r) { track(t, k); return Reflect.get(t, k, r); },\n    set(t, k, v, r) {\n      const ok = Reflect.set(t, k, v, r);\n      if (ok) onChange(k, v);\n      return ok;\n    },\n  });\n}\n```",
+      "followUps": [
+        "Dlaczego Vue 3 przeszło z `defineProperty` na Proxy?",
+        "Jak Proxy współpracuje z prywatnymi polami klas?"
+      ],
+      "links": [],
+      "tags": [
+        "javascript",
+        "proxy",
+        "reactivity",
+        "frameworks"
+      ]
+    },
+    {
+      "id": "fe-js-v8-hidden-classes",
+      "level": "senior",
+      "question": "Co to są hidden classes (shapes) i inline caches w V8 i jak wpływają na wydajność kodu?",
+      "questionEn": "What are hidden classes (shapes) and inline caches in V8 and how do they affect performance?",
+      "answer": "Silniki JS (V8, SpiderMonkey, JSC) przypisują obiektom wewnętrzny **shape / hidden class** opisujący układ właściwości (nazwy, kolejność, offsety). Obiekty o tym samym kształcie współdzielą hidden class, co pozwala traktować dostęp do właściwości jak odczyt pola ze stałego offsetu.\n\n**Inline caches (IC)** zapamiętują w miejscu wywołania, jakiego kształtu obiekty tam trafiały. IC **monomorficzny** (jeden shape) jest najszybszy, polimorficzny (2–4) wolniejszy, **megamorficzny** (wiele kształtów) spada do generycznego lookupu. JIT (TurboFan) optymalizuje funkcje na podstawie feedbacku z IC; zmiana typu/kształtu powoduje **deoptymalizację**.\n\nPraktyczne wnioski:\n- Inicjalizuj wszystkie pola w konstruktorze w tej samej kolejności; unikaj dodawania pól później i `delete` (przełącza obiekt w tryb słownikowy).\n- Nie mieszaj typów w tablicach (`[1, 2, 'a']` zmienia elements kind z SMI na generic; dziury w tablicach też pogarszają).\n- Funkcje \"utility\" wywoływane z obiektami o różnych kształtach stają się megamorficzne.\n\nSenior powinien dodać: to mikrooptymalizacje — mierz (profiler, `--trace-deopt`), bo w typowej aplikacji wąskim gardłem jest DOM/layout i sieć, nie property access.",
+      "example": "```js\nclass Point { constructor(x, y) { this.x = x; this.y = y; } } // stały shape\n\nconst p = {}; p.x = 1; p.y = 2; // shape transitions: {} → {x} → {x,y}\nconst q = {}; q.y = 2; q.x = 1; // inna ścieżka → inny shape niż p!\ndelete p.x;                     // dictionary mode – wolniejszy dostęp\n```",
+      "followUps": [
+        "Czym jest deoptymalizacja i jak ją zaobserwować?",
+        "Dlaczego `arguments` i `try/catch` kiedyś blokowały optymalizację?"
+      ],
+      "links": [],
+      "tags": [
+        "javascript",
+        "v8",
+        "performance",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-js-memoization-pitfalls",
+      "level": "senior",
+      "question": "Zaprojektuj memoizację funkcji. Jakie pułapki związane z referencjami i pamięcią musisz uwzględnić?",
+      "questionEn": "Design function memoization. What reference and memory pitfalls must you consider?",
+      "answer": "Podstawowa memoizacja to cache `klucz argumentów → wynik`. Decyzje projektowe:\n\n**Klucz cache**: dla prymitywów można użyć `Map` z kluczem złożonym (`JSON.stringify` jest wolny, wrażliwy na kolejność kluczy i nie działa dla funkcji/cykli). Dla argumentów obiektowych lepsze jest **porównanie referencyjne** — wielopoziomowe `WeakMap` (trie po argumentach), które nie blokują GC.\n\n**Rozmiar cache**: nieograniczony cache to memory leak. Strategie: cache rozmiaru 1 (jak `reselect` i `useMemo` — zapamiętuje tylko ostatnie wejście), LRU z limitem, TTL, `WeakMap` dla kluczy obiektowych.\n\n**Poprawność**: funkcja musi być czysta; jeśli argumenty są mutowane, cache po referencji zwróci nieaktualny wynik (mutacja zachowuje referencję). Zwracany obiekt jest współdzielony — konsument nie może go mutować (rozważ `Object.freeze` w dev).\n\n**Async**: memoizuj Promise, nie wynik — dzięki temu deduplikujesz równoległe wywołania; ale pamiętaj o usunięciu odrzuconego Promise'a z cache, by nie cache'ować błędów na zawsze.\n\nNa koniec: memoizacja ma koszt (porównania, pamięć) — opłaca się, gdy obliczenie jest drogie lub stabilna referencja ma wartość (unikanie re-renderów).",
+      "example": "```js\nfunction memoizeAsync(fn) {\n  const cache = new Map();\n  return (key) => {\n    if (cache.has(key)) return cache.get(key);\n    const p = fn(key).catch(err => { cache.delete(key); throw err; });\n    cache.set(key, p);\n    return p;\n  };\n}\n```",
+      "followUps": [
+        "Dlaczego `reselect` domyślnie ma cache rozmiaru 1?",
+        "Jak zaimplementujesz LRU w O(1) w JS (podpowiedź: Map zachowuje kolejność wstawiania)?"
+      ],
+      "links": [],
+      "tags": [
+        "javascript",
+        "memoization",
+        "memory",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-js-number-precision",
+      "level": "mid",
+      "question": "Dlaczego `0.1 + 0.2 !== 0.3` i jak obsługiwać liczby/pieniądze w JS?",
+      "questionEn": "Why is 0.1 + 0.2 !== 0.3 and how do you handle numbers/money in JS?",
+      "answer": "`number` w JS to **IEEE 754 double precision** (64-bit float). Liczby takie jak 0.1 nie mają dokładnej reprezentacji binarnej, więc wynik to `0.30000000000000004`. Bezpieczne liczby całkowite mieszczą się w zakresie `Number.MAX_SAFE_INTEGER` (2^53 − 1) — powyżej tracimy precyzję (problem np. z ID z backendu jako liczby w JSON — lepiej przesyłać je jako string).\n\nDo porównań floatów używa się tolerancji: `Math.abs(a - b) < Number.EPSILON` (dla małych wartości) lub względnej.\n\n**Pieniądze**: przechowuj w najmniejszych jednostkach jako integer (grosze), albo `BigInt` dla bardzo dużych wartości, albo biblioteki decimal (decimal.js, big.js). Formatowanie: `Intl.NumberFormat` z `style: 'currency'` — nigdy ręczne `toFixed` do wyświetlania walut (zaokrąglenia, separatory lokalne).\n\n`toFixed` też ma pułapki zaokrągleń (`1.005.toFixed(2) === '1.00'`). Warto wspomnieć `Number.isInteger`, `Number.isSafeInteger` i to, że `parseInt` bez radixa i z dziwnymi danymi potrafi zaskoczyć.",
+      "example": "```js\n0.1 + 0.2;                      // 0.30000000000000004\n9007199254740993 === 9007199254740992; // true (!)\nconst cents = 1999 + 1;         // 2000 groszy\nnew Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' })\n  .format(cents / 100);         // '20,00 zł'\n```",
+      "links": [],
+      "tags": [
+        "javascript",
+        "numbers"
+      ]
+    }
+  ]
+}

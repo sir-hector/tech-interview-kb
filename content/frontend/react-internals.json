@@ -1,0 +1,481 @@
+{
+  "domain": "frontend",
+  "category": "React – internals i concurrent rendering",
+  "categorySlug": "react-internals",
+  "questions": [
+    {
+      "id": "fe-react-int-virtual-dom",
+      "level": "junior",
+      "question": "Czym jest Virtual DOM i czy naprawdę jest „szybszy od DOM”?",
+      "questionEn": "What is the Virtual DOM and is it really faster than the DOM?",
+      "answer": "Virtual DOM to lekka reprezentacja UI w postaci drzewa obiektów JS (React elements), zwracana przez komponenty. Po zmianie state React tworzy nowe drzewo, **porównuje je z poprzednim (diffing/reconciliation)** i aplikuje do prawdziwego DOM tylko minimalny zestaw zmian.\n\nNie jest „szybszy od DOM” – to warstwa dodatkowej pracy. Jego wartość to **deklaratywny model programowania** (piszesz „jak ma wyglądać UI dla danego state”), batchowanie zmian DOM i niezależność od platformy (React Native, renderery canvas/terminal). Ręcznie napisany, celowany update DOM zawsze będzie szybszy.\n\nAlternatywy: frameworki z **fine-grained reactivity / signals** (Solid, Svelte 5, Vue Vapor mode, Angular signals) aktualizują bezpośrednio konkretne węzły bez diffowania drzew. Dobra odpowiedź pokazuje świadomość tego trade-offu.",
+      "followUps": [
+        "Czym signals różnią się od Virtual DOM?",
+        "Co to jest React element vs komponent vs instancja?"
+      ],
+      "links": [
+        {
+          "title": "Legacy React docs: Reconciliation",
+          "url": "https://legacy.reactjs.org/docs/reconciliation.html"
+        },
+        {
+          "title": "GreatFrontEnd: What is reconciliation in React?",
+          "url": "https://www.greatfrontend.com/questions/quiz/what-is-reconciliation-in-react?format=quiz"
+        }
+      ],
+      "tags": [
+        "react",
+        "virtual-dom"
+      ]
+    },
+    {
+      "id": "fe-react-int-render-commit-phases",
+      "level": "junior",
+      "question": "Jakie są fazy pracy Reacta: trigger, render i commit?",
+      "questionEn": "What are React's phases: trigger, render and commit?",
+      "answer": "(1) **Trigger** – coś zleca render: pierwszy `root.render()` albo aktualizacja state. (2) **Render** – React wywołuje funkcje komponentów, buduje nowe drzewo i porównuje je z poprzednim (reconciliation). Ta faza musi być **czysta** – bez efektów ubocznych – bo w concurrent mode może zostać przerwana, powtórzona lub porzucona. (3) **Commit** – React aplikuje zmiany do DOM synchronicznie i w całości (nie da się jej przerwać), następnie uruchamia `useLayoutEffect` (synchronicznie, przed paint), a potem, po malowaniu, `useEffect`.\n\nDzięki temu podziałowi użytkownik nigdy nie widzi „połowy” aktualizacji, a React może przygotowywać UI w tle. Jeśli render nie dał różnic, commit nic nie zmienia w DOM.",
+      "followUps": [
+        "Czym różni się useLayoutEffect od useEffect pod kątem tych faz?",
+        "Dlaczego render musi być czysty?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Rules of React",
+          "url": "https://react.dev/reference/rules"
+        },
+        {
+          "title": "acdlite/react-fiber-architecture",
+          "url": "https://github.com/acdlite/react-fiber-architecture"
+        }
+      ],
+      "tags": [
+        "react",
+        "rendering",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-react-int-reconciliation-algorithm",
+      "level": "mid",
+      "question": "Jak działa algorytm reconciliation w React i jakie heurystyki stosuje?",
+      "questionEn": "How does React's reconciliation algorithm work and what heuristics does it use?",
+      "answer": "Reconciliation to proces porównania nowego drzewa elementów z poprzednim, by ustalić minimalne zmiany. Ogólny algorytm *tree edit distance* ma złożoność około **O(n³)** – dla 1000 elementów to ~miliard operacji. React stosuje heurystykę **O(n)** opartą na dwóch założeniach:\n\n1. **Elementy różnych typów tworzą różne drzewa** – jeśli `<div>` zmienia się w `<span>` albo `<UserCard>` w `<AdminCard>`, React niszczy całe poddrzewo (unmount, utrata state) i buduje nowe. Nie próbuje dopasowywać dzieci.\n2. **`key` oznacza tożsamość** wśród rodzeństwa – dla list React buduje mapę `key → fiber` i dopasowuje elementy niezależnie od pozycji, wykrywając wstawienia, usunięcia i przesunięcia.\n\nTen sam typ elementu DOM → aktualizacja tylko zmienionych atrybutów; ten sam typ komponentu → zachowanie instancji/state i re-render z nowymi props. Porównanie odbywa się **poziom po poziomie** – React nie przenosi poddrzew między poziomami.\n\nKonsekwencje praktyczne: nie definiuj komponentów wewnątrz innych komponentów (nowy typ w każdym renderze = remount), używaj stabilnych kluczy, a zmianę `key` traktuj jako świadomy reset.",
+      "example": "```tsx\n// Anty-wzorzec: nowy typ komponentu w każdym renderze → input traci focus i state\nfunction Parent() {\n  const Input = () => <input />;   // ŹLE\n  return <Input />;\n}\n```",
+      "followUps": [
+        "Dlaczego komponent zdefiniowany w innym komponencie traci state?",
+        "Jak React wykrywa przesunięcia w liście?"
+      ],
+      "links": [
+        {
+          "title": "Legacy React docs: Reconciliation",
+          "url": "https://legacy.reactjs.org/docs/reconciliation.html"
+        },
+        {
+          "title": "React docs: Preserving and Resetting State",
+          "url": "https://react.dev/learn/preserving-and-resetting-state"
+        },
+        {
+          "title": "GreatFrontEnd: What is reconciliation in React?",
+          "url": "https://www.greatfrontend.com/questions/quiz/what-is-reconciliation-in-react?format=quiz"
+        }
+      ],
+      "tags": [
+        "react",
+        "reconciliation",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-react-int-vdom-diff-complexity",
+      "level": "senior",
+      "question": "Dlaczego diffing w React ma złożoność O(n), skoro optymalne porównanie drzew to O(n³)? Co tracimy?",
+      "questionEn": "Why is React's diffing O(n) when optimal tree diff is O(n³)? What is the trade-off?",
+      "answer": "Optymalny *tree edit distance* (minimalna liczba operacji wstaw/usuń/zamień między dowolnymi drzewami) ma złożoność rzędu O(n³). React rezygnuje z optymalności na rzecz przewidywalnej heurystyki: porównuje tylko węzły na **tej samej pozycji/poziomie**, różny typ ⇒ wymiana całego poddrzewa, a dla dzieci list używa **kluczy i mapy haszującej**, co daje liniowy koszt (dokładniej: liniowy w liczbie węzłów + koszt mapy; algorytm list nie zawsze generuje minimalną liczbę przesunięć).\n\nCo tracimy: (1) przeniesienie poddrzewa pod innego rodzica = unmount + mount; (2) zmiana typu wrappera (np. warunkowo `<div>` vs `<section>`) zrzuca state dzieci; (3) bez kluczy lub z kluczem = index dopasowanie jest pozycyjne; (4) algorytm list w React optymalizuje typowe przypadki (dopisanie na końcu), a np. przeniesienie ostatniego elementu na początek może skutkować przesunięciem wielu węzłów.\n\nW praktyce heurystyka sprawdza się, bo realne UI rzadko przenosi poddrzewa między poziomami. Innym podejściem jest kompilacja (Svelte, Solid, Vue Vapor) – brak diffu drzew, bo kompilator wie, które węzły są dynamiczne; Vue 3 z kolei używa *patch flags* i *block tree*, żeby diffować tylko dynamiczne części.",
+      "followUps": [
+        "Jak Vue 3 optymalizuje diff dzięki kompilatorowi?",
+        "Jak zachować state przy zmianie wrappera?"
+      ],
+      "links": [
+        {
+          "title": "Legacy React docs: Reconciliation",
+          "url": "https://legacy.reactjs.org/docs/reconciliation.html"
+        },
+        {
+          "title": "acdlite/react-fiber-architecture",
+          "url": "https://github.com/acdlite/react-fiber-architecture"
+        },
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        }
+      ],
+      "tags": [
+        "react",
+        "virtual-dom",
+        "algorithms"
+      ]
+    },
+    {
+      "id": "fe-react-int-fiber-architecture",
+      "level": "mid",
+      "question": "Czym jest architektura Fiber i jaki problem rozwiązała?",
+      "questionEn": "What is the Fiber architecture and what problem did it solve?",
+      "answer": "Przed React 16 reconciler (*stack reconciler*) przechodził drzewo **rekurencyjnie i synchronicznie** – duży update blokował główny wątek na dziesiątki ms, powodując jank w animacjach i inpucie. **Fiber** (React 16) to przepisany reconciler, w którym każda jednostka pracy (komponent/element) jest obiektem **fiber** w strukturze linked-list (`child`, `sibling`, `return`). Dzięki temu React zarządza własnym „stosem wywołań” w pamięci i może pracę **pauzować, wznawiać, priorytetyzować i porzucać**.\n\nKluczowe elementy: (1) *double buffering* – `current` tree (na ekranie) i `workInProgress` tree budowane w tle, zamieniane atomowo w commit; (2) każdy fiber trzyma `memoizedState` (lista hooków), `pendingProps`, flagi efektów; (3) praca dzieli się na render (przerywalny) i commit (synchroniczny); (4) priorytety aktualizacji (dziś *lanes*).\n\nFiber jest fundamentem concurrent rendering, Suspense, transitions, selective hydration i `<Activity>`. Rekruter chce usłyszeć: „incremental rendering – możliwość podzielenia pracy na kawałki i przerwania jej”.",
+      "followUps": [
+        "Co to jest workInProgress tree?",
+        "Gdzie React przechowuje state hooków?"
+      ],
+      "links": [
+        {
+          "title": "acdlite/react-fiber-architecture",
+          "url": "https://github.com/acdlite/react-fiber-architecture"
+        },
+        {
+          "title": "React blog: The Plan for React 18",
+          "url": "https://react.dev/blog/2021/06/08/the-plan-for-react-18"
+        }
+      ],
+      "tags": [
+        "react",
+        "fiber",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-react-int-concurrent-rendering",
+      "level": "mid",
+      "question": "Czym jest concurrent rendering w React 18+?",
+      "questionEn": "What is concurrent rendering in React 18+?",
+      "answer": "Concurrent rendering to mechanizm (nie osobny „tryb”), który pozwala Reactowi **przygotowywać kilka wersji UI jednocześnie** i **przerywać render** na rzecz pilniejszej pracy. Render staje się *interruptible*: React pracuje w małych kawałkach, oddaje kontrolę przeglądarce (yield), a jeśli w międzyczasie przyjdzie pilniejsza aktualizacja (np. wpisywanie znaku), porzuca rozpoczęty render i zaczyna od nowa z nowym state.\n\nJest włączany tylko przy użyciu funkcji concurrent: `startTransition`/`useTransition`, `useDeferredValue`, Suspense przy transitions, streaming SSR i selective hydration. Zwykłe `setState` w handlerze klika nadal jest synchroniczne (pilne).\n\nKonsekwencje: render musi być czysty i idempotentny; zewnętrzne mutowalne store'y mogą powodować *tearing* (rozwiązanie: `useSyncExternalStore`); effecty mogą działać inaczej przy porzuconych renderach. Korzyść: UI pozostaje responsywne podczas ciężkich aktualizacji, a nowe dane mogą się ładować bez chowania obecnej zawartości.",
+      "followUps": [
+        "Czym różni się concurrent rendering od wielowątkowości?",
+        "Jakie API włączają concurrent rendering?"
+      ],
+      "links": [
+        {
+          "title": "React blog: The Plan for React 18",
+          "url": "https://react.dev/blog/2021/06/08/the-plan-for-react-18"
+        },
+        {
+          "title": "React blog: React v18.0",
+          "url": "https://react.dev/blog/2022/03/29/react-v18"
+        },
+        {
+          "title": "React docs: useTransition",
+          "url": "https://react.dev/reference/react/useTransition"
+        }
+      ],
+      "tags": [
+        "react",
+        "concurrency"
+      ]
+    },
+    {
+      "id": "fe-react-int-time-slicing",
+      "level": "senior",
+      "question": "Co to jest time slicing i jak React oddaje kontrolę przeglądarce?",
+      "questionEn": "What is time slicing and how does React yield to the browser?",
+      "answer": "Time slicing to dzielenie długiej pracy renderowania na krótkie odcinki (w Schedulerze domyślnie ok. **5 ms**), po których React sprawdza `shouldYield()` – czy minął budżet czasu lub czy czeka pilniejsza praca. Jeśli tak, przerywa pętlę `workLoopConcurrent`, oddaje główny wątek (przeglądarka może obsłużyć input, malować klatkę) i planuje kontynuację w kolejnym macrotasku.\n\nDo planowania Scheduler używa **`MessageChannel`** (a nie `setTimeout`, który ma clamping ~4 ms, ani `requestIdleCallback`, który jest zbyt rzadki i nieprzewidywalny). Dzięki temu przy renderze dużej listy w transition typing pozostaje płynny.\n\nOgraniczenia: time slicing nie przyspiesza pojedynczego wolnego komponentu – jeśli jedna funkcja komponentu liczy 200 ms, nie da się jej przerwać w środku (granulacja = jeden fiber). Commit jest zawsze synchroniczny. JS nadal jest jednowątkowy – to *kooperatywna wielozadaniowość*, nie równoległość. Do ciężkich obliczeń wciąż lepsze są Web Workers. Przeglądarki dają też natywne `scheduler.yield()` / `scheduler.postTask()`, które realizują ten sam pomysł.",
+      "followUps": [
+        "Dlaczego MessageChannel, a nie requestIdleCallback?",
+        "Co jeśli jeden komponent renderuje się 200 ms?"
+      ],
+      "links": [
+        {
+          "title": "acdlite/react-fiber-architecture",
+          "url": "https://github.com/acdlite/react-fiber-architecture"
+        },
+        {
+          "title": "React blog: The Plan for React 18",
+          "url": "https://react.dev/blog/2021/06/08/the-plan-for-react-18"
+        }
+      ],
+      "tags": [
+        "react",
+        "scheduler",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-react-int-scheduler-lanes",
+      "level": "senior",
+      "question": "Jak działają priorytety aktualizacji w React (Scheduler, lanes)?",
+      "questionEn": "How do update priorities work in React (Scheduler, lanes)?",
+      "answer": "Każda aktualizacja dostaje **lane** – bit w 31-bitowej masce reprezentujący priorytet. Najważniejsze: `SyncLane` (dyskretne eventy: click, keydown – musi być natychmiast), `InputContinuousLane` (ciągłe: scroll, mousemove), `DefaultLane` (zwykłe aktualizacje, np. z timera/fetch), `TransitionLanes` (wiele lane'ów dla `startTransition`), `RetryLanes` (ponowienie Suspense), `IdleLane`, `OffscreenLane`.\n\nModel bitmask pozwala tanio **grupować i łączyć** aktualizacje (batching tych samych lane'ów), renderować tylko wybrany podzbiór lane'ów i wykrywać „głodzenie” (*starvation*) – zbyt długo odkładane niskie priorytety są podnoszone do expired/sync. Pilna aktualizacja przerywa render transition; po jej commicie React wznawia transition na nowym state (rebase aktualizacji).\n\nOsobny pakiet `scheduler` ma własne priorytety (`ImmediatePriority`, `UserBlockingPriority`, `NormalPriority`, `LowPriority`, `IdlePriority`) i kolejkę min-heap z timeoutami; lanes są mapowane na te priorytety przy planowaniu tasków.\n\nNa rozmowie wystarczy: eventy dyskretne > ciągłe > domyślne > transitions > idle, a transitions mogą być przerywane i porzucane.",
+      "followUps": [
+        "Co to jest starvation i jak React jej zapobiega?",
+        "Jak priorytet zależy od typu eventu?"
+      ],
+      "links": [
+        {
+          "title": "acdlite/react-fiber-architecture",
+          "url": "https://github.com/acdlite/react-fiber-architecture"
+        },
+        {
+          "title": "React docs: useTransition",
+          "url": "https://react.dev/reference/react/useTransition"
+        },
+        {
+          "title": "React 18 WG: Concurrent React for Library Maintainers",
+          "url": "https://github.com/reactwg/react-18/discussions/70"
+        }
+      ],
+      "tags": [
+        "react",
+        "scheduler",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-react-int-transitions",
+      "level": "mid",
+      "question": "Jak działają `useTransition` i `useDeferredValue` i czym się różnią?",
+      "questionEn": "How do `useTransition` and `useDeferredValue` work and how do they differ?",
+      "answer": "Obie oznaczają pracę jako **niepilną** (transition lane), dzięki czemu pilne aktualizacje (wpisywanie) nie są blokowane.\n\n`useTransition` zwraca `[isPending, startTransition]` – owijasz **aktualizację state**, którą kontrolujesz: `startTransition(() => setTab('posts'))`. React renderuje nowy stan w tle, przerywalnie; `isPending` pozwala pokazać subtelny wskaźnik. Jeśli nowy ekran zawiesza się (Suspense), React **trzyma stary UI** zamiast pokazywać fallback. W React 19 `startTransition` przyjmuje też funkcje async (*Actions*).\n\n`useDeferredValue(value)` używasz, gdy **nie kontrolujesz aktualizacji** (wartość przychodzi z propsa): zwraca „opóźnioną” kopię, która najpierw ma starą wartość, a potem w tle doganiania nową. Typowo: input aktualizuje się natychmiast, a ciężka lista renderuje się z `deferredQuery`, często w `memo`.\n\nNie są zamiennikiem debounce dla requestów sieciowych – nie ograniczają liczby wywołań, tylko priorytet renderu. Nie można używać transitions do sterowania wartością kontrolowanego inputa.",
+      "example": "```tsx\nconst [query, setQuery] = useState(\"\");\nconst deferred = useDeferredValue(query);\nreturn (<>\n  <input value={query} onChange={e => setQuery(e.target.value)} />\n  <SlowList query={deferred} />   {/* memo(SlowList) */}\n</>);\n```",
+      "followUps": [
+        "Dlaczego input nie może być aktualizowany w transition?",
+        "Debounce vs useDeferredValue?"
+      ],
+      "links": [
+        {
+          "title": "React docs: useTransition",
+          "url": "https://react.dev/reference/react/useTransition"
+        },
+        {
+          "title": "React docs: Suspense",
+          "url": "https://react.dev/reference/react/Suspense"
+        }
+      ],
+      "tags": [
+        "react",
+        "concurrency",
+        "hooks"
+      ]
+    },
+    {
+      "id": "fe-react-int-tearing",
+      "level": "senior",
+      "question": "Czym jest tearing w concurrent UI i jak `useSyncExternalStore` mu zapobiega?",
+      "questionEn": "What is tearing in concurrent UI and how does `useSyncExternalStore` prevent it?",
+      "answer": "**Tearing** (termin z grafiki) to wizualna niespójność: różne części UI pokazują **różne wersje tego samego stanu** w jednej klatce. W synchronicznym Reakcie nie występował – render szedł od początku do końca bez przerwy. W concurrent rendering React może **oddać kontrolę w trakcie renderu**; jeśli w tej przerwie zmieni się mutowalny zewnętrzny store (Redux store, zmienna globalna, `window.x`), komponenty wyrenderowane przed przerwą widzą starą wartość, a po – nową.\n\nStan Reacta (`useState`, context) jest odporny, bo React zarządza jego wersjonowaniem w ramach renderu. Dla zewnętrznych źródeł powstał **`useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot?)`**: React czyta snapshot, a przed commitem sprawdza, czy się nie zmienił; jeśli tak, **ponawia render synchronicznie** (bez time slicing) – lepiej stracić przerywalność niż pokazać niespójne UI. Wymóg: `getSnapshot` musi zwracać tę samą referencję, dopóki store się nie zmienił (inaczej nieskończona pętla).\n\nKonsekwencja: aktualizacje store'a przez uSES nie mogą być transitions (zawsze blokujące), a zawieszenie spowoduje pokazanie fallbacku Suspense. Biblioteki (Redux 8+, Zustand, Jotai, Valtio) używają uSES; repo dai-shi testuje to dla różnych bibliotek.",
+      "example": "```ts\nfunction useOnlineStatus() {\n  return useSyncExternalStore(\n    cb => { addEventListener(\"online\", cb); addEventListener(\"offline\", cb);\n            return () => { removeEventListener(\"online\", cb); removeEventListener(\"offline\", cb); }; },\n    () => navigator.onLine,\n    () => true // server snapshot\n  );\n}\n```",
+      "followUps": [
+        "Dlaczego getSnapshot musi zwracać stabilną referencję?",
+        "Jak tearing wygląda w praktyce w liście komponentów?"
+      ],
+      "links": [
+        {
+          "title": "React 18 WG: What is tearing?",
+          "url": "https://github.com/reactwg/react-18/discussions/69"
+        },
+        {
+          "title": "React docs: useSyncExternalStore",
+          "url": "https://react.dev/reference/react/useSyncExternalStore"
+        },
+        {
+          "title": "dai-shi: will-this-react-global-state-work-in-concurrent-rendering",
+          "url": "https://github.com/dai-shi/will-this-react-global-state-work-in-concurrent-rendering"
+        }
+      ],
+      "tags": [
+        "react",
+        "concurrency",
+        "state",
+        "tearing"
+      ]
+    },
+    {
+      "id": "fe-react-int-suspense-internals",
+      "level": "senior",
+      "question": "Jak Suspense działa pod spodem (rzucanie promise, retry) i jakie są tego konsekwencje?",
+      "questionEn": "How does Suspense work under the hood and what are the implications?",
+      "answer": "Komponent, który „nie ma jeszcze danych”, **zawiesza się** – historycznie przez `throw promise`, dziś przez `use(promise)` lub framework (RSC, Relay, TanStack `useSuspenseQuery`). React łapie to w najbliższej granicy `<Suspense>` w górę drzewa, **porzuca wyrenderowaną część poddrzewa** i pokazuje `fallback`. Gdy promise się rozwiąże, React planuje **retry** (RetryLane) i renderuje komponent od nowa – state powstały w zawieszonym renderze nie jest zachowany, dlatego dane muszą być **cache'owane poza komponentem** (promise tworzony w renderze bez cache = nieskończona pętla).\n\nZachowania: (1) jeśli zawieszenie nastąpiło w transition, React nie pokazuje fallbacku dla już widocznej treści, tylko trzyma stare UI; (2) React 19 przy zawieszeniu od razu pokazuje fallback i **pre-renderuje rodzeństwo** w tle, by uniknąć waterfalli; (3) na serwerze Suspense wyznacza granice streamingu i selective hydration; (4) zagnieżdżone boundaries tworzą sekwencję odsłaniania.\n\nPułapki: waterfalle, gdy rodzic i dziecko zawieszają się po kolei; zbyt drobne boundaries = „popcorn UI”; zawieszenie przez zewnętrzny store (uSES) zawsze pokazuje fallback.",
+      "followUps": [
+        "Dlaczego promise musi być cache'owany?",
+        "Jak rozmieścić granice Suspense na stronie?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Suspense",
+          "url": "https://react.dev/reference/react/Suspense"
+        },
+        {
+          "title": "React 18 WG: New Suspense SSR Architecture",
+          "url": "https://github.com/reactwg/react-18/discussions/37"
+        }
+      ],
+      "tags": [
+        "react",
+        "suspense",
+        "internals"
+      ]
+    },
+    {
+      "id": "fe-react-int-automatic-batching",
+      "level": "mid",
+      "question": "Co to jest automatic batching w React 18 i jak z niego zrezygnować?",
+      "questionEn": "What is automatic batching in React 18 and how do you opt out?",
+      "answer": "Batching to grupowanie wielu aktualizacji state w **jeden re-render**. Przed React 18 batchowane były tylko aktualizacje w handlerach Reactowych; w `setTimeout`, promise czy natywnych listenerach każde `setState` powodowało osobny render. Od React 18 z `createRoot` batching jest **automatyczny wszędzie**.\n\nMechanizm: aktualizacje trafiają do kolejki z przypisanym lane; React planuje jeden render na koniec bieżącego zadania (microtask dla sync lane), więc kolejne `setState` dołączają do tej samej partii.\n\nOpt-out: `flushSync(() => setX(1))` wymusza natychmiastowe zastosowanie i commit – przydatne, gdy zaraz potem czytasz DOM (scroll do nowo dodanego elementu, pomiar). Używaj oszczędnie: psuje wydajność i może wymuszać synchroniczne layouty.",
+      "example": "```tsx\nflushSync(() => setItems(prev => [...prev, item]));\nlistRef.current!.lastElementChild!.scrollIntoView();\n```",
+      "followUps": [
+        "Kiedy batching w React 17 nie działał?",
+        "Jakie ryzyka niesie flushSync?"
+      ],
+      "links": [
+        {
+          "title": "React blog: React v18.0",
+          "url": "https://react.dev/blog/2022/03/29/react-v18"
+        },
+        {
+          "title": "React blog: The Plan for React 18",
+          "url": "https://react.dev/blog/2021/06/08/the-plan-for-react-18"
+        }
+      ],
+      "tags": [
+        "react",
+        "batching",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-react-int-memoization-pitfalls",
+      "level": "senior",
+      "question": "Jakie są typowe pułapki memoizacji w React (memo, useMemo, useCallback, selektory)?",
+      "questionEn": "What are common memoization pitfalls in React?",
+      "answer": "1. **Niestabilne referencje w props** – `<Row style={{...}} onClick={() => ...} />` łamie `memo` przy każdym renderze rodzica. Jedno nie-memoizowane pole niweczy całą memoizację.\n2. **`children` jako prop** – JSX `children` to nowy obiekt w każdym renderze, więc `memo(Card)` z dziećmi prawie zawsze się re-renderuje.\n3. **Context** omija `memo` – komponent konsumujący zmieniony context re-renderuje się mimo memo.\n4. **Złe zależności** – brakująca zależność = stara wartość (bug), nadmiarowa obiektowa zależność = memo nigdy nie trafia.\n5. **Memoizacja tanich obliczeń** – koszt porównań i pamięci > zysk; zaśmieca kod.\n6. **Selektory zwracające nowe obiekty** (`useStore(s => ({a: s.a, b: s.b}))`) – bez porównania shallow komponent re-renderuje się przy każdej zmianie store'a; w uSES może prowadzić do pętli.\n7. **useMemo jako gwarancja semantyczna** – React może odrzucić cache (np. przy zawieszeniu), więc nie wolno na nim polegać dla poprawności (np. „stworzenie tylko raz”) – do tego `useState(() => init)` lub ref.\n8. **Memoizacja zamiast naprawy struktury** – często wystarczy przenieść state niżej lub przekazać elementy jako children.\n\nReact Compiler eliminuje większość punktów 1–4 automatycznie, ale wymaga przestrzegania Rules of React.",
+      "followUps": [
+        "Jak zdiagnozujesz, dlaczego memo nie działa?",
+        "Dlaczego useMemo nie jest gwarancją semantyczną?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Built-in Hooks",
+          "url": "https://react.dev/reference/react/hooks"
+        },
+        {
+          "title": "React docs: React Compiler introduction",
+          "url": "https://react.dev/learn/react-compiler/introduction"
+        },
+        {
+          "title": "React docs: Rules of React",
+          "url": "https://react.dev/reference/rules"
+        }
+      ],
+      "tags": [
+        "react",
+        "performance",
+        "memoization"
+      ]
+    },
+    {
+      "id": "fe-react-int-react-compiler",
+      "level": "mid",
+      "question": "Czym jest React Compiler i jak zmienia pisanie komponentów?",
+      "questionEn": "What is React Compiler and how does it change writing components?",
+      "answer": "React Compiler (stabilny v1.0 od października 2025) to narzędzie **build-time** (plugin Babel; wsparcie m.in. dla Vite, Metro, Rsbuild, Next.js), które analizuje komponenty i hooki i **automatycznie wstawia memoizację** – na poziomie pojedynczych wartości i fragmentów JSX, często precyzyjniej niż ręczne `useMemo`/`useCallback`/`memo`. Nie wymaga przepisywania kodu.\n\nDziała tylko na kodzie zgodnym z **Rules of React** (czysty render, brak mutacji props/state, poprawne użycie hooków). Gdy wykryje naruszenie, pomija dany komponent (bail out) zamiast go psuć; pomaga lint `eslint-plugin-react-hooks` z regułami kompilatora. Adopcja może być stopniowa (dyrektywy `\"use memo\"` / `\"use no memo\"`, konfiguracja per katalog).\n\nWpływ: mniej boilerplate'u memoizacji, mniej bugów z zależnościami, ale nadal trzeba rozumieć model renderowania – kompilator nie naprawi złej architektury state, waterfalli danych ani ciężkich obliczeń. Ręczna memoizacja zostaje jako escape hatch, np. do kontroli zależności effectów.",
+      "followUps": [
+        "Co się dzieje, gdy kompilator napotka mutację w renderze?",
+        "Czy po wdrożeniu kompilatora usunąłbyś istniejące useMemo?"
+      ],
+      "links": [
+        {
+          "title": "React docs: React Compiler introduction",
+          "url": "https://react.dev/learn/react-compiler/introduction"
+        },
+        {
+          "title": "React blog: React Compiler v1.0",
+          "url": "https://react.dev/blog/2025/10/07/react-compiler-1"
+        },
+        {
+          "title": "React docs: Rules of React",
+          "url": "https://react.dev/reference/rules"
+        }
+      ],
+      "tags": [
+        "react",
+        "compiler",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-react-int-keys-identity-state",
+      "level": "mid",
+      "question": "Od czego zależy, czy React zachowa state komponentu między renderami?",
+      "questionEn": "What determines whether React preserves a component's state between renders?",
+      "answer": "State jest związany z **pozycją w drzewie UI**, nie z komponentem jako funkcją. React zachowuje state, jeśli w tym samym miejscu drzewa renderowany jest **ten sam typ** komponentu z **tym samym kluczem** (lub bez klucza).\n\nKonsekwencje: (1) `{isAdmin ? <Form /> : <Form />}` – ten sam typ w tym samym miejscu ⇒ state zachowany, nawet jeśli intencją był „inny formularz”; (2) zmiana wrappera `<div><Counter/></div>` → `<section><Counter/></section>` ⇒ reset; (3) różne pozycje w JSX (`{a && <X/>}{!a && <X/>}`) są traktowane jako różne sloty ⇒ reset; (4) zmiana `key` ⇒ reset (wzorzec „reset form per userId”); (5) komponent zdefiniowany wewnątrz innego to nowy typ przy każdym renderze ⇒ reset przy każdym renderze.\n\nJeśli chcesz zachować state ukrytego elementu (zakładki), renderuj oba i ukrywaj CSS-em, trzymaj state wyżej, albo użyj `<Activity mode=\"hidden\">` (React 19.2).",
+      "followUps": [
+        "Jak zachować stan formularzy w zakładkach?",
+        "Co robi komponent Activity?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Preserving and Resetting State",
+          "url": "https://react.dev/learn/preserving-and-resetting-state"
+        },
+        {
+          "title": "Legacy React docs: Reconciliation",
+          "url": "https://legacy.reactjs.org/docs/reconciliation.html"
+        }
+      ],
+      "tags": [
+        "react",
+        "state",
+        "reconciliation"
+      ]
+    },
+    {
+      "id": "fe-react-int-layout-effect",
+      "level": "mid",
+      "question": "Kiedy użyć `useLayoutEffect` zamiast `useEffect`?",
+      "questionEn": "When should you use `useLayoutEffect` instead of `useEffect`?",
+      "answer": "`useLayoutEffect` uruchamia się **synchronicznie po mutacji DOM, ale przed malowaniem** przez przeglądarkę; `useEffect` – zwykle po paincie (asynchronicznie). Używasz layout effect, gdy musisz **zmierzyć DOM i od razu coś skorygować**, zanim użytkownik zobaczy klatkę: pozycjonowanie tooltipa/popovera, pomiar wysokości do animacji, zachowanie pozycji scrolla po dopisaniu wiadomości.\n\nKoszty: blokuje malowanie, więc ciężka logika powoduje jank; aktualizacja state wewnątrz layout effect powoduje synchroniczny re-render przed paintem. Na serwerze się nie wykonuje (w starszych wersjach ostrzeżenie przy SSR) – pomiar i tak ma sens tylko w przeglądarce.\n\nDodatkowo `useInsertionEffect` istnieje dla bibliotek CSS-in-JS (wstrzyknięcie stylów przed layout effectami). Domyślnie wybieraj `useEffect`; layout effect tylko gdy widzisz migotanie.",
+      "followUps": [
+        "Jak uniknąć migotania tooltipa przy pozycjonowaniu?",
+        "Do czego służy useInsertionEffect?"
+      ],
+      "links": [
+        {
+          "title": "React docs: useEffect",
+          "url": "https://react.dev/reference/react/useEffect"
+        },
+        {
+          "title": "React docs: Built-in Hooks",
+          "url": "https://react.dev/reference/react/hooks"
+        }
+      ],
+      "tags": [
+        "react",
+        "hooks",
+        "rendering"
+      ]
+    },
+    {
+      "id": "fe-react-int-signals-vs-react",
+      "level": "senior",
+      "question": "Jak model Reacta (re-render + diff) porównuje się z fine-grained reactivity (signals)?",
+      "questionEn": "How does React's re-render + diff model compare to fine-grained reactivity (signals)?",
+      "answer": "**React**: zmiana state oznacza ponowne wykonanie funkcji komponentu (i domyślnie jego dzieci) oraz diff wyniku. Plusy: prosty mentalny model „UI = f(state)”, zwykły JS w renderze, łatwa kompozycja, przewidywalność, concurrent features (przerywalny render). Minusy: koszt re-renderów rośnie z rozmiarem poddrzewa, potrzeba memoizacji (dziś automatyzowanej kompilatorem).\n\n**Signals** (Solid, Vue refs, Preact signals, Angular signals, Svelte 5 runes): reaktywne prymitywy śledzą zależności w czasie odczytu; zmiana sygnału aktualizuje **bezpośrednio** subskrybentów (computed, effect, konkretny węzeł DOM). Komponenty wykonują się raz. Plusy: minimalna praca przy aktualizacji, brak diffu drzewa, brak problemu z memoizacją. Minusy: trzeba uważać na utratę reaktywności (destrukturyzacja), mniej oczywisty przepływ, trudniejsze debugowanie łańcuchów zależności, glitch-free scheduling wymaga dobrej implementacji.\n\nVue to hybryda: reaktywność oparta na Proxy decyduje, **który komponent** się re-renderuje, a wewnątrz komponentu działa zoptymalizowany kompilatorem VDOM (a Vapor mode całkowicie pomija VDOM). Na rozmowie seniorskiej warto znać TC39 Signals proposal i powiedzieć, że wybór to trade-off ergonomii vs granularności aktualizacji.",
+      "followUps": [
+        "Dlaczego w Solid destrukturyzacja propsów psuje reaktywność?",
+        "Jak Vue decyduje, który komponent re-renderować?"
+      ],
+      "links": [
+        {
+          "title": "Vue docs: Reactivity in Depth",
+          "url": "https://vuejs.org/guide/extras/reactivity-in-depth"
+        },
+        {
+          "title": "React docs: React Compiler introduction",
+          "url": "https://react.dev/learn/react-compiler/introduction"
+        }
+      ],
+      "tags": [
+        "react",
+        "signals",
+        "vue",
+        "architecture"
+      ]
+    }
+  ]
+}

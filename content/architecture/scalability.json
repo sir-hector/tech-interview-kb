@@ -1,0 +1,513 @@
+{
+  "domain": "architecture",
+  "category": "Skalowalność i wydajność",
+  "categorySlug": "scalability",
+  "questions": [
+    {
+      "id": "arch-scale-vertical-vs-horizontal",
+      "level": "junior",
+      "question": "Czym różni się skalowanie pionowe (vertical) od poziomego (horizontal)?",
+      "questionEn": "What is the difference between vertical and horizontal scaling?",
+      "answer": "**Skalowanie pionowe (scale up)** — dajesz jednej maszynie więcej zasobów: CPU, RAM, szybsze dyski. Zalety: zero zmian w aplikacji, brak problemów systemów rozproszonych, transakcje i spójność \"za darmo\". Wady: twardy limit sprzętowy, koszt rośnie nieliniowo, nadal jeden **single point of failure**, często wymaga przestoju przy zmianie instancji.\n\n**Skalowanie poziome (scale out)** — dodajesz kolejne maszyny i rozkładasz ruch (load balancer) lub dane (sharding). Zalety: praktycznie nieograniczona skala, wysoka dostępność (awaria jednej instancji nie kładzie systemu), elastyczność (autoscaling). Wady: aplikacja musi być **bezstanowa** (stan w bazie/cache/sesja zewnętrzna), złożoność rozproszona, spójność danych, koszty operacyjne.\n\nW praktyce: warstwę aplikacyjną (stateless) skaluje się poziomo łatwo; bazę danych zwykle najpierw pionowo + read replicas, a dopiero potem sharding. Współczesne maszyny są bardzo mocne — pionowe skalowanie bazy często wystarcza dłużej, niż ludzie zakładają, i warto to powiedzieć na rozmowie.",
+      "followUps": [
+        "Co musi spełniać aplikacja, żeby dało się ją skalować poziomo?",
+        "Dlaczego bazę danych trudniej skalować poziomo niż serwer aplikacji?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "ByteByteGo: Top 20 System Design Concepts",
+          "url": "https://blog.bytebytego.com/p/ep160-top-20-system-design-concepts"
+        }
+      ],
+      "tags": [
+        "scalability",
+        "fundamentals",
+        "scaling"
+      ]
+    },
+    {
+      "id": "arch-scale-stateless",
+      "level": "junior",
+      "question": "Co znaczy, że serwis jest bezstanowy (stateless) i jak przechowywać sesje użytkowników w skalowanej aplikacji?",
+      "questionEn": "What does it mean for a service to be stateless and how do you store user sessions in a scaled application?",
+      "answer": "Serwis jest **stateless**, gdy nie przechowuje w pamięci procesu stanu potrzebnego do obsługi **kolejnych** żądań — każde żądanie zawiera lub wskazuje wszystko, co potrzebne, a stan trwały jest w zewnętrznych systemach (baza, cache, object storage). Dzięki temu każda instancja może obsłużyć każde żądanie, instancje można dowolnie dodawać, usuwać i restartować.\n\nSesje w skalowanej aplikacji:\n- **Zewnętrzny session store** (Redis, Memcached, baza) — sesja identyfikowana ciasteczkiem, dostępna dla wszystkich instancji. Standard.\n- **Tokeny bezstanowe (JWT)** — stan zakodowany i podpisany w tokenie; brak lookupu, ale trudne unieważnianie (stosuje się krótki czas życia + refresh token, denylistę).\n- **Sticky sessions** (session affinity) na load balancerze — kieruje użytkownika zawsze do tej samej instancji. Działa, ale psuje równomierne rozłożenie ruchu, a awaria instancji traci sesje. Raczej obejście niż rozwiązanie.\n\nInne \"ukryte\" stany: pliki uploadowane na lokalny dysk (używaj S3), lokalny cache in-memory (OK jako optymalizacja, ale musi tolerować brak/nieaktualność), WebSockety (wymagają routingu lub pub/sub między instancjami), cron joby uruchamiane na każdej instancji.",
+      "followUps": [
+        "Jakie są wady JWT jako sesji?",
+        "Jak skalować serwer WebSocket na wiele instancji?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "stateless",
+        "sessions",
+        "scalability",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-scale-load-balancer-basics",
+      "level": "junior",
+      "question": "Czym jest load balancer i jakie znasz algorytmy rozkładania ruchu?",
+      "questionEn": "What is a load balancer and which load-balancing algorithms do you know?",
+      "answer": "**Load balancer** rozdziela przychodzące żądania między wiele serwerów (instancji), aby żaden nie był przeciążony, oraz poprawia dostępność — przez **health checki** wykrywa niedziałające instancje i przestaje do nich kierować ruch. Często też terminuje TLS i jest jedynym publicznym punktem wejścia.\n\nAlgorytmy:\n- **Round robin** — po kolei; prosty, zakłada podobne serwery i żądania.\n- **Weighted round robin** — mocniejsze serwery dostają więcej.\n- **Least connections / least outstanding requests** — do serwera z najmniejszą liczbą aktywnych połączeń; lepszy przy zróżnicowanym czasie obsługi żądań.\n- **Least response time** — uwzględnia latencję.\n- **IP hash / consistent hashing** — ten sam klient/klucz trafia do tego samego serwera (affinity, lepsze trafienia w lokalny cache).\n- **Random / power of two choices** — losuj dwa serwery i wybierz mniej obciążony; zaskakująco skuteczny w systemach rozproszonych.\n\nPrzykłady: NGINX, HAProxy, Envoy, AWS ALB/NLB, Cloudflare Load Balancing. Sam load balancer też musi być wysoko dostępny (para active-passive, zarządzana usługa, DNS/anycast).",
+      "followUps": [
+        "Czym różni się load balancer L4 od L7?",
+        "Jak load balancer wykrywa niedziałającą instancję?"
+      ],
+      "links": [
+        {
+          "title": "Cloudflare: What is load balancing?",
+          "url": "https://developers.cloudflare.com/learning-paths/load-balancing/concepts/load-balancing"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "load-balancing",
+        "fundamentals",
+        "availability"
+      ]
+    },
+    {
+      "id": "arch-scale-caching-basics",
+      "level": "junior",
+      "question": "Gdzie w typowej aplikacji webowej można stosować cache i jakie korzyści daje?",
+      "questionEn": "Where can caching be applied in a typical web application and what are the benefits?",
+      "answer": "Cache przechowuje kopię często używanych danych bliżej konsumenta lub w szybszym medium, by zmniejszyć latencję i obciążenie źródła. Warstwy (od klienta do bazy):\n1. **Przeglądarka** — HTTP cache (`Cache-Control`, `ETag`), Service Worker, cache w bibliotekach danych (React Query/SWR).\n2. **CDN / edge** — statyczne zasoby, obrazy, a także odpowiedzi API/HTML z krótkim TTL.\n3. **Reverse proxy / API gateway** (Varnish, NGINX) — cache całych odpowiedzi.\n4. **Aplikacja** — in-memory (LRU w procesie) lub rozproszony (Redis, Memcached) dla wyników zapytań, obiektów, sesji, obliczeń.\n5. **Baza danych** — buffer pool, materialized views, cache planów zapytań.\n\nKorzyści: niższa latencja, mniejsze obciążenie bazy/zależności, niższe koszty, odporność (serwowanie danych, gdy źródło chwilowo nie działa).\n\nKoszty i ryzyka: **nieaktualne dane** (stale), trudna **invalidacja** (\"there are only two hard things in Computer Science: cache invalidation and naming things\"), zużycie pamięci, cold start po restarcie, dodatkowy komponent do utrzymania. Najważniejsze pytanie: jak długo dane mogą być nieaktualne dla danego przypadku użycia?",
+      "followUps": [
+        "Jak działają nagłówki Cache-Control: max-age, s-maxage, stale-while-revalidate?",
+        "Co powinno, a co nie powinno trafić do cache?"
+      ],
+      "links": [
+        {
+          "title": "Azure: Caching guidance",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "caching",
+        "fundamentals",
+        "performance"
+      ]
+    },
+    {
+      "id": "arch-scale-cdn",
+      "level": "junior",
+      "question": "Czym jest CDN i jakie treści warto przez niego serwować?",
+      "questionEn": "What is a CDN and what content should be served through it?",
+      "answer": "**CDN (Content Delivery Network)** to globalnie rozproszona sieć serwerów brzegowych (edge, PoP), które przechowują kopie treści blisko użytkowników. Żądanie trafia (przez DNS/anycast) do najbliższego PoP; jeśli treść jest w cache — odpowiedź jest natychmiastowa, jeśli nie — edge pobiera ją z **origin** i zapisuje.\n\nKorzyści: mniejsza latencja (krótsza droga sieciowa), odciążenie originu, odporność na skoki ruchu, ochrona przed DDoS, terminacja TLS na brzegu, kompresja i optymalizacja obrazów.\n\nCo serwować:\n- **statyczne zasoby**: JS/CSS z hashem w nazwie (`app.3f9a1.js`) z długim `max-age` + `immutable`, obrazy, fonty, wideo (streaming segmentów HLS/DASH),\n- **HTML i odpowiedzi API** z krótkim TTL lub `stale-while-revalidate` (ISR w Next.js, cache tagów),\n- pliki do pobrania.\n\nCzego nie: spersonalizowane dane bez odpowiedniego klucza cache (ryzyko pokazania danych jednego użytkownika innemu!), dane wrażliwe. Uwaga na **cache key** (query string, nagłówki `Vary`, cookies) i **invalidację** (purge po URL/tagu, wersjonowanie nazw plików). Edge computing (Cloudflare Workers, Vercel Edge) pozwala też wykonywać logikę na brzegu.",
+      "followUps": [
+        "Jak bezpiecznie wdrożyć nową wersję frontendu, gdy stare pliki są w cache CDN?",
+        "Push CDN vs pull CDN — czym się różnią?"
+      ],
+      "links": [
+        {
+          "title": "Cloudflare: What is a CDN?",
+          "url": "https://cloudflare.com/learning/cdn"
+        },
+        {
+          "title": "Cloudflare: CDN reliability and load balancing",
+          "url": "https://www.cloudflare.com/learning/cdn/cdn-load-balance-reliability"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "cdn",
+        "caching",
+        "performance",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-scale-message-queue-basics",
+      "level": "junior",
+      "question": "Po co w architekturze kolejka wiadomości (message queue)?",
+      "questionEn": "Why use a message queue in an architecture?",
+      "answer": "**Kolejka wiadomości** (RabbitMQ, Amazon SQS, Kafka jako log, BullMQ na Redisie) pozwala jednemu komponentowi (producer) wysłać zadanie/wiadomość, a innemu (consumer) przetworzyć ją **asynchronicznie**, później i we własnym tempie.\n\nZastosowania i korzyści:\n- **Odpowiedź bez czekania na ciężką pracę** — wysyłka e-maili, generowanie PDF, przetwarzanie wideo, webhooki: API zwraca 202 Accepted, worker robi resztę.\n- **Load leveling** — kolejka buforuje skoki ruchu; konsumenci przetwarzają stałym tempem, baza nie dostaje nagłego piku.\n- **Rozprzężenie** — producent nie musi znać konsumenta ani czekać, aż będzie dostępny.\n- **Skalowanie** — dodajesz workerów (competing consumers), gdy kolejka rośnie.\n- **Niezawodność** — retry, **dead-letter queue (DLQ)** dla wiadomości, których nie da się przetworzyć.\n\nNa co uważać: wiadomości mogą przyjść **więcej niż raz** (idempotentni konsumenci), kolejność nie zawsze jest gwarantowana, trzeba monitorować długość kolejki i wiek najstarszej wiadomości, obsługa \"poison messages\", eventual consistency dla użytkownika (status zadania, powiadomienie po zakończeniu).",
+      "followUps": [
+        "Czym różni się kolejka (SQS/RabbitMQ) od logu (Kafka)?",
+        "Co to jest dead-letter queue?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": ".NET microservices: Asynchronous message-based communication",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/architect-microservice-container-applications/asynchronous-message-based-communication"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "message-queue",
+        "async",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "arch-scale-l4-vs-l7",
+      "level": "mid",
+      "question": "Load balancing L4 vs L7 — czym się różnią i kiedy wybrać który?",
+      "questionEn": "L4 vs L7 load balancing — how do they differ and when to choose which?",
+      "answer": "**L4 (warstwa transportowa)** — decyzja na podstawie IP i portu (TCP/UDP), bez zaglądania w treść. Przekazuje połączenia (często bez terminacji). Zalety: bardzo szybki, niski narzut, obsługuje dowolny protokół (bazy, gRPC jako TCP, gry, MQTT), zachowuje IP klienta (np. AWS NLB). Wady: brak routingu po ścieżce/nagłówkach; przy długich połączeniach (HTTP/2, gRPC, WebSocket) ruch rozkłada się po **połączeniach**, a nie po żądaniach, więc obciążenie bywa nierówne.\n\n**L7 (warstwa aplikacji)** — rozumie HTTP: routing po hoście, ścieżce, nagłówkach, cookies (`/api/*` → serwis A, `/static/*` → CDN), terminacja TLS, przepisywanie nagłówków, kompresja, cache, WAF, rate limiting, retry, canary/traffic splitting, balansowanie **per żądanie** (ważne dla gRPC/HTTP2). Przykłady: AWS ALB, NGINX, Envoy, Traefik, API gateway. Wady: większy narzut (parsowanie, TLS), więcej konfiguracji.\n\nTypowa architektura: L4 (NLB/anycast) na wejściu dla wydajności i stałych IP → L7 (ingress/Envoy) do routingu aplikacyjnego → serwisy. W service mesh L7 jest w sidecarach przy każdym serwisie.",
+      "followUps": [
+        "Dlaczego gRPC wymaga L7 lub client-side load balancingu?",
+        "Gdzie terminować TLS i jakie są implikacje dla bezpieczeństwa?"
+      ],
+      "links": [
+        {
+          "title": "Cloudflare: What is load balancing?",
+          "url": "https://developers.cloudflare.com/learning-paths/load-balancing/concepts/load-balancing"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "load-balancing",
+        "networking",
+        "l4",
+        "l7"
+      ]
+    },
+    {
+      "id": "arch-scale-caching-strategies",
+      "level": "mid",
+      "question": "Porównaj strategie cache: cache-aside, read-through, write-through, write-behind, write-around.",
+      "questionEn": "Compare caching strategies: cache-aside, read-through, write-through, write-behind, write-around.",
+      "answer": "- **Cache-aside (lazy loading)** — aplikacja najpierw czyta z cache; przy missie czyta z bazy i **sama** wpisuje do cache (z TTL). Przy zapisie aktualizuje bazę i **usuwa** (invaliduje) wpis w cache. Najpopularniejsza; cache zawiera tylko używane dane, awaria cache nie blokuje systemu. Wady: pierwszy odczyt wolny, ryzyko niespójności przy wyścigach.\n- **Read-through** — jak cache-aside, ale ładowaniem z bazy zajmuje się sam cache/biblioteka (loader). Prostszy kod aplikacji.\n- **Write-through** — zapis idzie przez cache, który synchronicznie zapisuje do bazy. Cache zawsze aktualny, ale wyższa latencja zapisu i cache zapełniany danymi, których nikt może nie czytać.\n- **Write-behind (write-back)** — zapis do cache, a do bazy **asynchronicznie**, często batchami. Bardzo szybkie zapisy, ale **ryzyko utraty danych** przy awarii cache i trudna spójność. Np. liczniki wyświetleń.\n- **Write-around** — zapis bezpośrednio do bazy z pominięciem cache; cache napełnia się dopiero przy odczycie. Dobre dla danych rzadko czytanych po zapisie.\n\nDlaczego przy cache-aside **usuwać**, a nie aktualizować wpis: dwa współbieżne zapisy mogą zaktualizować cache w odwrotnej kolejności niż bazę, zostawiając nieaktualną wartość na długo. Usunięcie + TTL ogranicza problem (choć wyścig odczyt-zapis nadal istnieje — pomagają krótkie TTL, wersjonowanie, lease'y jak w Memcache Facebooka).",
+      "example": "```ts\nasync function getUser(id: string) {\n  const cached = await redis.get(`user:${id}`);\n  if (cached) return JSON.parse(cached);\n  const user = await db.user.findUnique({ where: { id } });\n  if (user) await redis.set(`user:${id}`, JSON.stringify(user), \"EX\", 300);\n  return user;\n}\nasync function updateUser(id: string, data: Partial<User>) {\n  await db.user.update({ where: { id }, data });\n  await redis.del(`user:${id}`); // invalidate, nie update\n}\n```",
+      "followUps": [
+        "Opisz wyścig, przez który cache-aside może trwale przechowywać nieaktualną wartość.",
+        "Jak dobierasz TTL?"
+      ],
+      "links": [
+        {
+          "title": "Azure: Caching guidance",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching"
+        },
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "caching",
+        "cache-aside",
+        "write-through",
+        "redis"
+      ]
+    },
+    {
+      "id": "arch-scale-cache-stampede",
+      "level": "mid",
+      "question": "Czym jest cache stampede (thundering herd) i jak mu zapobiegać?",
+      "questionEn": "What is a cache stampede (thundering herd) and how do you prevent it?",
+      "answer": "**Cache stampede**: popularny klucz wygasa (lub cache jest pusty po restarcie/deploymencie), a setki równoległych żądań jednocześnie dostają miss i **wszystkie** idą do bazy, by przeliczyć tę samą wartość. Baza dostaje nagły pik, odpowiada wolno, więc jeszcze więcej żądań się kumuluje — może dojść do awarii.\n\nTechniki:\n- **Request coalescing / single flight** — tylko jedno żądanie przelicza wartość, pozostałe czekają na jego wynik (lock/mutex na klucz w procesie lub w Redisie `SET NX`).\n- **Stale-while-revalidate** — po wygaśnięciu \"miękkiego\" TTL zwracaj starą wartość i odświeżaj ją w tle (jedno odświeżenie).\n- **Probabilistic early expiration** (XFetch) — każde żądanie z rosnącym prawdopodobieństwem odświeża wartość **przed** wygaśnięciem.\n- **Jitter TTL** — losowe TTL (np. 300 s ± 10%), by wiele kluczy nie wygasało jednocześnie.\n- **Cache warming** — wstępne wypełnienie po deploymencie/restarcie, stopniowe wpuszczanie ruchu.\n- Odświeżanie przez proces w tle (dla kluczowych danych cache nigdy nie wygasa, tylko jest nadpisywany).\n- Ochrona źródła: rate limiting, circuit breaker, ograniczona pula połączeń.\n\nPokrewne problemy: **cache penetration** (zapytania o nieistniejące klucze zawsze trafiają do bazy — cache'uj \"negatywne\" wyniki, Bloom filter) i **hot key** (jeden klucz przeciąża jeden węzeł Redis — replikacja klucza, lokalny cache L1).",
+      "followUps": [
+        "Jak zaimplementować single flight w Node.js?",
+        "Czym jest cache penetration i jak pomaga Bloom filter?"
+      ],
+      "links": [
+        {
+          "title": "Azure: Caching guidance",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "caching",
+        "cache-stampede",
+        "thundering-herd",
+        "resilience"
+      ]
+    },
+    {
+      "id": "arch-scale-read-replicas",
+      "level": "mid",
+      "question": "Jak działają read replicas i jak radzić sobie z replication lag?",
+      "questionEn": "How do read replicas work and how do you deal with replication lag?",
+      "answer": "**Read replicas** to kopie bazy (followers), które otrzymują zmiany z primary (zwykle asynchronicznie, np. streaming WAL w PostgreSQL, binlog w MySQL). Zapisy idą do primary, odczyty można rozłożyć na repliki. Dobre dla obciążeń **read-heavy** (typowo 80–99% odczytów), raportów, odciążenia primary; repliki służą też jako kandydaci do failoveru.\n\n**Replication lag** — replika jest opóźniona o ms–sekundy (a przy dużym obciążeniu nawet minuty). Problemy:\n- użytkownik zapisuje profil i od razu widzi starą wersję (**brak read-your-writes**),\n- odczyty z różnych replik \"cofają się w czasie\" (brak monotonic reads),\n- logika \"sprawdź, potem zapisz\" na replice prowadzi do błędów.\n\nRozwiązania:\n- **czytaj z primary po zapisie** — np. przez N sekund po zapisie danego użytkownika albo dla krytycznych zapytań (saldo, uprawnienia),\n- **sticky replica** per sesja (monotonic reads),\n- śledzenie pozycji replikacji (LSN/GTID): klient pamięta pozycję swojego zapisu, odczyt idzie do repliki, która ją osiągnęła,\n- optymistyczne UI (frontend pokazuje wysłane dane),\n- monitoring lagu + wyłączanie zbyt opóźnionych replik z puli.\n\nRepliki **nie skalują zapisów** — na to potrzebny jest sharding, CQRS lub inna baza.",
+      "followUps": [
+        "Jak zaimplementujesz read-your-writes w aplikacji z ORM?",
+        "Co się dzieje z niezreplikowanymi zapisami przy failoverze?"
+      ],
+      "links": [
+        {
+          "title": "Wikipedia: Replication (computing)",
+          "url": "https://en.wikipedia.org/wiki/Replication_(computing)"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        }
+      ],
+      "tags": [
+        "read-replicas",
+        "replication-lag",
+        "databases",
+        "consistency"
+      ]
+    },
+    {
+      "id": "arch-scale-queue-load-leveling",
+      "level": "mid",
+      "question": "Jak kolejki pomagają w skalowaniu (queue-based load leveling, competing consumers) i jakie metryki monitorować?",
+      "questionEn": "How do queues help with scaling (queue-based load leveling, competing consumers) and which metrics should you monitor?",
+      "answer": "**Queue-based load leveling**: kolejka między producentem a konsumentem amortyzuje skoki ruchu. Producent zapisuje szybko, konsument przetwarza w stałym, bezpiecznym dla zależności tempie. Zamiast przeciążenia bazy rośnie długość kolejki — degradacja jest łagodna (opóźnienie zamiast błędów).\n\n**Competing consumers**: wielu konsumentów czyta z tej samej kolejki; każda wiadomość trafia do jednego z nich. Skalowanie przetwarzania = dodanie workerów, najlepiej **autoscaling na podstawie głębokości kolejki** (np. KEDA w Kubernetes). Awaria jednego workera nie zatrzymuje przetwarzania (wiadomość wraca po visibility timeout).\n\nMetryki:\n- **queue depth** (liczba wiadomości) i **age of oldest message** (najlepszy wskaźnik SLA przetwarzania),\n- throughput producenta vs konsumenta (czy konsument nadąża?),\n- czas przetwarzania wiadomości, liczba retry i rozmiar **DLQ**,\n- w Kafce: **consumer lag** per partycja.\n\nPułapki: kolejka maskuje problem, jeśli konsumpcja trwale nie nadąża (rośnie bez końca) — potrzebne alerty i backpressure/limity; w Kafce równoległość ograniczona **liczbą partycji**; kolejność przetwarzania gubi się przy wielu konsumentach (chyba że partycjonujesz po kluczu); konsument musi kończyć pracę w czasie visibility timeout lub przedłużać lease.",
+      "followUps": [
+        "Jak w Kafce zapewnić kolejność dla jednego klienta przy wielu konsumentach?",
+        "Jak dobrać visibility timeout w SQS?"
+      ],
+      "links": [
+        {
+          "title": "Azure Architecture Center: Cloud Design Patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/"
+        },
+        {
+          "title": "Azure Well-Architected: Performance efficiency design patterns",
+          "url": "https://learn.microsoft.com/en-us/azure/well-architected/performance-efficiency/design-patterns"
+        },
+        {
+          "title": ".NET microservices: Asynchronous message-based communication",
+          "url": "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/architect-microservice-container-applications/asynchronous-message-based-communication"
+        }
+      ],
+      "tags": [
+        "queues",
+        "load-leveling",
+        "autoscaling",
+        "kafka"
+      ]
+    },
+    {
+      "id": "arch-scale-back-of-envelope",
+      "level": "mid",
+      "question": "Jak robić szacunki back-of-the-envelope? Przeprowadź przykład dla serwisu z 10 mln DAU.",
+      "questionEn": "How do you do back-of-the-envelope estimates? Walk through an example for a service with 10M DAU.",
+      "answer": "Cel: sprawdzić **rząd wielkości** (czy potrzebny jeden serwer, czy sto; GB czy PB), a nie precyzję. Przydatne liczby:\n- 1 dzień ≈ 86 400 s ≈ **10^5 s**; 1 mln żądań/dzień ≈ **12 RPS** średnio,\n- peak ≈ 2–10× średniej,\n- latencje (rząd wielkości): RAM ~100 ns, SSD random read ~100 µs, round trip w DC ~0.5 ms, między kontynentami ~100–150 ms,\n- pojedynczy serwer aplikacyjny: setki–tysiące RPS; PostgreSQL na dobrej maszynie: tysiące–dziesiątki tysięcy prostych zapytań/s; Redis: ~100k ops/s na węzeł.\n\nPrzykład (serwis typu social, 10 mln DAU):\n- każdy użytkownik: 20 odczytów i 2 zapisy dziennie → odczyty: 200 mln/dzień ≈ **2 300 RPS** średnio, peak ~10k RPS; zapisy: 20 mln/dzień ≈ **230 WPS**, peak ~1k.\n- storage: zapis 1 KB metadanych → 20 mln × 1 KB = **20 GB/dzień** ≈ 7 TB/rok (+ repliki ×3 ≈ 21 TB). Jeśli 10% zapisów ma zdjęcie 500 KB → 2 mln × 0.5 MB = **1 TB/dzień** → object storage + CDN.\n- bandwidth: 10k RPS × 10 KB = 100 MB/s egress na API.\n- cache: 20% \"gorących\" danych z dnia (reguła 80/20) → ~4 GB — mieści się w jednym węźle Redis.\n\nWnioski z liczb kształtują projekt: zapisy mieszczą się w jednej bazie z replikami, odczyty wymagają cache, media muszą iść do S3 + CDN. Na rozmowie mów głośno założenia i zaokrąglaj agresywnie.",
+      "followUps": [
+        "Ile miejsca zajmą logi aplikacji przy 10k RPS i 500 B na wpis?",
+        "Jakie liczby latencji warto znać na pamięć?"
+      ],
+      "links": [
+        {
+          "title": "Latency numbers every programmer should know",
+          "url": "https://gist.github.com/jboner/2841832"
+        },
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "ByteByteGo: Latency vs. Throughput",
+          "url": "https://blog.bytebytego.com/p/ep186-latency-vs-throughput"
+        }
+      ],
+      "tags": [
+        "estimation",
+        "capacity-planning",
+        "system-design-interview"
+      ]
+    },
+    {
+      "id": "arch-scale-latency-throughput-percentiles",
+      "level": "mid",
+      "question": "Latency vs throughput — dlaczego mierzymy percentyle (p50, p95, p99), a nie średnią?",
+      "questionEn": "Latency vs throughput — why do we measure percentiles (p50, p95, p99) rather than averages?",
+      "answer": "**Latency** — czas obsługi pojedynczego żądania. **Throughput** — liczba żądań obsłużonych w jednostce czasu. Są powiązane: przy rosnącym obciążeniu throughput rośnie do punktu nasycenia, po którym latencja gwałtownie rośnie (kolejkowanie), a throughput może nawet spaść.\n\n**Dlaczego percentyle**: rozkład latencji jest zwykle długoogonowy. Średnia ukrywa outliery — średnio 100 ms może oznaczać, że 1% użytkowników czeka 5 s. **p99 = 800 ms** mówi, że 1 na 100 żądań trwa ponad 800 ms.\n\n**Tail latency ma większe znaczenie, niż się wydaje**:\n- jedna strona to często dziesiątki wywołań backendu — jeśli wywołujesz 100 serwisów równolegle i każdy ma p99 = 1 s, to większość załadowań strony trafi na co najmniej jeden wolny (1 − 0.99^100 ≈ 63%) — \"tail at scale\",\n- najwolniejsze żądania mają często najcenniejsi użytkownicy (największe konta, najwięcej danych).\n\nPraktyka: SLO definiuj na percentylach (np. \"p99 < 300 ms dla 99.9% minut\"), używaj histogramów (Prometheus, HdrHistogram) — **percentyli nie da się uśredniać** między instancjami. Uważaj na **coordinated omission** w narzędziach do load testów. Techniki redukcji ogona: hedged requests, timeouty, unikanie GC pauses, równomierne rozkładanie obciążenia, cache.",
+      "followUps": [
+        "Dlaczego nie można uśrednić p99 z kilku serwerów?",
+        "Czym jest coordinated omission?"
+      ],
+      "links": [
+        {
+          "title": "ByteByteGo: Latency vs. Throughput",
+          "url": "https://blog.bytebytego.com/p/ep186-latency-vs-throughput"
+        },
+        {
+          "title": "Latency numbers every programmer should know",
+          "url": "https://gist.github.com/jboner/2841832"
+        },
+        {
+          "title": "Google SRE Book: Best Practices for Production Services",
+          "url": "https://sre.google/sre-book/service-best-practices/"
+        }
+      ],
+      "tags": [
+        "latency",
+        "throughput",
+        "percentiles",
+        "observability"
+      ]
+    },
+    {
+      "id": "arch-scale-db-scaling-path",
+      "level": "mid",
+      "question": "Baza danych staje się wąskim gardłem. Jaka jest kolejność kroków skalowania?",
+      "questionEn": "The database has become a bottleneck. What is the order of scaling steps?",
+      "answer": "Od najtańszego do najdroższego:\n1. **Zmierz** — co dokładnie jest wąskim gardłem: CPU, I/O, locki, liczba połączeń, konkretne zapytania? (`pg_stat_statements`, slow query log, `EXPLAIN ANALYZE`).\n2. **Optymalizacja zapytań i indeksów** — brakujące indeksy, N+1 w ORM, `SELECT *`, paginacja offsetowa na dużych tabelach, zbyt długie transakcje.\n3. **Connection pooling** (PgBouncer, RDS Proxy) — za dużo połączeń zabija PostgreSQL szybciej niż ruch.\n4. **Cache** (Redis, cache aplikacyjny, HTTP/CDN) dla gorących odczytów.\n5. **Skalowanie pionowe** — większa instancja, szybsze dyski; nadal często najtańsza opcja.\n6. **Read replicas** dla obciążenia read-heavy (z obsługą replication lag).\n7. **Przeniesienie obciążeń** — raporty i analityka do hurtowni/OLAP (CDC), wyszukiwanie do Elasticsearch/OpenSearch, kolejki zamiast synchronicznych zapisów, archiwizacja starych danych, partycjonowanie tabel.\n8. **Denormalizacja / CQRS** — read modele dopasowane do zapytań.\n9. **Partycjonowanie funkcjonalne** — różne domeny/serwisy w różnych bazach.\n10. **Sharding** — dopiero gdy zapisy lub rozmiar danych przekraczają jedną maszynę; albo baza rozproszona (CockroachDB, Vitess, Citus, Aurora, DynamoDB).\n\nRekruter chce usłyszeć, że sharding to ostateczność (koszt złożoności na zawsze), a decyzje opierasz na pomiarach.",
+      "followUps": [
+        "Dlaczego PostgreSQL źle znosi tysiące połączeń?",
+        "Jak zidentyfikujesz zapytanie odpowiedzialne za obciążenie?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "Azure: Caching guidance",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching"
+        }
+      ],
+      "tags": [
+        "databases",
+        "scalability",
+        "performance",
+        "sharding"
+      ]
+    },
+    {
+      "id": "arch-scale-hot-keys",
+      "level": "senior",
+      "question": "Jak radzić sobie z hot keys / hot partitions (np. konto celebryty, viralowy produkt)?",
+      "questionEn": "How do you handle hot keys / hot partitions (e.g. a celebrity account, a viral product)?",
+      "answer": "**Hot key**: nieproporcjonalnie duża część ruchu trafia do jednego klucza, a więc jednej partycji/shardu/węzła cache — reszta klastra jest bezczynna, a ten węzeł się dławi. Sharding po kluczu nie pomaga, bo klucz jest jeden.\n\nTechniki dla **odczytów**:\n- **lokalny cache L1** w procesie aplikacji (krótki TTL) przed Redisem,\n- **replikacja gorącego klucza** na wiele węzłów (`product:42#1..N`, odczyt z losowej kopii),\n- CDN/edge cache dla publicznych danych,\n- request coalescing.\n\nTechniki dla **zapisów**:\n- **key splitting / salting** — licznik polubień rozbity na N podliczników (`likes:42:shard-7`), suma przy odczycie (lub okresowa agregacja),\n- **buforowanie i batching** — agreguj zapisy w pamięci/kolejce i zapisuj zbiorczo (write-behind),\n- asynchroniczne przetwarzanie przez kolejkę z ograniczonym tempem,\n- specjalna ścieżka dla znanych \"gorących\" encji (np. celebryci w news feed — pull zamiast push).\n\nWykrywanie: metryki per partycja/węzeł (DynamoDB CloudWatch Contributor Insights, `redis-cli --hotkeys`, Kafka partition lag), top-K kluczy. Senior powinien wspomnieć, że problem często ujawnia się nagle (viral) — potrzebna automatyczna detekcja i mechanizmy włączane dynamicznie.",
+      "followUps": [
+        "Jak zaprojektujesz licznik polubień dla posta z milionami polubień na minutę?",
+        "Jak DynamoDB radzi sobie z hot partitions (adaptive capacity)?"
+      ],
+      "links": [
+        {
+          "title": "System Design Primer (donnemartin)",
+          "url": "https://github.com/donnemartin/system-design-primer"
+        },
+        {
+          "title": "Wikipedia: Consistent hashing",
+          "url": "https://en.wikipedia.org/wiki/Consistent_hashing"
+        }
+      ],
+      "tags": [
+        "hot-keys",
+        "sharding",
+        "caching",
+        "scalability"
+      ]
+    },
+    {
+      "id": "arch-scale-autoscaling",
+      "level": "senior",
+      "question": "Jakie są pułapki autoscalingu i jak go poprawnie skonfigurować?",
+      "questionEn": "What are the pitfalls of autoscaling and how do you configure it correctly?",
+      "answer": "Autoscaling dodaje/usuwa instancje na podstawie metryk, ale łatwo go źle skonfigurować:\n\n- **Zła metryka**: CPU nie odzwierciedla obciążenia serwisów I/O-bound (czekają na bazę). Lepsze: liczba żądań na instancję, współbieżność, latencja, **głębokość kolejki/consumer lag** dla workerów.\n- **Opóźnienie reakcji**: wykrycie + start instancji + rozgrzanie (JIT, cache, pule połączeń) trwa minuty; nagły pik zdąży położyć system. Rozwiązania: zapas pojemności (headroom), **predictive/scheduled scaling** (znane szczyty — Black Friday, 9:00 rano), szybki start (małe obrazy, pre-warming).\n- **Flapping**: skalowanie w górę i w dół w pętli — potrzebne cooldowny, histereza, wolniejszy scale-in niż scale-out.\n- **Wąskie gardło niżej**: więcej instancji aplikacji = więcej połączeń do bazy → baza pada. Autoscaling przenosi problem, jeśli zależności się nie skalują (limity połączeń, rate limity zewnętrznych API).\n- **Scale-in zabija pracę w toku** — graceful shutdown (SIGTERM, drenaż połączeń, dokończenie jobów), connection draining na LB.\n- **Readiness probes** — nowa instancja nie może dostać ruchu przed gotowością.\n- **Koszty**: brak limitu maksymalnego = niespodziewany rachunek (także przy ataku DDoS lub bugu z pętlą).\n- **Limity chmury/quoty** i dostępność instancji w strefie.\n\nTestuj autoscaling load testami (w tym nagłe skoki, nie tylko rampa) i miej alerty na osiągnięcie maksymalnej liczby instancji.",
+      "followUps": [
+        "Jak zaimplementujesz graceful shutdown w Node.js?",
+        "Jaką metrykę wybierzesz do skalowania workerów kolejki?"
+      ],
+      "links": [
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        },
+        {
+          "title": "Google SRE Book: Handling Overload",
+          "url": "https://sre.google/sre-book/handling-overload/"
+        }
+      ],
+      "tags": [
+        "autoscaling",
+        "capacity",
+        "kubernetes",
+        "operations"
+      ]
+    },
+    {
+      "id": "arch-scale-multi-region",
+      "level": "senior",
+      "question": "Jak zaprojektować system multi-region? Active-passive vs active-active.",
+      "questionEn": "How do you design a multi-region system? Active-passive vs active-active.",
+      "answer": "Motywacje: **odporność na awarię regionu** (disaster recovery), **niższa latencja** dla globalnych użytkowników, wymagania prawne (**data residency**, RODO).\n\n**Active-passive (warm/pilot light standby)**: ruch obsługuje jeden region; drugi ma replikę danych (asynchroniczną) i gotową (lub minimalną) infrastrukturę. Failover przez DNS/global load balancer. Prostsze, brak konfliktów zapisów. Kluczowe metryki: **RPO** (ile danych możesz stracić — lag replikacji) i **RTO** (jak szybko przełączysz). Pułapka: niewytestowany failover nie działa — regularne ćwiczenia.\n\n**Active-active**: wszystkie regiony obsługują ruch. Odczyty łatwe (lokalne repliki), **zapisy trudne**:\n- **partycjonowanie po użytkowniku/tenancie** (home region — zapisy użytkownika zawsze w jego regionie): brak konfliktów, najczęstsze praktyczne podejście,\n- **multi-leader z rozwiązywaniem konfliktów** (LWW, CRDT) — dla danych tolerujących to,\n- **globalnie spójna baza** (Spanner, CockroachDB, Aurora Global z write forwarding) — płacisz latencją zapisu (konsensus między regionami, ~100+ ms).\n\nInne kwestie: routing (GeoDNS, anycast, global LB), globalne unikalne ID, cache per region i invalidacja, sesje/auth między regionami, asynchroniczne zdarzenia między regionami, koszty transferu między regionami, wdrażanie zmian region po regionie (ogranicza blast radius). Senior zaczyna od pytania: jakie są wymagane RPO/RTO i czy biznes za to zapłaci — multi-region active-active to wielokrotność kosztu i złożoności.",
+      "followUps": [
+        "Jak zdefiniujesz RPO i RTO dla systemu płatności?",
+        "Jak przetestujesz failover regionu?"
+      ],
+      "links": [
+        {
+          "title": "AWS Well-Architected",
+          "url": "https://aws.amazon.com/architecture/well-architected/"
+        },
+        {
+          "title": "Spanner: Google's Globally-Distributed Database (PDF)",
+          "url": "https://www.cs.princeton.edu/courses/archive/fall15/cos518/papers/spanner.pdf"
+        },
+        {
+          "title": "Wikipedia: PACELC design principle",
+          "url": "https://en.wikipedia.org/wiki/PACELC_design_principle"
+        }
+      ],
+      "tags": [
+        "multi-region",
+        "disaster-recovery",
+        "availability",
+        "replication"
+      ]
+    },
+    {
+      "id": "arch-scale-bottlenecks",
+      "level": "senior",
+      "question": "Jak systematycznie znaleźć wąskie gardło w systemie? (USE/RED, Little's Law)",
+      "questionEn": "How do you systematically find a bottleneck in a system? (USE/RED, Little's Law)",
+      "answer": "Podejście metodyczne zamiast zgadywania:\n\n**Metody**:\n- **USE** (Brendan Gregg) dla zasobów: **U**tilization, **S**aturation (kolejka czekających), **E**rrors — dla CPU, pamięci, dysku, sieci, pul połączeń, wątków.\n- **RED** dla serwisów: **R**ate, **E**rrors, **D**uration (percentyle).\n- **Distributed tracing** (OpenTelemetry) — gdzie w łańcuchu wywołań ginie czas: baza, zewnętrzne API, serializacja, czekanie na pulę połączeń.\n- **Profilowanie** (flame graphs, `--cpu-prof` w Node, pprof) — hot paths w kodzie, GC, blokowanie event loop.\n\n**Little's Law**: `L = λ × W` — średnia liczba żądań w systemie = tempo napływu × średni czas przebywania. Przykład: 1 000 RPS przy latencji 200 ms → średnio 200 żądań w toku; jeśli pula połączeń do bazy ma 50, a każde żądanie trzyma połączenie przez całe 200 ms — pula jest wąskim gardłem. Pozwala szybko dobrać rozmiary pul, liczbę workerów, partycji.\n\n**Typowe wąskie gardła**: pule połączeń, blokady w bazie (hot rows), N+1, synchroniczne wywołania zewnętrznych API, event loop zablokowany CPU (JSON.parse dużych payloadów), GC, limity file descriptorów, pojedynczy wątek (Redis), sieć/egress, nieoptymalne serializacje.\n\nPo naprawie jednego wąskiego gardła pojawia się następne (teoria ograniczeń) — iteruj, zawsze z pomiarem przed i po, najlepiej load testem odtwarzającym realny ruch.",
+      "followUps": [
+        "Jak wykryjesz zablokowany event loop w Node.js?",
+        "Zastosuj Little's Law do doboru liczby workerów kolejki."
+      ],
+      "links": [
+        {
+          "title": "Google SRE Book: Best Practices for Production Services",
+          "url": "https://sre.google/sre-book/service-best-practices/"
+        },
+        {
+          "title": "Latency numbers every programmer should know",
+          "url": "https://gist.github.com/jboner/2841832"
+        }
+      ],
+      "tags": [
+        "performance",
+        "bottlenecks",
+        "observability",
+        "littles-law"
+      ]
+    }
+  ]
+}

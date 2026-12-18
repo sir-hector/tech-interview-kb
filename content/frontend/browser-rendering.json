@@ -1,0 +1,345 @@
+{
+  "domain": "frontend",
+  "category": "Rendering w przeglądarce",
+  "categorySlug": "browser-rendering",
+  "questions": [
+    {
+      "id": "fe-render-url-to-pixels",
+      "level": "junior",
+      "question": "Co dzieje się od wpisania URL do wyświetlenia strony?",
+      "questionEn": "What happens from typing a URL to the page being displayed?",
+      "answer": "W skrócie, na poziomie sieci: sprawdzenie cache (HTTP cache, Service Worker), **DNS lookup**, nawiązanie połączenia **TCP + TLS** (lub QUIC dla HTTP/3), wysłanie requestu HTTP, odebranie odpowiedzi (TTFB), ewentualne przekierowania.\n\nNastępnie przeglądarka (proces renderera) **parsuje HTML** strumieniowo i buduje **DOM**. Preload scanner równolegle wyszukuje zasoby (CSS, JS, obrazy) i zaczyna je pobierać. CSS jest parsowany do **CSSOM**. Skrypty synchroniczne zatrzymują parser.\n\nPotem: **Style** (DOM + CSSOM → computed styles, render tree bez elementów `display: none`), **Layout** (geometria: pozycje i rozmiary), **Paint** (listy instrukcji rysowania dla warstw), **Composite** (składanie warstw, rasteryzacja, często na GPU, w osobnym wątku compositora) i wyświetlenie klatki.\n\nNa rozmowie junior powinien znać kolejność i pojęcia DOM/CSSOM/render tree, mid — co blokuje rendering i jak to optymalizować, senior — architekturę wieloprocesową (browser/renderer/GPU process, site isolation) i wątki (main, compositor, raster).",
+      "followUps": [
+        "Co blokuje pierwszy render?",
+        "Czym różni się DOMContentLoaded od load?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Understand the critical path",
+          "url": "https://web.dev/learn/performance/understanding-the-critical-path"
+        },
+        {
+          "title": "web.dev: Rendering performance",
+          "url": "https://web.dev/articles/rendering-performance"
+        }
+      ],
+      "tags": [
+        "browser",
+        "rendering",
+        "networking",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-render-crp",
+      "level": "mid",
+      "question": "Czym jest critical rendering path i jak go optymalizujesz?",
+      "questionEn": "What is the critical rendering path and how do you optimize it?",
+      "answer": "**Critical rendering path (CRP)** to sekwencja kroków, które przeglądarka musi wykonać przed **pierwszym renderem**: pobranie HTML → budowa DOM → pobranie i parsowanie krytycznego CSS (CSSOM) → wykonanie blokujących skryptów → style → layout → paint.\n\nMetryki CRP: liczba **krytycznych zasobów**, ich rozmiar w bajtach i **długość ścieżki** (liczba round tripów potrzebnych do ich pobrania).\n\nOptymalizacje:\n- Minimalizuj render-blocking CSS: inline **critical CSS** (above-the-fold) w `<head>`, resztę ładuj nieblokująco; dziel CSS po `media` (`media=\"print\"` nie blokuje).\n- Skrypty z `defer` / `async` / `type=\"module\"`, przenieś niekrytyczny JS niżej lub ładuj leniwie.\n- Unikaj `@import` w CSS (preload scanner go nie widzi → łańcuch żądań).\n- Zmniejsz rozmiar HTML/CSS (kompresja Brotli, minifikacja), skróć TTFB (CDN, cache, streaming SSR).\n- Pomóż odkryć późne zasoby: `preload` dla fontów/LCP image, `preconnect` do krytycznych originów.\n- Fonty: `font-display: swap/optional` żeby tekst nie był niewidoczny.\n\nWeryfikacja: Lighthouse (render-blocking resources), WebPageTest waterfall, Performance panel.",
+      "followUps": [
+        "Jakie są wady inline'owania critical CSS?",
+        "Jak streaming SSR wpływa na CRP?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Understand the critical path",
+          "url": "https://web.dev/learn/performance/understanding-the-critical-path"
+        },
+        {
+          "title": "web.dev: Optimize resource loading",
+          "url": "https://web.dev/learn/performance/optimize-resource-loading"
+        }
+      ],
+      "tags": [
+        "performance",
+        "rendering",
+        "crp"
+      ]
+    },
+    {
+      "id": "fe-render-blocking-resources",
+      "level": "mid",
+      "question": "Które zasoby są render-blocking, a które parser-blocking? Jak działają `async`, `defer` i `type=module`?",
+      "questionEn": "Which resources are render-blocking vs parser-blocking? How do async, defer and type=module work?",
+      "answer": "**Render-blocking**: przeglądarka nie wyrenderuje strony, dopóki ich nie przetworzy. Domyślnie to **arkusze CSS** w `<head>` (z pasującym `media`) — renderowanie bez nich dałoby FOUC. Zasób można też jawnie oznaczyć `blocking=\"render\"`.\n\n**Parser-blocking**: zatrzymują parsowanie HTML. To klasyczne `<script>` bez atrybutów — parser czeka na pobranie i wykonanie, bo skrypt może zrobić `document.write` lub czytać DOM. Dodatkowo skrypt czeka na wcześniejszy CSS (może czytać style), więc CSS pośrednio blokuje też parser.\n\nAtrybuty skryptów:\n- **`defer`** — pobieranie równoległe, wykonanie **po sparsowaniu** HTML, przed `DOMContentLoaded`, **w kolejności** w dokumencie.\n- **`async`** — pobieranie równoległe, wykonanie **od razu po pobraniu** (przerywa parser), kolejność nieokreślona. Dobre dla niezależnych skryptów (analityka).\n- **`type=\"module\"`** — domyślnie zachowuje się jak `defer`; z `async` jak async. Ładuje graf zależności (warto `modulepreload`).\n- Skrypty wstrzyknięte dynamicznie są domyślnie async.\n\nObrazy i fonty nie blokują renderu (fonty mogą jednak ukrywać tekst — FOIT).",
+      "example": "```html\n<head>\n  <style>/* critical CSS */</style>\n  <link rel=\"preload\" href=\"/main.css\" as=\"style\">\n  <link rel=\"stylesheet\" href=\"/print.css\" media=\"print\"> <!-- nie blokuje -->\n  <script src=\"/app.js\" defer></script>\n  <script src=\"/analytics.js\" async></script>\n</head>\n```",
+      "links": [
+        {
+          "title": "web.dev: Understand the critical path",
+          "url": "https://web.dev/learn/performance/understanding-the-critical-path"
+        },
+        {
+          "title": "web.dev: Optimize resource loading",
+          "url": "https://web.dev/learn/performance/optimize-resource-loading"
+        }
+      ],
+      "tags": [
+        "performance",
+        "rendering",
+        "scripts"
+      ]
+    },
+    {
+      "id": "fe-render-pipeline",
+      "level": "junior",
+      "question": "Czym różnią się layout, paint i composite? Które właściwości CSS wywołują które etapy?",
+      "questionEn": "What is the difference between layout, paint and composite? Which CSS properties trigger which stages?",
+      "answer": "**Pixel pipeline**: JavaScript → Style → **Layout** → **Paint** → **Composite**.\n- **Layout (reflow)**: obliczenie geometrii — pozycji i rozmiarów. Wywołują go zmiany `width`, `height`, `top/left`, `margin`, `padding`, `font-size`, zawartości tekstowej, dodanie/usunięcie elementów. Zwykle obejmuje duże części dokumentu → najdroższy.\n- **Paint**: wypełnienie pikseli — kolory, tekst, obrazy, cienie, obramowania. Wywołują go np. `color`, `background`, `box-shadow`, `border-radius`, `visibility`.\n- **Composite**: złożenie gotowych warstw w odpowiedniej kolejności i pozycji. Zmiany **`transform`** i **`opacity`** (oraz `filter` w wielu przypadkach) mogą być obsłużone **tylko przez compositor**, bez layoutu i paintu — i to w osobnym wątku, więc animacja jest płynna nawet przy zajętym main thread.\n\nWniosek praktyczny: animuj `transform`/`opacity` zamiast `top/left/width`. Zmiana właściwości z wcześniejszego etapu uruchamia też wszystkie kolejne. Stronę csstriggers.com warto znać jako ściągę (zachowanie różni się między silnikami).",
+      "example": "```css\n/* źle: layout w każdej klatce */\n.box { transition: left .3s; }\n.box.open { left: 200px; }\n/* dobrze: tylko composite */\n.box { transition: transform .3s; }\n.box.open { transform: translateX(200px); }\n```",
+      "links": [
+        {
+          "title": "web.dev: Rendering performance",
+          "url": "https://web.dev/articles/rendering-performance"
+        },
+        {
+          "title": "web.dev: Stick to compositor-only properties and manage layer count",
+          "url": "https://web.dev/articles/stick-to-compositor-only-properties-and-manage-layer-count"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "css",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-render-layout-thrashing",
+      "level": "mid",
+      "question": "Czym jest forced synchronous layout i layout thrashing? Jak je wykryć i naprawić?",
+      "questionEn": "What are forced synchronous layout and layout thrashing? How do you detect and fix them?",
+      "answer": "Przeglądarka normalnie przelicza layout **leniwie**, raz na klatkę. Ale jeśli po zapisie zmieniającym geometrię (np. `el.style.width = ...`, dodanie klasy) **odczytasz** właściwość zależną od layoutu (`offsetHeight`, `getBoundingClientRect()`, `scrollTop`, `clientWidth`, `getComputedStyle`), przeglądarka musi **natychmiast i synchronicznie** przeliczyć style i layout, by zwrócić poprawną wartość — to **forced synchronous layout (forced reflow)**.\n\n**Layout thrashing** to wielokrotne wymuszanie layoutu w pętli (zapis → odczyt → zapis → odczyt), np. przy ustawianiu wysokości wielu elementów. Koszt rośnie z liczbą elementów i wielkością DOM — łatwo o long task i zły INP.\n\nNaprawa:\n- **Batch reads, then writes**: najpierw wszystkie odczyty (korzystające z layoutu poprzedniej klatki), potem wszystkie zapisy.\n- Zapisy w `requestAnimationFrame`, odczyty wcześniej; biblioteki typu fastdom.\n- Zastąpienie pomiarów CSS-em (flex/grid, `aspect-ratio`) lub `ResizeObserver` (dostarcza rozmiary bez wymuszania layoutu w twoim kodzie).\n- Ograniczenie zakresu layoutu przez CSS containment.\n\nWykrywanie: Performance panel w DevTools (fioletowe bloki \"Layout\" z ostrzeżeniem \"Forced reflow\" i stack trace), insight \"Forced reflow\", w polu — Long Animation Frames API (`forcedStyleAndLayoutDuration`).",
+      "example": "```js\n// THRASHING: N wymuszonych layoutów\nitems.forEach(el => { el.style.height = el.parentNode.offsetHeight + 'px'; });\n\n// FIX: najpierw odczyty, potem zapisy\nconst heights = items.map(el => el.parentNode.offsetHeight);\nitems.forEach((el, i) => { el.style.height = heights[i] + 'px'; });\n```",
+      "followUps": [
+        "Które API DOM wymuszają layout?",
+        "Jak Long Animation Frames API pomaga znaleźć forced reflow w danych z produkcji?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Avoid large, complex layouts and layout thrashing",
+          "url": "https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing"
+        },
+        {
+          "title": "web.dev: Rendering performance",
+          "url": "https://web.dev/articles/rendering-performance"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "performance",
+        "layout"
+      ]
+    },
+    {
+      "id": "fe-render-compositing-layers",
+      "level": "senior",
+      "question": "Jak działają warstwy compositora (compositing layers) i kiedy element jest promowany do własnej warstwy?",
+      "questionEn": "How do compositing layers work and when is an element promoted to its own layer?",
+      "answer": "Po paincie przeglądarka dzieli stronę na **warstwy** (layers), które są rasteryzowane osobno (często w kafelkach, na GPU) i składane przez **compositor thread**. Dzięki temu scroll, animacje `transform`/`opacity` i niektóre filtry mogą być realizowane bez ponownego paintu i bez main thread.\n\nElement dostaje własną warstwę (w Chrome: composited layer / w nowszej architekturze \"compositing after paint\") m.in. gdy ma: 3D transform lub `translateZ(0)`, `will-change: transform|opacity`, aktywną animację transform/opacity, `<video>`, `<canvas>` z akceleracją, iframe, `position: fixed` (często), `backdrop-filter`, a także gdy **nachodzi na inną warstwę** i musi być nad nią (**implicit promotion / overlap**) — źródło \"layer explosion\".\n\nKoszty warstw: **pamięć GPU** (szer × wys × 4 bajty na warstwę, ×DPR²), czas rasteryzacji i tekstur upload, większa praca compositora, a na słabych urządzeniach przekroczenie budżetu pamięci → spadki wydajności lub \"checkerboarding\" przy scrollu. Dlatego `will-change` stosuje się punktowo i tymczasowo (dodaj przed animacją, usuń po niej), a nie globalnie (`* { will-change: transform }` to antywzorzec).\n\nDiagnostyka: DevTools → Layers panel (powody utworzenia warstwy, zużycie pamięci), Rendering → \"Layer borders\", Performance → \"Composite Layers\"/\"Update Layer Tree\".",
+      "followUps": [
+        "Czym jest implicit compositing przez overlap i jak go uniknąć?",
+        "Dlaczego tekst na promowanej warstwie może wyglądać inaczej (LCD antialiasing)?"
+      ],
+      "links": [
+        {
+          "title": "web.dev: Stick to compositor-only properties and manage layer count",
+          "url": "https://web.dev/articles/stick-to-compositor-only-properties-and-manage-layer-count"
+        },
+        {
+          "title": "web.dev: Rendering performance",
+          "url": "https://web.dev/articles/rendering-performance"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "compositing",
+        "gpu",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-render-gpu-acceleration",
+      "level": "mid",
+      "question": "Co oznacza 'GPU acceleration' w CSS i czy `transform: translateZ(0)` to dobra praktyka?",
+      "questionEn": "What does 'GPU acceleration' in CSS mean and is translateZ(0) a good practice?",
+      "answer": "\"GPU acceleration\" w CSS oznacza w praktyce, że element jest na **osobnej warstwie compositora**, a jego zmiany (transform, opacity, czasem filter) są realizowane przez składanie już zrasteryzowanych tekstur na GPU — bez layoutu i paintu na main thread. Animacje takie są płynne nawet przy zajętym JS.\n\n`translateZ(0)` / `translate3d(0,0,0)` to **hack** z czasów, gdy nie było `will-change` — wymusza promocję do warstwy. Dziś właściwym sposobem komunikacji intencji jest **`will-change: transform`** (lub `opacity`). Oba mają te same koszty: pamięć GPU, czas rasteryzacji, możliwe zmiany renderowania tekstu, tworzenie **stacking context** i **containing block** dla elementów `position: fixed` w środku (częsty bug: fixed przestaje być względem viewportu).\n\nDobre praktyki:\n- Animuj tylko `transform` i `opacity`; dla innych efektów rozważ np. animowanie `transform: scale` zamiast `width`, `opacity` pseudo-elementu z cieniem zamiast `box-shadow`.\n- `will-change` dodawaj tuż przed animacją (np. na hover rodzica) i usuwaj po; nie na setkach elementów.\n- Mierz: Performance panel (Paint, Composite Layers), Layers panel, FPS meter.\n\nNie wszystko na GPU jest szybsze — duże warstwy na słabych telefonach mogą zjeść pamięć i spowolnić.",
+      "example": "```css\n.card { transition: transform .2s, opacity .2s; }\n.list:hover .card { will-change: transform; }  /* przygotuj tuż przed */\n.card:hover { transform: translateY(-4px) scale(1.02); }\n\n/* zamiast animować box-shadow: */\n.card::after { content: ''; position: absolute; inset: 0; box-shadow: 0 8px 24px #0003; opacity: 0; transition: opacity .2s; }\n.card:hover::after { opacity: 1; }\n```",
+      "links": [
+        {
+          "title": "web.dev: Stick to compositor-only properties and manage layer count",
+          "url": "https://web.dev/articles/stick-to-compositor-only-properties-and-manage-layer-count"
+        }
+      ],
+      "tags": [
+        "css",
+        "gpu",
+        "animation",
+        "performance"
+      ]
+    },
+    {
+      "id": "fe-render-css-containment",
+      "level": "senior",
+      "question": "Czym jest CSS containment (`contain`, `content-visibility`) i jak przyspiesza rendering?",
+      "questionEn": "What is CSS containment (contain, content-visibility) and how does it speed up rendering?",
+      "answer": "**CSS containment** to obietnica dla przeglądarki, że poddrzewo elementu jest niezależne od reszty strony w określonym aspekcie, więc zmiany w środku nie wymagają przeliczania na zewnątrz (i odwrotnie). Wartości `contain`:\n- **`layout`** — wewnętrzny layout nie wpływa na zewnętrzny (element tworzy też containing block i stacking context).\n- **`paint`** — potomkowie nie rysują się poza granicami (jak `overflow: clip`); niewidoczny element można pominąć przy paincie.\n- **`size`** — rozmiar elementu nie zależy od dzieci (musisz go określić); `inline-size` — tylko w osi inline (podstawa container queries).\n- **`style`** — liczniki i quotes nie wychodzą na zewnątrz.\n- Skróty: `content` = layout + paint + style, `strict` = + size.\n\n**`content-visibility: auto`** idzie dalej: przeglądarka **pomija style, layout i paint** dla elementów poza ekranem, dopóki nie zbliżą się do viewportu (włącza automatycznie containment). Na długich stronach (feedy, dokumentacja) potrafi radykalnie skrócić czas renderowania. Potrzebne jest **`contain-intrinsic-size`** (np. `auto 500px`), inaczej element ma wysokość 0 i scrollbar skacze (CLS). `hidden` ukrywa jak `display: none`, ale zachowuje stan renderowania (szybkie pokazywanie zakładek).\n\nPułapki: treść w `content-visibility: auto` jest nadal w DOM i accessibility tree oraz jest wyszukiwalna (find-in-page), ale `getBoundingClientRect` na elementach poza ekranem może wymusić rendering; `contain: paint` przycina tooltipy/dropdowny wychodzące poza element; `size` bez jawnego rozmiaru daje element o zerowej wysokości.",
+      "example": "```css\n.feed-item {\n  content-visibility: auto;\n  contain-intrinsic-size: auto 400px; /* przeglądarka zapamięta rzeczywisty rozmiar */\n}\n.widget { contain: content; } /* izolacja layoutu/paintu niezależnego widgetu */\n```",
+      "followUps": [
+        "Jak `content-visibility` wpływa na accessibility i find-in-page?",
+        "Dlaczego container queries wymagają `contain: inline-size`?"
+      ],
+      "links": [
+        {
+          "title": "MDN: Using CSS containment",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Using_CSS_containment"
+        },
+        {
+          "title": "MDN: content-visibility",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/content-visibility"
+        },
+        {
+          "title": "web.dev: content-visibility",
+          "url": "https://web.dev/articles/content-visibility"
+        }
+      ],
+      "tags": [
+        "css",
+        "rendering",
+        "performance",
+        "containment"
+      ]
+    },
+    {
+      "id": "fe-render-subpixel",
+      "level": "senior",
+      "question": "Czym jest subpixel rendering / subpixel layout i jakie problemy powoduje?",
+      "questionEn": "What is subpixel rendering/layout and what problems does it cause?",
+      "answer": "Dwa powiązane pojęcia:\n- **Subpixel layout**: silniki liczą layout w jednostkach ułamkowych (np. Chrome w 1/64 px — LayoutUnit), bo `%`, `em`, `vw`, flex/grid i `devicePixelRatio` (1.25, 1.5, 2.625...) dają wartości niecałkowite. Przy paincie wartości muszą zostać przyciągnięte (**pixel snapping**) do fizycznych pikseli.\n- **Subpixel (LCD) antialiasing tekstu**: wykorzystanie podpikseli RGB ekranu do wygładzania fontów; wymaga nieprzezroczystego tła i jest wyłączany np. na warstwach z przezroczystością/transformacją (tekst wygląda \"cieniej\" po promocji do warstwy).\n\nTypowe problemy:\n- **Rozmyte** elementy/tekst przy `transform: translate(-50%, -50%)` na ułamkowych pozycjach lub skalowaniu — tekstura warstwy jest próbkowana między pikselami.\n- **Szczeliny lub nakładanie 1px** między elementami (np. 3 kolumny po 33.333%), \"skaczące\" obramowania 1px na ekranach z DPR 1.5, nierówne linie w tabelach/siatkach.\n- Różnice między przeglądarkami w zaokrąglaniu (`getBoundingClientRect` zwraca ułamki, `offsetWidth` — zaokrąglone inty) — przyczyna niestabilnych testów wizualnych i błędów w JS liczącym pozycje.\n- \"Drgający\" tekst w animacjach scale/translate.\n\nRozwiązania: zaokrąglanie pozycji w JS (`Math.round` z uwzględnieniem DPR), używanie grid/flex zamiast procentów do podziału, unikanie centrowania przez ułamkowy transform dla ostrych elementów (flex/grid `place-items: center`), `will-change` tylko na czas animacji, testy wizualne z ustalonym DPR.",
+      "example": "```js\n// przyciągnięcie do fizycznego piksela\nconst dpr = window.devicePixelRatio;\nconst snap = v => Math.round(v * dpr) / dpr;\nel.style.transform = `translate(${snap(x)}px, ${snap(y)}px)`;\n```",
+      "links": [
+        {
+          "title": "web.dev: Rendering performance",
+          "url": "https://web.dev/articles/rendering-performance"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "css",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-render-reflow-triggers-dom-size",
+      "level": "mid",
+      "question": "Jak rozmiar DOM wpływa na wydajność i jak sobie radzić z bardzo długimi listami?",
+      "questionEn": "How does DOM size affect performance and how do you handle very long lists?",
+      "answer": "Duży DOM (Lighthouse ostrzega przy > ~1400 węzłach, problemy realnie od kilku tysięcy) zwiększa: koszt **style recalculation** (dopasowanie selektorów do każdego elementu), **layoutu** (często globalnego), zużycie pamięci, czas parsowania HTML i hydracji, a także koszt `querySelectorAll` i observerów. Przekłada się to na gorszy INP i dłuższy render.\n\nDługie listy:\n- **Virtualization / windowing** (TanStack Virtual, react-window): renderujesz tylko widoczne wiersze + bufor, resztę symulujesz paddingiem. Wyzwania: dynamiczne wysokości, zachowanie scrolla, find-in-page (Ctrl+F nie znajdzie niewyrenderowanych), dostępność (`aria-rowcount`, `aria-setsize`).\n- **`content-visibility: auto`** — prostsza alternatywa: DOM jest, ale rendering offscreen jest pomijany. Działa find-in-page i a11y, ale koszt pamięci/hydracji DOM zostaje.\n- Paginacja / \"load more\", infinite scroll z `IntersectionObserver` i usuwaniem odległych elementów.\n- Ograniczenie zagnieżdżenia (wrapper divs), unikanie skomplikowanych selektorów.",
+      "links": [
+        {
+          "title": "web.dev: Avoid large, complex layouts and layout thrashing",
+          "url": "https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing"
+        },
+        {
+          "title": "web.dev: content-visibility",
+          "url": "https://web.dev/articles/content-visibility"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "performance",
+        "dom",
+        "virtualization"
+      ]
+    },
+    {
+      "id": "fe-render-fouc-fonts",
+      "level": "junior",
+      "question": "Czym są FOUC, FOIT i FOUT i jak sobie z nimi radzić?",
+      "questionEn": "What are FOUC, FOIT and FOUT and how do you deal with them?",
+      "answer": "- **FOUC (Flash of Unstyled Content)** — przez moment widać treść bez stylów. Zdarza się, gdy CSS ładuje się po treści (np. wstrzykiwany przez JS, CSS-in-JS bez SSR, style w `body`). Rozwiązanie: krytyczny CSS w `<head>` jako `<link>`/inline, SSR stylów.\n- **FOIT (Flash of Invisible Text)** — tekst jest niewidoczny, dopóki webfont się nie załaduje (domyślne zachowanie wielu przeglądarek przez ~3 s).\n- **FOUT (Flash of Unstyled Text)** — najpierw wyświetla się font zastępczy, potem podmiana na webfont, co może przesunąć layout (CLS).\n\nNarzędzia: `font-display: swap` (FOUT zamiast FOIT), `optional` (użyj webfontu tylko, jeśli jest od razu — zero przesunięć), `preload` krytycznych fontów (`as=\"font\" crossorigin`), self-hosting zamiast zewnętrznego originu, formaty WOFF2, subsetting, a dla ograniczenia CLS — dopasowanie metryk fontu zastępczego (`size-adjust`, `ascent-override`, `descent-override`), co robią np. `next/font` i fontaine.",
+      "example": "```css\n@font-face {\n  font-family: 'Inter';\n  src: url('/fonts/inter.woff2') format('woff2');\n  font-display: swap;\n}\n@font-face {\n  font-family: 'Inter Fallback';\n  src: local('Arial');\n  size-adjust: 107%; ascent-override: 90%;\n}\nbody { font-family: 'Inter', 'Inter Fallback', sans-serif; }\n```",
+      "links": [
+        {
+          "title": "web.dev: CSS for Web Vitals",
+          "url": "https://web.dev/articles/css-web-vitals"
+        }
+      ],
+      "tags": [
+        "css",
+        "fonts",
+        "rendering"
+      ]
+    },
+    {
+      "id": "fe-render-browser-architecture",
+      "level": "senior",
+      "question": "Opisz architekturę wieloprocesową i wielowątkową nowoczesnej przeglądarki i jej konsekwencje dla frontendu.",
+      "questionEn": "Describe the multi-process, multi-threaded architecture of a modern browser and its implications for frontend.",
+      "answer": "Chrome (podobnie Firefox Fission, Safari) dzieli pracę na procesy:\n- **Browser process** — UI, nawigacja, sieć (network service), storage, uprawnienia.\n- **Renderer processes** — po jednym na site (**Site Isolation**, ochrona przed Spectre); wykonują HTML/CSS/JS strony w sandboxie.\n- **GPU process** — komunikacja z GPU, kompozycja końcowa (Viz).\n- Procesy dla rozszerzeń, utility, pluginów.\n\nW rendererze: **main thread** (JS, DOM, style, layout, paint — tworzenie display lists, hit testing dla eventów), **compositor thread** (warstwy, scroll, animacje transform/opacity, decyzje o klatkach), **raster threads** (rasteryzacja kafelków), workery (każdy Web Worker to osobny wątek z własnym event loopem).\n\nKonsekwencje:\n- Scroll i animacje compositora mogą być płynne mimo zajętego main thread — ale tylko jeśli nie ma **non-passive** listenerów `touchstart`/`wheel`, które zmuszają compositor do czekania na JS.\n- Wszystko, co dotyka DOM, musi być na main thread → długie zadania blokują input (INP).\n- Iframe'y cross-site mogą działać w osobnych procesach (OOPIF) — komunikacja tylko przez `postMessage`.\n- Cross-origin isolation (COOP/COEP) wpływa na to, czy strona dostaje własny proces i czy może używać `SharedArrayBuffer`.\n- Pamięć: każdy proces ma narzut, a przeglądarka może zabić/zamrozić karty w tle (Page Lifecycle API: `freeze`/`resume`, bfcache).",
+      "links": [
+        {
+          "title": "web.dev: Rendering performance",
+          "url": "https://web.dev/articles/rendering-performance"
+        }
+      ],
+      "tags": [
+        "browser",
+        "architecture",
+        "senior"
+      ]
+    },
+    {
+      "id": "fe-render-paint-optimization",
+      "level": "mid",
+      "question": "Jak diagnozujesz i optymalizujesz problemy z paintem i scrollem (jank)?",
+      "questionEn": "How do you diagnose and optimize paint and scroll jank?",
+      "answer": "**Diagnoza**: Performance panel w DevTools (nagranie scrolla/animacji, szukanie długich klatek, zielonych bloków Paint/Rasterize i fioletowych Layout), Rendering tab: **Paint flashing** (co się przemalowuje), **Layer borders**, **Scrolling performance issues** (np. non-passive listenery), FPS meter. Na produkcji: Long Animation Frames API.\n\n**Typowe przyczyny i poprawki**:\n- Animowanie właściwości wywołujących paint/layout → przejście na `transform`/`opacity`.\n- Duże obszary przemalowywane przy każdej zmianie (np. fixed header bez własnej warstwy, animowany element zmuszający do repaintu tła) → izolacja (`will-change`, `contain: paint`).\n- Kosztowne efekty: duże `box-shadow` z blurem, `filter: blur`, `backdrop-filter`, gradienty na dużych powierzchniach — ograniczyć obszar lub zastąpić statycznym obrazem.\n- **Scroll handlery** wykonujące pracę synchronicznie → `passive: true`, throttling przez rAF, zastąpienie `IntersectionObserver` lub CSS (`position: sticky`, scroll-driven animations, `scroll-snap`).\n- Nadmierny DOM w widocznym obszarze, obrazy dekodowane na main thread (`decoding=\"async\"`, właściwe rozmiary).",
+      "links": [
+        {
+          "title": "web.dev: Rendering performance",
+          "url": "https://web.dev/articles/rendering-performance"
+        },
+        {
+          "title": "web.dev: Stick to compositor-only properties and manage layer count",
+          "url": "https://web.dev/articles/stick-to-compositor-only-properties-and-manage-layer-count"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "performance",
+        "debugging"
+      ]
+    },
+    {
+      "id": "fe-render-dom-vs-cssom-js",
+      "level": "junior",
+      "question": "Jak JavaScript wpływa na budowę DOM i CSSOM? Dlaczego skrypty umieszczało się na końcu `<body>`?",
+      "questionEn": "How does JavaScript affect DOM and CSSOM construction? Why were scripts placed at the end of body?",
+      "answer": "Synchroniczny `<script>` zatrzymuje parser HTML: przeglądarka musi pobrać i wykonać skrypt, zanim przejdzie dalej, bo skrypt może modyfikować DOM (`document.write`) albo czytać elementy. Jednocześnie skrypt może czytać style (`getComputedStyle`), więc przeglądarka **czeka z jego wykonaniem, aż wcześniejszy CSS zostanie pobrany i sparsowany** — CSS staje się pośrednio parser-blocking.\n\nDlatego historycznie skrypty dawało się na koniec `<body>`: DOM był już zbudowany i treść mogła się wyrenderować przed pobraniem JS. Wada: pobieranie skryptu zaczynało się późno.\n\nNowoczesne podejście: skrypty w `<head>` z **`defer`** (lub `type=\"module\"`) — pobieranie startuje od razu (równolegle z parsowaniem), a wykonanie następuje po zbudowaniu DOM, w kolejności. Preload scanner i tak wyszukuje zasoby z wyprzedzeniem, ale `defer` daje pewność.",
+      "links": [
+        {
+          "title": "web.dev: Understand the critical path",
+          "url": "https://web.dev/learn/performance/understanding-the-critical-path"
+        }
+      ],
+      "tags": [
+        "rendering",
+        "javascript",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "fe-render-bfcache",
+      "level": "senior",
+      "question": "Czym jest back/forward cache (bfcache) i co może uniemożliwić jego użycie?",
+      "questionEn": "What is the back/forward cache (bfcache) and what prevents a page from using it?",
+      "answer": "**bfcache** przechowuje w pamięci **cały snapshot strony** (włącznie z heapem JS i stanem DOM) po nawigacji, dzięki czemu powrót przyciskiem wstecz/dalej jest natychmiastowy — strona nie jest ponownie ładowana ani wykonywana. To jedna z najtańszych optymalizacji nawigacji (wpływa na LCP/CLS w danych polowych).\n\nCo blokuje bfcache (lista różni się między przeglądarkami):\n- listener **`unload`** (główny winowajca; Chrome go wycofuje) — używaj `pagehide`/`visibilitychange`,\n- `Cache-Control: no-store` na dokumencie HTML (w Chrome historycznie blokowało, obecnie częściowo dopuszczane),\n- otwarte połączenia: aktywne WebSocket/WebRTC, niezakończone IndexedDB transakcje, `BroadcastChannel` w niektórych przypadkach,\n- strona otwarta przez `window.opener` z referencją,\n- niektóre API w użyciu (np. WebUSB, aktywne locki).\n\nObsługa: zdarzenie `pageshow` z `event.persisted === true` informuje, że strona została przywrócona z bfcache — trzeba odświeżyć dane wrażliwe na czas (np. stan koszyka, sesja), wznowić połączenia, ponownie wysłać analitykę page view. `pagehide` — zamknąć połączenia. DevTools → Application → Back/forward cache pokazuje powody niekwalifikowania się.",
+      "example": "```js\nwindow.addEventListener('pageshow', (e) => {\n  if (e.persisted) {\n    refreshCart();\n    analytics.pageView();\n  }\n});\nwindow.addEventListener('pagehide', () => socket.close());\n```",
+      "links": [],
+      "tags": [
+        "performance",
+        "navigation",
+        "browser"
+      ]
+    }
+  ]
+}

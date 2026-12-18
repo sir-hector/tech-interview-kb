@@ -1,0 +1,466 @@
+{
+  "domain": "frontend",
+  "category": "Zarządzanie stanem",
+  "categorySlug": "state-management",
+  "questions": [
+    {
+      "id": "fe-state-local-global-server",
+      "level": "junior",
+      "question": "Jakie rodzaje stanu występują w aplikacji frontendowej (local, global, server, URL)?",
+      "questionEn": "What kinds of state exist in a frontend app (local, global, server, URL)?",
+      "answer": "- **Local/UI state** – należy do jednego komponentu: czy dropdown jest otwarty, wartość inputa. `useState`/`ref`.\n- **Shared/global client state** – potrzebny w wielu miejscach i należący do klienta: motyw, zalogowany user (sesja), koszyk przed zapisem, stan edytora. Context, Zustand, Redux, Pinia.\n- **Server state** – dane, których **źródło prawdy jest na serwerze**: listy produktów, profil. Jest asynchroniczny, może być nieaktualny, współdzielony z innymi użytkownikami. Wymaga cache'owania, deduplikacji, revalidacji, retry – do tego TanStack Query, SWR, Apollo, RTK Query.\n- **URL state** – filtry, paginacja, wybrana zakładka, wyszukiwanie: powinny żyć w URL (query params), żeby dało się je udostępnić, odświeżyć stronę i używać przycisku wstecz.\n- **Form state** – wartości, walidacja, dirty/touched (React Hook Form, Formik).\n\nNajczęstszy błąd: wrzucanie server state do globalnego store'a (Redux) i ręczne zarządzanie loadingiem/cache. Dobra odpowiedź: każdy rodzaj stanu ma swoje narzędzie, a globalnego store'a potrzeba zwykle mniej, niż się wydaje.",
+      "followUps": [
+        "Co powinno trafić do URL?",
+        "Dlaczego server state to nie to samo co global state?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        },
+        {
+          "title": "TanStack Query: TkDodo's blog (community)",
+          "url": "https://tanstack.com/query/v5/docs/react/community/tkdodos-blog"
+        }
+      ],
+      "tags": [
+        "state",
+        "architecture"
+      ]
+    },
+    {
+      "id": "fe-state-immutability",
+      "level": "junior",
+      "question": "Dlaczego w React/Redux aktualizujemy stan niemutowalnie (immutability)?",
+      "questionEn": "Why do we update state immutably in React/Redux?",
+      "answer": "React i większość bibliotek state porównuje stan **po referencji** (`Object.is`). Jeśli zmutujesz obiekt (`state.items.push(x)`) i przekażesz ten sam obiekt, React uzna, że nic się nie zmieniło, i nie zrobi re-renderu; `memo`, `useMemo` i selektory też przestaną działać poprawnie. Niemutowalne aktualizacje tworzą **nowe obiekty dla zmienionych ścieżek**, zachowując referencje niezmienionych części (*structural sharing*).\n\nDodatkowe zalety: przewidywalność, łatwe undo/redo i time-travel debugging, bezpieczeństwo w concurrent rendering (render nie widzi „w połowie zmienionych” obiektów), tani change detection.\n\nNarzędzia: spread/`map`/`filter`, `structuredClone` (głęboka kopia – zwykle niepotrzebna), **Immer** (piszesz „mutujący” kod na drafcie, dostajesz niemutowalny wynik – używany w Redux Toolkit). Uwaga: Vue i MobX działają odwrotnie – reaktywność opiera się na **mutacji** obiektów proxy.",
+      "example": "```ts\nsetUser(u => ({ ...u, address: { ...u.address, city: \"Kraków\" } }));\nsetTodos(ts => ts.map(t => t.id === id ? { ...t, done: true } : t));\n```",
+      "followUps": [
+        "Co to jest structural sharing?",
+        "Jak Immer realizuje niemutowalność?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        },
+        {
+          "title": "Redux Style Guide",
+          "url": "https://redux.js.org/style-guide"
+        }
+      ],
+      "tags": [
+        "state",
+        "immutability",
+        "react"
+      ]
+    },
+    {
+      "id": "fe-state-url-state",
+      "level": "junior",
+      "question": "Kiedy trzymać stan w URL i jak to zrobić dobrze?",
+      "questionEn": "When should state live in the URL and how do you do it well?",
+      "answer": "W URL powinien żyć stan, który **opisuje, co użytkownik ogląda** i który chce **udostępnić, zakładkować lub przywrócić po odświeżeniu/przycisku wstecz**: filtry, sortowanie, paginacja, fraza wyszukiwania, aktywna zakładka, id otwartego elementu. Nie powinny tam trafiać dane wrażliwe, tymczasowy stan UI (hover) ani duże obiekty.\n\nDobre praktyki: URL jako *single source of truth* (nie duplikuj w `useState` i nie synchronizuj effectem), walidacja i domyślne wartości przy parsowaniu (np. zod / typowane search params w TanStack Router, `nuqs` w Next.js), `replace` zamiast `push` przy wpisywaniu w wyszukiwarkę (nie zaśmiecaj historii), debounce aktualizacji, stabilna serializacja (kolejność parametrów – ważne dla cache key).\n\nTo także dobry klucz cache dla server state (`['products', searchParams]`).",
+      "followUps": [
+        "push vs replace w historii – kiedy który?",
+        "Jak zsynchronizować filtry z URL bez pętli?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        }
+      ],
+      "tags": [
+        "state",
+        "routing",
+        "ux"
+      ]
+    },
+    {
+      "id": "fe-state-redux-principles",
+      "level": "junior",
+      "question": "Jakie są podstawowe zasady Redux i czym jest Redux Toolkit?",
+      "questionEn": "What are Redux's core principles and what is Redux Toolkit?",
+      "answer": "Redux opiera się na trzech zasadach: (1) **jeden store** jako źródło prawdy dla stanu globalnego, (2) **stan tylko do odczytu** – zmienia się wyłącznie przez wysłanie akcji (`dispatch({ type, payload })`), (3) zmiany opisują **czyste funkcje – reducery** `(state, action) => newState`. Przepływ jest jednokierunkowy: UI → action → reducer → nowy state → UI (przez selektory).\n\n**Redux Toolkit (RTK)** to oficjalny, zalecany sposób pisania Reduxa: `configureStore` (DevTools, middleware), `createSlice` (reducery + akcje bez boilerplate'u, Immer w środku), `createAsyncThunk`, `createEntityAdapter` (normalizacja), **RTK Query** do server state.\n\nStyle guide Reduxa zaleca m.in.: nie mutuj state poza Immerem, reducery bez efektów ubocznych, modeluj akcje jako **zdarzenia** („`todoAdded`”), nie setery, trzymaj w store tylko serializowalne dane, normalizuj stan. Zalety: przewidywalność, DevTools z time-travel, middleware; wady: więcej ceremonii niż Zustand.",
+      "followUps": [
+        "Czym akcja-zdarzenie różni się od akcji-settera?",
+        "Kiedy RTK Query zamiast TanStack Query?"
+      ],
+      "links": [
+        {
+          "title": "Redux Style Guide",
+          "url": "https://redux.js.org/style-guide"
+        }
+      ],
+      "tags": [
+        "state",
+        "redux"
+      ]
+    },
+    {
+      "id": "fe-state-redux-zustand-context",
+      "level": "mid",
+      "question": "Context vs Zustand vs Redux – jak wybierasz narzędzie do stanu globalnego?",
+      "questionEn": "Context vs Zustand vs Redux – how do you choose a global state tool?",
+      "answer": "**Context** – wbudowany mechanizm *dependency injection*, nie store: brak selektorów, każda zmiana `value` re-renderuje wszystkich konsumentów. Dobry dla rzadko zmieniających się wartości (motyw, locale, user, klienty API).\n\n**Zustand** – minimalny store poza Reactem z hookiem i **selektorami** (`useStore(s => s.count)`), subskrypcja przez `useSyncExternalStore`, komponent re-renderuje się tylko gdy wybrany fragment się zmieni. Mało boilerplate'u, działa poza komponentami, middleware (persist, devtools, immer). Dobry dla małych/średnich aplikacji i stanu UI współdzielonego.\n\n**Redux (RTK)** – ustrukturyzowany, przewidywalny, z silnymi konwencjami, DevTools, middleware, łatwy do skalowania w dużych zespołach; więcej ceremonii.\n\nInne: **Jotai/Recoil** (atomowy stan, granularne zależności), **MobX/Valtio** (mutowalny, proxy), **XState** (logika jako maszyny stanów).\n\nKryteria: wielkość zespołu i potrzeba konwencji, częstotliwość zmian i wymagania wydajnościowe, potrzeba DevTools/time-travel, ile stanu to w ogóle server state (często po przeniesieniu do TanStack Query zostaje niewiele). Dobra praktyka z Zustand (TkDodo): eksportuj custom hooki-selektory, nie cały store; trzymaj akcje osobno i modeluj je jak zdarzenia.",
+      "example": "```ts\nconst useBearStore = create<State>()(set => ({\n  bears: 0,\n  actions: { increase: () => set(s => ({ bears: s.bears + 1 })) },\n}));\nexport const useBears = () => useBearStore(s => s.bears);\nexport const useBearActions = () => useBearStore(s => s.actions);\n```",
+      "followUps": [
+        "Dlaczego Context nie zastępuje Reduxa?",
+        "Jak Zustand unika tearingu?"
+      ],
+      "links": [
+        {
+          "title": "TkDodo: Working with Zustand",
+          "url": "https://tkdodo.eu/blog/working-with-zustand"
+        },
+        {
+          "title": "Redux Style Guide",
+          "url": "https://redux.js.org/style-guide"
+        },
+        {
+          "title": "React docs: useSyncExternalStore",
+          "url": "https://react.dev/reference/react/useSyncExternalStore"
+        }
+      ],
+      "tags": [
+        "state",
+        "zustand",
+        "redux",
+        "context"
+      ]
+    },
+    {
+      "id": "fe-state-tanstack-query",
+      "level": "mid",
+      "question": "Jak działa TanStack Query (staleTime, gcTime, invalidacja) i dlaczego to „server state manager”?",
+      "questionEn": "How does TanStack Query work (staleTime, gcTime, invalidation) and why is it a server state manager?",
+      "answer": "TanStack Query trzyma dane serwera w **cache kluczowanym po `queryKey`** (np. `['todos', { status }]`). Zapewnia deduplikację równoległych zapytań, cache między komponentami, retry z backoffem, refetch przy focusie okna/reconnect, paginację/infinite queries, prefetch, mutacje i integrację z Suspense oraz SSR (dehydrate/hydrate).\n\nKluczowe pojęcia: **`staleTime`** – jak długo dane są uznawane za świeże (domyślnie 0: od razu stale, więc przy montowaniu/focusie nastąpi refetch w tle – *stale-while-revalidate*); **`gcTime`** (dawniej cacheTime) – jak długo nieużywany wpis zostaje w pamięci (domyślnie 5 min); **invalidacja** – po mutacji `queryClient.invalidateQueries({ queryKey: ['todos'] })` oznacza wpisy jako stale i refetchuje aktywne; alternatywnie `setQueryData` aktualizuje cache z odpowiedzi mutacji.\n\nDlaczego to nie zwykły store: server state jest asynchroniczny, współdzielony, może się przedawnić bez wiedzy klienta – problemem jest **synchronizacja i cache**, nie przechowywanie. Pułapki: niestabilne/niekompletne query keys (wszystkie zmienne użyte w `queryFn` powinny być w kluczu), kopiowanie danych z query do lokalnego state, zbyt krótki `staleTime` powodujący nadmiar requestów.",
+      "example": "```ts\nconst { data, isPending } = useQuery({\n  queryKey: [\"todos\", { status }],\n  queryFn: () => api.todos({ status }),\n  staleTime: 30_000,\n});\nconst qc = useQueryClient();\nconst add = useMutation({\n  mutationFn: api.addTodo,\n  onSuccess: () => qc.invalidateQueries({ queryKey: [\"todos\"] }),\n});\n```",
+      "followUps": [
+        "staleTime vs gcTime?",
+        "Jak zrobić prefetch danych przy hover na linku?"
+      ],
+      "links": [
+        {
+          "title": "TanStack Query: Optimistic Updates",
+          "url": "https://tanstack.com/query/v5/docs/react/guides/optimistic-updates"
+        },
+        {
+          "title": "TanStack Query: TkDodo's blog (community)",
+          "url": "https://tanstack.com/query/v5/docs/react/community/tkdodos-blog"
+        }
+      ],
+      "tags": [
+        "state",
+        "tanstack-query",
+        "data-fetching"
+      ]
+    },
+    {
+      "id": "fe-state-normalization",
+      "level": "mid",
+      "question": "Czym jest normalizacja stanu i kiedy jej potrzebujesz?",
+      "questionEn": "What is state normalization and when do you need it?",
+      "answer": "Normalizacja to przechowywanie danych jak w relacyjnej bazie: każda encja **raz**, w mapie po `id`, a relacje jako listy id (`{ ids: [], entities: { [id]: entity } }`). Zamiast zagnieżdżonego `posts[i].author.comments[j]` mamy osobne kolekcje `posts`, `users`, `comments`.\n\nKorzyści: brak duplikacji (zmiana nazwy usera w jednym miejscu aktualizuje go wszędzie), O(1) dostęp i aktualizacja po id, mniejsze zagnieżdżenie (łatwiejsze immutable updates), stabilne referencje dla niezmienionych encji → mniej re-renderów.\n\nKiedy: dane relacyjne współdzielone między widokami, częste aktualizacje pojedynczych encji (czat, edytor, tablica kanban), real-time. Narzędzia: `createEntityAdapter` (RTK), normalizr, znormalizowany cache Apollo/Relay (po `__typename:id`). TanStack Query jest **nieznormalizowany** (cache per zapytanie) – prostszy, ale ta sama encja w dwóch listach wymaga invalidacji obu.",
+      "followUps": [
+        "Jak Apollo normalizuje cache?",
+        "Jakie wady ma znormalizowany cache?"
+      ],
+      "links": [
+        {
+          "title": "Redux Style Guide",
+          "url": "https://redux.js.org/style-guide"
+        }
+      ],
+      "tags": [
+        "state",
+        "data-modeling"
+      ]
+    },
+    {
+      "id": "fe-state-finite-state-modeling",
+      "level": "mid",
+      "question": "Czym jest modelowanie stanu jako maszyny stanów (finite state modeling) i jakie problemy rozwiązuje?",
+      "questionEn": "What is finite state modeling and what problems does it solve?",
+      "answer": "Maszyna stanów skończonych (FSM) opisuje komponent/proces jako zbiór **stanów** (dokładnie jeden aktywny), **zdarzeń** i **przejść** `stan + zdarzenie → nowy stan (+ efekty)`. Zamiast wielu booleanów (`isLoading`, `isError`, `isSubmitting`, `hasData`) mamy jawne stany `idle | loading | success | error`.\n\nRozwiązuje: (1) **niemożliwe stany** – z 4 booleanów da się zrobić 16 kombinacji, z czego większość jest bezsensowna (`isLoading && isError`); (2) **zdarzenia w złym momencie** – klik „wyślij” w stanie `submitting` jest po prostu ignorowany, bo nie ma takiego przejścia (darmowa ochrona przed double-submit); (3) **czytelność i dokumentacja** – diagram jest specyfikacją, którą rozumie też PM/QA; (4) testowalność – można generować ścieżki testowe z grafu.\n\nW prostych przypadkach wystarczy `useReducer` + discriminated union, w którym reducer sprawdza bieżący stan. Dla złożonych przepływów (wizardy, płatności, odtwarzacz wideo, połączenia WebSocket z reconnectem) – XState.",
+      "example": "```ts\ntype S = { tag: \"idle\" } | { tag: \"submitting\" } | { tag: \"error\"; msg: string } | { tag: \"done\" };\ntype E = { type: \"SUBMIT\" } | { type: \"OK\" } | { type: \"FAIL\"; msg: string };\nfunction reducer(s: S, e: E): S {\n  switch (s.tag) {\n    case \"idle\": case \"error\": return e.type === \"SUBMIT\" ? { tag: \"submitting\" } : s;\n    case \"submitting\":\n      if (e.type === \"OK\") return { tag: \"done\" };\n      if (e.type === \"FAIL\") return { tag: \"error\", msg: e.msg };\n      return s; // SUBMIT ignorowany – brak double submit\n    case \"done\": return s;\n  }\n}\n```",
+      "followUps": [
+        "Jak FSM chroni przed double submit?",
+        "Kiedy wybrać XState zamiast useReducer?"
+      ],
+      "links": [
+        {
+          "title": "Stately docs: State machines and statecharts",
+          "url": "https://stately.ai/docs/state-machines-and-statecharts"
+        },
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        }
+      ],
+      "tags": [
+        "state",
+        "state-machines",
+        "xstate"
+      ]
+    },
+    {
+      "id": "fe-state-statecharts-xstate",
+      "level": "senior",
+      "question": "Czym statecharts różnią się od zwykłych maszyn stanów i kiedy warto użyć XState?",
+      "questionEn": "How do statecharts differ from plain state machines and when is XState worth it?",
+      "answer": "**Statecharts** (David Harel, 1987) rozszerzają FSM o: **stany hierarchiczne** (zagnieżdżone – `authenticated.editing`, wspólne przejścia definiujesz raz na rodzicu), **stany równoległe** (ortogonalne regiony – np. odtwarzacz: `playback` i `volume` niezależnie), **history states** (powrót do ostatniego podstanu), **guards** (warunkowe przejścia), **actions** (efekty przy wejściu/wyjściu/przejściu), **delayed transitions** (timeouty) i **invoked services/actors** (promise, callback, inna maszyna). To rozwiązuje „eksplozję stanów” płaskich FSM.\n\n**XState** (v5) implementuje statecharts zgodnie z SCXML i **model aktorów**: maszyny komunikują się wiadomościami, mogą spawnować aktorów potomnych. Daje wizualizację/edytor (Stately), inspekcję, typowanie z `setup()`, generowanie testów modelowych z grafu (`@xstate/graph`).\n\nKiedy warto: złożone, długotrwałe przepływy z wieloma krawędziami (checkout z płatnością 3DS, onboarding, edytor z trybami, połączenia real-time, upload z retry/pauzą), gdy liczą się poprawność i komunikacja z biznesem. Kiedy nie: prosty CRUD, dane serwerowe (od tego jest TanStack Query), mały zespół bez doświadczenia – krzywa uczenia i więcej kodu. Alternatywa „lżejsza”: `@xstate/store` lub reducer z discriminated unions.",
+      "followUps": [
+        "Jak zamodelowałbyś upload pliku z pauzą i retry?",
+        "Co daje model aktorów w UI?"
+      ],
+      "links": [
+        {
+          "title": "Stately docs: State machines and statecharts",
+          "url": "https://stately.ai/docs/state-machines-and-statecharts"
+        },
+        {
+          "title": "Stately & XState docs",
+          "url": "https://stately.ai/docs"
+        }
+      ],
+      "tags": [
+        "state",
+        "state-machines",
+        "xstate",
+        "architecture"
+      ]
+    },
+    {
+      "id": "fe-state-event-sourcing-frontend",
+      "level": "senior",
+      "question": "Jak można zastosować event sourcing na frontendzie i jakie daje korzyści?",
+      "questionEn": "How can event sourcing be applied on the frontend and what are the benefits?",
+      "answer": "Event sourcing: zamiast przechowywać tylko bieżący stan, zapisujemy **niemutowalny log zdarzeń** („`ItemAdded`”, „`QuantityChanged`”), a stan jest **projekcją** (fold/reduce) tego logu. Redux jest blisko tej idei – akcje to zdarzenia, reducer to funkcja projekcji, DevTools pozwalają na replay i time-travel.\n\nZastosowania na froncie: (1) **undo/redo** – stan = reduce(log[0..cursor]); (2) **kolejka offline** – zdarzenia zapisywane lokalnie (IndexedDB), wysyłane po odzyskaniu sieci, serwer jest źródłem prawdy, a klient trzyma *pending events* nałożone na ostatni potwierdzony stan (rebase jak w git) – to jednocześnie mechanizm **optymistycznego UI i rollbacku**; (3) **kolaboracja** – wymiana operacji zamiast snapshotów (OT/CRDT); (4) **audyt i debugowanie** – odtworzenie sesji użytkownika z logu (session replay, reprodukcja bugów); (5) analityka.\n\nWyzwania: rosnący log → **snapshoty** co N zdarzeń; **wersjonowanie schematu zdarzeń** (upcasting starych zdarzeń); zdarzenia muszą być deterministyczne (nie liczyć `Date.now()` w reducerze – czas jest częścią zdarzenia); idempotencja przy ponownym wysyłaniu (id zdarzenia); rozróżnienie zdarzeń domenowych od UI noise. Nie stosuj dla prostego CRUD – koszt złożoności.",
+      "example": "```ts\ntype Ev = { id: string; at: number } & ({ type: \"added\"; item: Item } | { type: \"removed\"; itemId: string });\nconst project = (events: Ev[]) => events.reduce(apply, initialCart);\n// stan widoczny = project([...confirmedEvents, ...pendingEvents])\n```",
+      "followUps": [
+        "Jak zaimplementowałbyś undo/redo w edytorze?",
+        "Jak radzić sobie ze zmianą schematu zdarzeń?"
+      ],
+      "links": [
+        {
+          "title": "Martin Fowler: Event Sourcing",
+          "url": "https://martinfowler.com/eaaDev/EventSourcing.html"
+        },
+        {
+          "title": "Azure Architecture: Event Sourcing pattern",
+          "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing"
+        },
+        {
+          "title": "Redux Style Guide",
+          "url": "https://redux.js.org/style-guide"
+        }
+      ],
+      "tags": [
+        "state",
+        "event-sourcing",
+        "architecture",
+        "offline"
+      ]
+    },
+    {
+      "id": "fe-state-optimistic-ui-rollback",
+      "level": "senior",
+      "question": "Jak zaprojektować optimistic UI z bezpiecznym rollbackiem?",
+      "questionEn": "How do you design optimistic UI with a safe rollback strategy?",
+      "answer": "Optimistic UI pokazuje efekt akcji **natychmiast**, zakładając sukces, i koryguje UI, jeśli serwer odpowie błędem. Strategia rollbacku:\n\n1. **Snapshot przed zmianą** – w `onMutate` (TanStack Query): `cancelQueries` (żeby lecący refetch nie nadpisał optymistycznej zmiany), zapamiętaj poprzednie dane, ustaw optymistyczne `setQueryData`, zwróć kontekst ze snapshotem. W `onError` przywróć snapshot, w `onSettled` – `invalidateQueries`, by zsynchronizować się z prawdą serwera.\n2. **Problem współbieżności** – przy kilku równoległych mutacjach przywrócenie „całego snapshotu” cofa też cudze, udane zmiany. Lepiej: **odwracalna operacja** (cofnij tylko swoją zmianę, np. usuń element o tymczasowym id) albo **warstwa pending mutations** nakładana na potwierdzony stan (event-sourcing style) – odrzucona mutacja po prostu znika z warstwy.\n3. **Alternatywa bez cache'a**: renderuj z `variables` mutacji (`isPending ? [...todos, variables] : todos`) albo `useOptimistic` w React 19 – optymistyczny stan istnieje tylko w czasie trwania akcji i automatycznie „wraca” po zakończeniu.\n4. **Tymczasowe id** (`temp-uuid`) i mapowanie na prawdziwe id z odpowiedzi; blokada akcji zależnych od niepotwierdzonego elementu.\n5. **UX błędu** – jasny komunikat, toast z „ponów”, wizualne oznaczenie pending (półprzezroczystość), zachowanie wpisanej treści, by użytkownik nie stracił danych.\n6. **Idempotencja** – retry nie może zdublować operacji (idempotency key).\n\nKiedy nie stosować: operacje o wysokim ryzyku/nieodwracalne (płatności), operacje z dużym prawdopodobieństwem odrzucenia (walidacja biznesowa po stronie serwera).",
+      "example": "```ts\nuseMutation({\n  mutationFn: api.toggleTodo,\n  onMutate: async (id) => {\n    await qc.cancelQueries({ queryKey: [\"todos\"] });\n    const prev = qc.getQueryData<Todo[]>([\"todos\"]);\n    qc.setQueryData<Todo[]>([\"todos\"], ts => ts?.map(t => t.id === id ? { ...t, done: !t.done } : t));\n    return { prev };\n  },\n  onError: (_e, _id, ctx) => qc.setQueryData([\"todos\"], ctx?.prev),\n  onSettled: () => qc.invalidateQueries({ queryKey: [\"todos\"] }),\n});\n```",
+      "followUps": [
+        "Co się stanie z rollbackiem przy dwóch równoległych mutacjach?",
+        "Jak działa useOptimistic?"
+      ],
+      "links": [
+        {
+          "title": "TanStack Query: Optimistic Updates",
+          "url": "https://tanstack.com/query/v5/docs/react/guides/optimistic-updates"
+        },
+        {
+          "title": "React docs: useOptimistic",
+          "url": "https://react.dev/reference/react/useOptimistic"
+        }
+      ],
+      "tags": [
+        "state",
+        "optimistic-ui",
+        "tanstack-query",
+        "ux"
+      ]
+    },
+    {
+      "id": "fe-state-idempotent-ui-actions",
+      "level": "senior",
+      "question": "Jak zapewnić idempotentność akcji UI (double click, retry, ponowne wysłanie formularza)?",
+      "questionEn": "How do you make UI actions idempotent (double click, retries, form resubmission)?",
+      "answer": "Akcja jest idempotentna, jeśli wykonanie jej wielokrotnie daje **ten sam efekt co jednokrotne**. W UI zagrożenia to: podwójny klik, retry po timeoucie (request mógł dojść, tylko odpowiedź zginęła), ponowne wysłanie po odświeżeniu, kolejka offline wysyłająca ponownie, React StrictMode/effecty uruchomione dwa razy.\n\nWarstwy ochrony:\n1. **Klient – zapobieganie**: blokada przycisku w stanie pending (lepiej: maszyna stanów ignorująca `SUBMIT` w stanie `submitting`), deduplikacja in-flight (jedna obietnica na klucz), debounce/throttle tam, gdzie ma sens.\n2. **Idempotency key** – klient generuje UUID **raz na intencję użytkownika** (przy otwarciu formularza/utworzeniu operacji, nie przy każdym requeście) i wysyła w nagłówku `Idempotency-Key`; serwer zapamiętuje wynik pierwszego żądania i dla powtórzeń zwraca ten sam wynik (wzorzec Stripe). To jedyna niezawodna ochrona dla retry po błędzie sieci.\n3. **Projekt API idempotentny z natury**: `PUT /todos/:id { done: true }` (ustaw stan) zamiast `POST /toggle`; *set* zamiast *increment*; id generowane po stronie klienta (UUID) dla tworzenia zasobów – powtórzony `PUT /orders/{clientId}` nie stworzy duplikatu.\n4. **Wzorzec PRG** (Post/Redirect/Get) dla klasycznych formularzy, by odświeżenie nie wysyłało ponownie POST.\n5. **Optimistic UI + kolejki offline**: każde zdarzenie ma unikalne id, serwer deduplikuje.\n\nRekruter na poziomie senior chce usłyszeć, że **disable button to UX, nie gwarancja** – gwarancję daje serwer z kluczem idempotencji.",
+      "example": "```ts\nconst keyRef = useRef(crypto.randomUUID()); // raz na intencję (np. checkout)\nawait fetch(\"/api/orders\", {\n  method: \"POST\",\n  headers: { \"Idempotency-Key\": keyRef.current, \"Content-Type\": \"application/json\" },\n  body: JSON.stringify(order),\n});\n```",
+      "followUps": [
+        "Dlaczego klucz idempotencji generujesz raz na intencję, a nie per request?",
+        "Toggle vs set – dlaczego to ważne dla idempotencji?"
+      ],
+      "links": [
+        {
+          "title": "Stripe API: Idempotent requests",
+          "url": "https://docs.stripe.com/api/idempotent_requests"
+        },
+        {
+          "title": "Stripe blog: Designing robust and predictable APIs with idempotency",
+          "url": "https://stripe.com/gb/blog/idempotency"
+        }
+      ],
+      "tags": [
+        "state",
+        "idempotency",
+        "api",
+        "reliability"
+      ]
+    },
+    {
+      "id": "fe-state-race-conditions-ui",
+      "level": "senior",
+      "question": "Jakie race conditions występują w stanie UI i jak im zapobiegać?",
+      "questionEn": "What race conditions occur in UI state and how do you prevent them?",
+      "answer": "Typowe scenariusze:\n1. **Out-of-order responses** – autocomplete/filtry: odpowiedź na starsze zapytanie przychodzi później i nadpisuje nowszą. Rozwiązania: `AbortController`, ignorowanie nieaktualnych odpowiedzi (request id / sprawdzenie, czy parametry nadal aktualne), cache kluczowany parametrami (TanStack Query), `switchMap` w RxJS.\n2. **Refetch vs mutacja** – trwający refetch zwraca dane sprzed mutacji i nadpisuje optymistyczną zmianę → `cancelQueries` przed optimistic update, invalidacja po zakończeniu.\n3. **Równoległe mutacje tego samego zasobu** – dwie zmiany ilości w koszyku; ostatnia odpowiedź wygrywa, nie ostatnia intencja → serializacja mutacji (kolejka per zasób, `scope` w TanStack Query), wersjonowanie (ETag/`If-Match`, optimistic concurrency), wysyłanie wartości absolutnych.\n4. **Stale closures** – handler/timeout widzi stary state → functional updates, refy.\n5. **Nawigacja w trakcie requestu** – odpowiedź ustawia state odmontowanego komponentu lub nie tej strony → abort w cleanupie, dane związane z kluczem trasy.\n6. **Wiele kart/urządzeń** – konflikty między kartami → `BroadcastChannel`, `storage` event, revalidacja przy focusie.\n7. **Tearing** w concurrent rendering przy zewnętrznych store'ach → `useSyncExternalStore`.\n8. **Double submit** → maszyna stanów + idempotency key.\n\nOgólna zasada: każda asynchroniczna odpowiedź powinna być powiązana z **intencją/wersją**, dla której powstała, a UI powinien akceptować tylko odpowiedzi pasujące do bieżącej intencji.",
+      "example": "```ts\nlet latest = 0;\nasync function search(q: string) {\n  const id = ++latest;\n  const res = await api.search(q);\n  if (id !== latest) return; // nieaktualna odpowiedź\n  setResults(res);\n}\n```",
+      "followUps": [
+        "Jak RxJS switchMap rozwiązuje problem autocomplete?",
+        "Jak serwer może wykryć konflikt zapisu (ETag)?"
+      ],
+      "links": [
+        {
+          "title": "React docs: useEffect",
+          "url": "https://react.dev/reference/react/useEffect"
+        },
+        {
+          "title": "TanStack Query: Optimistic Updates",
+          "url": "https://tanstack.com/query/v5/docs/react/guides/optimistic-updates"
+        },
+        {
+          "title": "React 18 WG: What is tearing?",
+          "url": "https://github.com/reactwg/react-18/discussions/69"
+        }
+      ],
+      "tags": [
+        "state",
+        "async",
+        "race-conditions"
+      ]
+    },
+    {
+      "id": "fe-state-offline-conflict-resolution",
+      "level": "senior",
+      "question": "Jak rozwiązywać konflikty danych w aplikacji offline-first?",
+      "questionEn": "How do you resolve data conflicts in an offline-first app?",
+      "answer": "Gdy użytkownik edytuje dane offline (lub na kilku urządzeniach), po synchronizacji ta sama encja może mieć rozbieżne zmiany. Strategie:\n\n1. **Last-Write-Wins (LWW)** – wygrywa zmiana z najnowszym timestampem. Proste, ale **gubi dane**, a zegary urządzeń nie są wiarygodne (lepiej zegar serwera, hybrid logical clocks). Akceptowalne dla mało ważnych pól (ustawienia).\n2. **Wykrywanie konfliktów przez wersje** – każdy rekord ma wersję/ETag; klient wysyła zmianę z `baseVersion`; jeśli serwer ma nowszą, zwraca 409 i klient musi rozstrzygnąć (*optimistic concurrency control*).\n3. **Merge na poziomie pól** – konflikt tylko gdy obie strony zmieniły **to samo pole**; inne zmiany łączone automatycznie (three-way merge względem wspólnego przodka).\n4. **Reguły domenowe** – np. stan magazynu jako suma delt (`+3`, `-1`) zamiast wartości absolutnej; set union dla tagów; „usunięcie wygrywa”/„edycja wygrywa”.\n5. **Ręczne rozstrzygnięcie** – pokazanie użytkownikowi obu wersji (jak w Git/Google Docs „wersje”) – dla treści o wysokiej wartości.\n6. **Operation-based sync / event log** – wysyłamy operacje (intencje), serwer je porządkuje i stosuje; klient robi rebase swoich pending operations na nowy stan serwera.\n7. **CRDT** – struktury danych, które z definicji scalają się deterministycznie bez konfliktów (Automerge, Yjs).\n\nElementy implementacji: lokalna baza (IndexedDB, SQLite WASM), kolejka zmian (outbox) z unikalnymi id (idempotencja), Background Sync / sync przy `online`, tombstones dla usunięć, UI pokazujący stan synchronizacji. Wybór strategii zależy od **semantyki danych**, nie od technologii.",
+      "followUps": [
+        "Dlaczego LWW oparty na zegarze klienta jest ryzykowny?",
+        "Jak reprezentować usunięcia w synchronizacji?"
+      ],
+      "links": [
+        {
+          "title": "Ink & Switch: Local-first software",
+          "url": "https://inkandswitch.com/local-first/"
+        },
+        {
+          "title": "Martin Kleppmann: Local-first software at Onward!",
+          "url": "https://martin.kleppmann.com/2019/10/23/local-first-at-onward.html"
+        },
+        {
+          "title": "Martin Fowler: Event Sourcing",
+          "url": "https://martinfowler.com/eaaDev/EventSourcing.html"
+        }
+      ],
+      "tags": [
+        "state",
+        "offline",
+        "sync",
+        "architecture"
+      ]
+    },
+    {
+      "id": "fe-state-crdt-basics",
+      "level": "senior",
+      "question": "Czym są CRDT i jak wspierają kolaborację w czasie rzeczywistym?",
+      "questionEn": "What are CRDTs and how do they support real-time collaboration?",
+      "answer": "**CRDT (Conflict-free Replicated Data Types)** to struktury danych, które można niezależnie modyfikować na wielu replikach (bez koordynacji, także offline), a po wymianie zmian **wszystkie repliki deterministycznie zbiegają się do tego samego stanu** (*strong eventual consistency*). Gwarantuje to matematyka: operacja scalania jest **przemienna, łączna i idempotentna** (półkrata), więc kolejność i duplikaty dostarczenia nie mają znaczenia.\n\nRodzaje: **state-based** (wysyłasz cały stan, merge = join) i **operation-based** (wysyłasz operacje; wymaga dostarczenia przyczynowego). Przykłady prymitywów: **G-Counter/PN-Counter** (licznik per replika, suma), **LWW-Register**, **OR-Set** (observed-remove set z unikalnymi tagami – rozwiązuje add/remove), **sekwencyjne CRDT dla tekstu** (RGA, YATA w Yjs, Fugue) – każdy znak ma unikalny, uporządkowany identyfikator, więc współbieżne wstawienia nie kolidują.\n\nPorównanie z **OT (Operational Transformation)** z Google Docs: OT transformuje operacje względem siebie i zwykle wymaga centralnego serwera; CRDT działa peer-to-peer i offline, kosztem metadanych (rozmiar dokumentu, tombstones, potrzeba garbage collection).\n\nBiblioteki: **Yjs** (bindingi do ProseMirror, TipTap, Monaco, CodeMirror, awareness dla kursorów), **Automerge**, Loro. Ograniczenia: CRDT gwarantuje zbieżność, a nie **poprawność semantyczną** (np. dwie osoby jednocześnie ustawiają różne terminy – wynik jest spójny, ale może być „zły” biznesowo); trudniej z niezmiennikami (unikalność, saldo ≥ 0). Idea *local-first software* (Ink & Switch) opiera się właśnie na CRDT.",
+      "example": "```ts\nimport * as Y from \"yjs\";\nconst doc = new Y.Doc();\nconst text = doc.getText(\"content\");\ntext.insert(0, \"Hello\");\ndoc.on(\"update\", update => provider.send(update)); // wymiana binarnych update'ów\nY.applyUpdate(doc, remoteUpdate);                   // merge zawsze zbieżny\n```",
+      "followUps": [
+        "CRDT vs OT – kiedy który?",
+        "Jak CRDT obsługuje usuwanie elementów (tombstones)?"
+      ],
+      "links": [
+        {
+          "title": "Ink & Switch: Local-first software",
+          "url": "https://inkandswitch.com/local-first/"
+        },
+        {
+          "title": "Martin Kleppmann: Local-first software at Onward!",
+          "url": "https://martin.kleppmann.com/2019/10/23/local-first-at-onward.html"
+        }
+      ],
+      "tags": [
+        "state",
+        "crdt",
+        "collaboration",
+        "offline"
+      ]
+    },
+    {
+      "id": "fe-state-forms-state",
+      "level": "mid",
+      "question": "Jak zarządzać stanem złożonych formularzy (walidacja, dirty, async validation)?",
+      "questionEn": "How do you manage the state of complex forms (validation, dirty state, async validation)?",
+      "answer": "Stan formularza to: wartości, błędy, `touched`/`dirty`, status wysyłania, walidacja asynchroniczna (np. czy login wolny), pola zależne i dynamiczne listy. Ręcznie w `useState` szybko robi się nieczytelnie i wolno (re-render całego formularza przy każdym znaku).\n\nPodejście: biblioteka (**React Hook Form** – oparty na niekontrolowanych inputach i refach, re-renderuje tylko potrzebne pola; TanStack Form; w Vue: VeeValidate/FormKit) + **schemat walidacji** (zod/valibot) współdzielony z backendem; walidacja na `blur`, ponowna na `change` po pierwszym błędzie; walidacja async z debounce i anulowaniem (race conditions!); błędy serwera mapowane na pola.\n\nWieloetapowe formularze: maszyna stanów dla kroków, zapisywanie draftu (localStorage/serwer), walidacja per krok. Dostępność: `<label>`, `aria-invalid`, `aria-describedby` dla komunikatu błędu, focus na pierwszym błędnym polu po submit, ogłoszenie podsumowania błędów.\n\nReact 19: form actions + `useActionState` dla prostszych formularzy z walidacją po stronie serwera i progressive enhancement.",
+      "followUps": [
+        "Dlaczego React Hook Form jest szybszy od formularza na useState?",
+        "Jak udostępnić błędy walidacji czytnikom ekranu?"
+      ],
+      "links": [
+        {
+          "title": "React docs: Managing State",
+          "url": "https://react.dev/learn/managing-state"
+        },
+        {
+          "title": "React docs: useOptimistic",
+          "url": "https://react.dev/reference/react/useOptimistic"
+        }
+      ],
+      "tags": [
+        "state",
+        "forms",
+        "validation"
+      ]
+    },
+    {
+      "id": "fe-state-real-time-state",
+      "level": "mid",
+      "question": "Jak zintegrować dane real-time (WebSocket/SSE) ze stanem aplikacji?",
+      "questionEn": "How do you integrate real-time data (WebSocket/SSE) with application state?",
+      "answer": "Podstawowy wzorzec: **cache server state jako źródło prawdy**, a zdarzenia real-time go aktualizują. Z TanStack Query: przy evencie `setQueryData` (dla małych, kompletnych zmian) lub `invalidateQueries` (gdy event to tylko sygnał „coś się zmieniło” – najprostsze i odporne na pominięte wiadomości).\n\nKwestie do omówienia: (1) **jedno połączenie** na aplikację (w module/store, nie w każdym komponencie), subskrypcje przez `useSyncExternalStore` lub custom hook z cleanupem; (2) **reconnect** z exponential backoff + jitter i **resync po reconnect** (refetch lub żądanie zdarzeń od ostatniego `eventId`/kursora – SSE ma `Last-Event-ID`); (3) **kolejność i duplikaty** – numery sekwencyjne/wersje, idempotentne aplikowanie; (4) **throttling/batching** przy dużym strumieniu (np. kursy giełdowe – aktualizacja UI raz na klatkę `requestAnimationFrame`); (5) zgodność z optymistycznymi zmianami (własne echo zdarzenia nie może zdublować elementu – deduplikacja po id); (6) wybór transportu: SSE dla jednokierunkowych powiadomień (prostsze, HTTP), WebSocket dla dwukierunkowych, polling jako fallback.",
+      "followUps": [
+        "Kiedy SSE zamiast WebSocket?",
+        "Jak uniknąć zdublowania elementu przy optymistycznym dodaniu i evencie z serwera?"
+      ],
+      "links": [
+        {
+          "title": "TanStack Query: Optimistic Updates",
+          "url": "https://tanstack.com/query/v5/docs/react/guides/optimistic-updates"
+        },
+        {
+          "title": "React docs: useSyncExternalStore",
+          "url": "https://react.dev/reference/react/useSyncExternalStore"
+        }
+      ],
+      "tags": [
+        "state",
+        "real-time",
+        "websocket"
+      ]
+    }
+  ]
+}

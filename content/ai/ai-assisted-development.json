@@ -1,0 +1,323 @@
+{
+  "domain": "ai",
+  "category": "Programowanie wspomagane AI",
+  "categorySlug": "ai-assisted-development",
+  "questions": [
+    {
+      "id": "ai-dev-daily-use",
+      "level": "junior",
+      "question": "Jak korzystasz z narzędzi AI (asystenci, agenty kodujące) w codziennej pracy i jak robisz to odpowiedzialnie?",
+      "questionEn": "How do you use AI tools (assistants, coding agents) in daily work and how do you do it responsibly?",
+      "answer": "Dobra odpowiedź pokazuje konkretne zastosowania **i** świadomość ograniczeń:\n\nZastosowania: generowanie boilerplate'u i testów, wyjaśnianie nieznanego kodu i komunikatów błędów, refaktoryzacje mechaniczne, pisanie skryptów/regexów/zapytań SQL, szkice dokumentacji i opisów PR, burza mózgów nad podejściami, nauka nowej biblioteki (z weryfikacją w oficjalnej dokumentacji).\n\nOdpowiedzialność:\n- **Rozumiem każdą linijkę, którą commituję** — kod z AI to mój kod; odpowiadam za niego w review i na produkcji.\n- **Weryfikacja**: uruchamiam testy, sprawdzam przypadki brzegowe, czytam dokumentację API, które model zaproponował (może być zmyślone lub nieaktualne).\n- **Bezpieczeństwo i poufność**: korzystam tylko z narzędzi zatwierdzonych przez firmę; nie wklejam sekretów, danych klientów ani kodu objętego zakazami.\n- **Małe kroki** — mniejsze zmiany łatwiej zweryfikować.\n- Nie oddaję AI rzeczy, których muszę się nauczyć — na początku kariery warto najpierw spróbować samemu, a AI używać jako mentora (wyjaśnienia, review), nie autopilota.",
+      "followUps": [
+        "Podaj przykład, kiedy AI wprowadziło Cię w błąd i jak to wykryłeś.",
+        "Czego nie wkleiłbyś do zewnętrznego narzędzia AI?"
+      ],
+      "links": [
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        },
+        {
+          "title": "METR: Early-2025 AI and experienced OS developer productivity",
+          "url": "https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/"
+        }
+      ],
+      "tags": [
+        "ai-assisted-development",
+        "workflow",
+        "responsibility"
+      ]
+    },
+    {
+      "id": "ai-dev-review-ai-code",
+      "level": "junior",
+      "question": "Na co zwracasz uwagę, przeglądając kod wygenerowany przez AI?",
+      "questionEn": "What do you look for when reviewing AI-generated code?",
+      "answer": "Kod z AI często **wygląda** poprawnie (dobre nazwy, komentarze), co usypia czujność. Sprawdzam:\n\n- **Poprawność względem wymagań** — czy rozwiązuje właściwy problem, a nie podobny; czy nie zmieniono zachowania „przy okazji”.\n- **Zmyślone lub przestarzałe API** — nieistniejące metody, opcje, przestarzałe wzorce (np. stara wersja biblioteki); nieistniejące paczki.\n- **Przypadki brzegowe** — null/undefined, puste listy, błędy sieci, strefy czasowe, współbieżność, duże dane.\n- **Bezpieczeństwo** — SQL injection, XSS, brak walidacji wejścia, sekrety w kodzie, zbyt szerokie uprawnienia, niebezpieczne `eval`/`dangerouslySetInnerHTML`.\n- **Testy** — czy testy faktycznie coś sprawdzają (AI potrafi pisać testy, które przechodzą zawsze, albo „naprawić” test zamiast kodu).\n- **Nadmiarowość** — niepotrzebne abstrakcje, zduplikowany kod zamiast użycia istniejących utili w projekcie, martwy kod, niepotrzebne zależności.\n- **Spójność z projektem** — konwencje, architektura, obsługa błędów jak w reszcie kodu.\n- **Wydajność** — zapytania N+1, zbędne re-rendery, pętle w pętlach.\n- **Licencje** — dłuższe fragmenty mogą przypominać kod z publicznych repozytoriów.",
+      "followUps": [
+        "Jak rozpoznać test, który niczego nie sprawdza?",
+        "Dlaczego AI często dodaje niepotrzebne abstrakcje?"
+      ],
+      "links": [
+        {
+          "title": "Spracklen et al. — Package Hallucinations (arXiv)",
+          "url": "https://arxiv.org/abs/2406.10279v3"
+        },
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        }
+      ],
+      "tags": [
+        "code-review",
+        "quality",
+        "ai-assisted-development"
+      ]
+    },
+    {
+      "id": "ai-dev-package-hallucinations",
+      "level": "junior",
+      "question": "Czym są „package hallucinations” (slopsquatting) i jak się przed nimi chronić?",
+      "questionEn": "What are \"package hallucinations\" (slopsquatting) and how do you protect against them?",
+      "answer": "LLM-y generujące kod czasem proponują instalację **paczki, która nie istnieje** (np. wiarygodnie brzmiąca nazwa `react-form-validator-pro`). Badanie Spracklena i in. przeanalizowało setki tysięcy próbek kodu z wielu modeli i pokazało, że to zjawisko systematyczne i powtarzalne — te same zmyślone nazwy pojawiają się wielokrotnie.\n\nAtak (nazywany potocznie **slopsquatting**, analogicznie do typosquattingu): atakujący rejestruje w npm/PyPI paczkę o często halucynowanej nazwie i umieszcza w niej złośliwy kod (np. w skrypcie `postinstall`). Developer lub agent kodujący, który bezrefleksyjnie wykona `npm install`, instaluje malware.\n\nOchrona:\n- **Weryfikuj każdą nową zależność** — czy istnieje, kto ją publikuje, ile ma pobrań, od kiedy, czy repozytorium jest aktywne; preferuj znane biblioteki.\n- Nie pozwalaj agentom instalować paczek bez zatwierdzenia; allowlisty/registry proxy w firmie.\n- Lockfile, `npm ci`, ograniczenie skryptów instalacyjnych (`--ignore-scripts` tam, gdzie się da), narzędzia do skanowania supply chain.\n- Code review zmian w `package.json`.",
+      "followUps": [
+        "Jakie sygnały świadczą o tym, że paczka jest podejrzana?",
+        "Jak ograniczyć uprawnienia agenta do instalowania zależności?"
+      ],
+      "links": [
+        {
+          "title": "Spracklen et al. — Package Hallucinations (arXiv)",
+          "url": "https://arxiv.org/abs/2406.10279v3"
+        },
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        }
+      ],
+      "tags": [
+        "security",
+        "supply-chain",
+        "npm",
+        "hallucinations"
+      ]
+    },
+    {
+      "id": "ai-dev-confidentiality",
+      "level": "junior",
+      "question": "Jakie dane i kod wolno, a jakich nie wolno przekazywać narzędziom AI w pracy?",
+      "questionEn": "What data and code may and may not be shared with AI tools at work?",
+      "answer": "Zależy to od **polityki firmy** i warunków konkretnego narzędzia — i to jest pierwsza rzecz, o którą warto zapytać w nowej pracy.\n\nOgólne zasady:\n- Korzystaj z narzędzi **zatwierdzonych** przez firmę (konta firmowe/enterprise z umową, która zwykle wyklucza trenowanie na danych i określa retencję). Prywatne, darmowe konto czatu do kodu firmowego to częsta przyczyna incydentów.\n- **Nigdy**: sekrety (klucze API, hasła, tokeny, pliki `.env`), dane osobowe klientów, dane produkcyjne, informacje objęte NDA lub tajemnicą przedsiębiorstwa — chyba że narzędzie jest do tego wprost dopuszczone.\n- **Kod źródłowy** — tylko w narzędziach, które firma dopuściła dla danego repozytorium (niektóre projekty klientów mają zakazy w umowach).\n- Agenci kodujący czytają pliki w repozytorium — upewnij się, że ignorują pliki z sekretami i nie mają dostępu do produkcji.\n- Logi i stack trace'y bywają pełne danych osobowych — anonimizuj przed wklejeniem.\n\nNa rozmowie dobrze brzmi: „najpierw sprawdzam politykę i warunki narzędzia, w razie wątpliwości pytam security/lead'a”.",
+      "followUps": [
+        "Czym różni się konto konsumenckie od enterprise w kontekście danych?",
+        "Jak zapobiec, by agent nie przeczytał pliku .env?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        }
+      ],
+      "tags": [
+        "security",
+        "privacy",
+        "policy"
+      ]
+    },
+    {
+      "id": "ai-dev-learning-with-ai",
+      "level": "junior",
+      "question": "Jak korzystać z AI, żeby szybciej się uczyć, a nie stracić umiejętności (szczególnie na początku kariery)?",
+      "questionEn": "How do you use AI to learn faster without losing skills (especially early in your career)?",
+      "answer": "Ryzyko: jeśli AI pisze cały kod, możesz dowozić zadania, nie budując zrozumienia — a to zrozumienie jest potrzebne do debugowania, review, rozmów technicznych i oceny, czy AI ma rację.\n\nDobre praktyki:\n- **Najpierw spróbuj sam**, potem porównaj z propozycją AI i przeanalizuj różnice.\n- Używaj AI jako **tutora**: „wyjaśnij, dlaczego ten kod powoduje re-render”, „jakie są alternatywy i trade-offy”, „zadaj mi pytania sprawdzające”.\n- **Proś o wyjaśnienie** każdej linijki, której nie rozumiesz, i weryfikuj w oficjalnej dokumentacji (MDN, react.dev).\n- Pisz testy i debuguj samodzielnie — to najlepsza nauka.\n- Rób **code review** propozycji AI tak, jakbyś oceniał PR kolegi.\n- Regularnie rozwiązuj problemy bez AI (kata, zadania algorytmiczne, małe projekty), żeby utrzymać „mięśnie”.\n\nPracodawcy coraz częściej pytają o to wprost — pokazanie świadomego podejścia (AI przyspiesza, ale nie zastępuje rozumienia) to mocny sygnał dojrzałości.",
+      "followUps": [
+        "Opisz sytuację, w której nauczyłeś się czegoś dzięki AI.",
+        "Jak sprawdzasz, czy wyjaśnienie AI jest poprawne?"
+      ],
+      "links": [
+        {
+          "title": "METR: Early-2025 AI and experienced OS developer productivity",
+          "url": "https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/"
+        }
+      ],
+      "tags": [
+        "learning",
+        "career",
+        "ai-assisted-development"
+      ]
+    },
+    {
+      "id": "ai-dev-coding-agents-effective",
+      "level": "mid",
+      "question": "Jak efektywnie pracować z agentem kodującym (np. w terminalu lub IDE) przy większym zadaniu?",
+      "questionEn": "How do you work effectively with a coding agent (e.g. in the terminal or IDE) on a larger task?",
+      "answer": "- **Kontekst projektu** — plik z instrukcjami dla agenta (np. `CLAUDE.md`, `AGENTS.md`): komendy build/test/lint, konwencje, architektura, rzeczy, których nie robić. Agent nie zna Twojego zespołu.\n- **Najpierw eksploracja i plan** — poproś o przeczytanie relevantnych plików i przedstawienie planu (tryb planowania), skoryguj plan przed implementacją. Taniej poprawić plan niż 500 linii kodu.\n- **Weryfikowalny cel** — testy, które mają przejść, przykład wejścia/wyjścia, zrzut ekranu UI. Agent z pętlą feedbacku (uruchom testy, linter, typecheck) radzi sobie znacznie lepiej.\n- **Małe, iteracyjne kroki** i częste commity — łatwo cofnąć i przejrzeć.\n- **Zarządzanie kontekstem** — dokumentacja Claude Code podkreśla, że okno kontekstowe szybko się zapełnia, a jakość spada wraz z jego zapełnieniem; czyść/kompaktuj kontekst między niezależnymi zadaniami, deleguj eksplorację do sub-agentów.\n- **Konkretne prompty** — wskaż pliki, istniejące wzorce do naśladowania („zrób jak w `UserService`”), ograniczenia.\n- **Równoległość** — kilka sesji na osobnych git worktree dla niezależnych zadań.\n- **Review jak PR** — czytasz diff, uruchamiasz, testujesz ręcznie. Agent potrafi deklarować sukces bez weryfikacji.",
+      "followUps": [
+        "Co umieściłbyś w pliku instrukcji dla agenta w swoim projekcie?",
+        "Dlaczego plan przed implementacją oszczędza czas?"
+      ],
+      "links": [
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        },
+        {
+          "title": "Anthropic: Effective context engineering for AI agents",
+          "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents"
+        }
+      ],
+      "tags": [
+        "coding-agents",
+        "workflow",
+        "productivity"
+      ]
+    },
+    {
+      "id": "ai-dev-tdd-verification",
+      "level": "mid",
+      "question": "Jak łączyć TDD i automatyczną weryfikację z pracą z AI?",
+      "questionEn": "How do you combine TDD and automated verification with AI-assisted work?",
+      "answer": "AI jest najlepsze, gdy ma **jasne, automatycznie sprawdzalne kryterium sukcesu**. TDD daje dokładnie to:\n\n1. **Ty definiujesz zachowanie** — piszesz (lub piszesz z pomocą AI, ale sam przeglądasz) testy opisujące wymagania, w tym przypadki brzegowe. Uruchamiasz — muszą failować (red).\n2. **AI implementuje**, aż testy przejdą (green), z jasnym zakazem modyfikowania testów.\n3. **Refaktoryzacja** z zachowaniem zielonych testów.\n\nDodatkowe warstwy weryfikacji w pętli agenta: typecheck (TypeScript strict), linter, formatter, testy integracyjne/E2E, sprawdzenie UI zrzutem ekranu, uruchomienie aplikacji.\n\nPułapki:\n- AI może **dostosować test do błędnego kodu** albo pisać testy tautologiczne (mockujące wszystko) — review testów jest kluczowe.\n- Testy generowane razem z implementacją przez ten sam model często mają te same ślepe plamy (oba „rozumieją” wymaganie tak samo źle).\n- Zielone testy ≠ poprawny produkt; nadal potrzebny przegląd i testy eksploracyjne.\n\nTa sama filozofia dotyczy promptów i funkcji LLM w produkcie: evals to „testy” dla zachowania modelu.",
+      "followUps": [
+        "Jak upewnić się, że agent nie zmodyfikował testów, aby przeszły?",
+        "Dlaczego testy i implementacja od tego samego modelu bywają ryzykowne?"
+      ],
+      "links": [
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        }
+      ],
+      "tags": [
+        "tdd",
+        "testing",
+        "ai-assisted-development"
+      ]
+    },
+    {
+      "id": "ai-dev-security-risks",
+      "level": "mid",
+      "question": "Jakie ryzyka bezpieczeństwa niesie kod generowany przez AI i agenty kodujące?",
+      "questionEn": "What security risks come from AI-generated code and coding agents?",
+      "answer": "**Kod generowany:**\n- Typowe podatności powielane z danych treningowych: SQL injection przez konkatenację, XSS, brak walidacji, słaba kryptografia, hardcodowane sekrety, zbyt szerokie CORS/uprawnienia, niebezpieczna deserializacja.\n- **Halucynowane/złośliwe zależności** (slopsquatting), przestarzałe wersje z lukami.\n- Logika autoryzacji „na oko poprawna”, ale z lukami (IDOR — brak sprawdzenia, czy zasób należy do użytkownika).\n\n**Agenty z dostępem do środowiska:**\n- **Prompt injection przez repozytorium i otoczenie** — złośliwe instrukcje w README, komentarzach, issue, plikach zależności, wynikach wyszukiwania WWW, MCP serwerach. Agent może wykonać polecenia atakującego (np. wysłać sekrety, zmodyfikować CI).\n- **Destrukcyjne komendy** przez pomyłkę (`rm -rf`, `git push --force`, migracja na złej bazie).\n- **Dostęp do sekretów** w środowisku (`.env`, tokeny w `~/.config`, poświadczenia chmury).\n\nMitigacje: SAST/dependency scanning w CI, review z naciskiem na bezpieczeństwo, **ograniczone uprawnienia agenta** (allowlisty komend, potwierdzanie operacji, brak dostępu do produkcji), praca w **sandboxie/kontenerze** lub osobnym worktree, krótkotrwałe tokeny o minimalnym zakresie, ostrożność z niezaufanymi repozytoriami i MCP serwerami, branch protection (agent nie merguje sam do main).",
+      "followUps": [
+        "Jak prompt injection może dotrzeć do agenta kodującego przez repozytorium?",
+        "Jakie uprawnienia dałbyś agentowi w CI?"
+      ],
+      "links": [
+        {
+          "title": "OWASP Top 10 for LLM Applications 2025",
+          "url": "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"
+        },
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        },
+        {
+          "title": "Spracklen et al. — Package Hallucinations (arXiv)",
+          "url": "https://arxiv.org/abs/2406.10279v3"
+        }
+      ],
+      "tags": [
+        "security",
+        "coding-agents",
+        "supply-chain"
+      ]
+    },
+    {
+      "id": "ai-dev-prompting-for-code",
+      "level": "mid",
+      "question": "Jak formułować zadania dla AI przy pisaniu kodu, żeby dostawać lepsze wyniki?",
+      "questionEn": "How do you phrase coding tasks for AI to get better results?",
+      "answer": "- **Kontekst techniczny**: stack i wersje (React 19, Next.js App Router, TypeScript strict), istniejące wzorce w projekcie („obsługa błędów jak w `api/client.ts`”), ograniczenia (bez nowych zależności, kompatybilność z Safari).\n- **Konkretny cel i kryteria akceptacji**: co ma działać, przypadki brzegowe, oczekiwane zachowanie przy błędach, wymagania wydajnościowe.\n- **Wskaż pliki** zamiast kazać zgadywać; podaj interfejsy/typy.\n- **Przykłady** wejścia/wyjścia lub test, który ma przejść.\n- **Zakres** — „zmień tylko X, nie refaktoryzuj reszty” (modele lubią „ulepszać” za dużo).\n- **Proś o plan/pytania** przy niejasnych zadaniach: „zanim napiszesz kod, zadaj pytania, jeśli czegoś brakuje”.\n- **Iteruj** — konkretny feedback („test X failuje z błędem Y”) jest lepszy niż „nie działa”.\n- **Dokumentacja** — przy nowych/zmienionych bibliotekach wklej fragment aktualnej dokumentacji lub użyj narzędzia pobierającego docs, bo wiedza modelu może być nieaktualna.",
+      "example": "```text\nKontekst: Next.js (App Router), TypeScript strict, Zod do walidacji, testy w Vitest.\nZadanie: dodaj endpoint POST /api/invites, który tworzy zaproszenie do zespołu.\nWymagania:\n- body: { email: string (email), role: \"member\" | \"admin\" } — walidacja Zod jak w app/api/projects/route.ts\n- tylko admin zespołu może zapraszać (użyj requireTeamRole z lib/auth.ts)\n- duplikat aktywnego zaproszenia -> 409\nNie dodawaj nowych zależności. Najpierw napisz testy w app/api/invites/route.test.ts, potem implementację.\nUruchom `npm test -- invites` i pokaż wynik.\n```",
+      "followUps": [
+        "Dlaczego warto ograniczać zakres zmian w promptcie?",
+        "Jak radzić sobie z nieaktualną wiedzą modelu o bibliotekach?"
+      ],
+      "links": [
+        {
+          "title": "Claude Docs: Prompt engineering overview",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"
+        },
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        }
+      ],
+      "tags": [
+        "prompting",
+        "coding",
+        "ai-assisted-development"
+      ]
+    },
+    {
+      "id": "ai-dev-team-policy",
+      "level": "senior",
+      "question": "Jak wprowadziłbyś zasady korzystania z AI w zespole developerskim?",
+      "questionEn": "How would you introduce AI usage guidelines in a development team?",
+      "answer": "1. **Ramy prawne i bezpieczeństwa** (z security/legal): zatwierdzone narzędzia i plany (enterprise, brak trenowania na danych, retencja), klasyfikacja danych (co wolno wysyłać), zasady dla repozytoriów klientów, licencje i własność kodu.\n2. **Zasady inżynierskie**:\n   - autor PR odpowiada za cały kod niezależnie od źródła; musi go rozumieć i umieć wyjaśnić;\n   - te same standardy review i testów; większe zmiany generowane przez AI dzielone na reviewowalne PR-y;\n   - nowe zależności zawsze weryfikowane;\n   - ewentualne oznaczanie PR-ów w dużej mierze generowanych przez AI (dla kontekstu reviewera, nie dla piętnowania).\n3. **Konfiguracja narzędzi**: wspólne pliki instrukcji dla agentów w repo (konwencje, komendy), allowlisty uprawnień agentów, blokada dostępu do sekretów i produkcji, ochrona gałęzi.\n4. **Enablement**: warsztaty, dzielenie się dobrymi praktykami i porażkami, „champions”; dbanie o rozwój juniorów (nie tylko „AI to zrobi”).\n5. **Pomiar** — nie liczba linii wygenerowanych przez AI, lecz metryki dostarczania i jakości (lead time, change failure rate, incydenty, czas review) oraz ankiety satysfakcji; porównania przed/po z ostrożną interpretacją.\n6. **Iteracja** — przegląd zasad co kwartał, bo narzędzia zmieniają się bardzo szybko.",
+      "followUps": [
+        "Jak zapobiec temu, by review stało się wąskim gardłem przy dużej ilości kodu z AI?",
+        "Jakie metryki wpływu AI uznałbyś za wiarygodne?"
+      ],
+      "links": [
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        },
+        {
+          "title": "METR: Early-2025 AI and experienced OS developer productivity",
+          "url": "https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/"
+        },
+        {
+          "title": "NIST AI Risk Management Framework",
+          "url": "https://www.nist.gov/itl/ai-risk-management-framework"
+        }
+      ],
+      "tags": [
+        "leadership",
+        "policy",
+        "team",
+        "ai-assisted-development"
+      ]
+    },
+    {
+      "id": "ai-dev-productivity-evidence",
+      "level": "senior",
+      "question": "Czy narzędzia AI rzeczywiście zwiększają produktywność developerów? Jak byś to zmierzył?",
+      "questionEn": "Do AI tools actually increase developer productivity? How would you measure it?",
+      "answer": "Dowody są **mieszane i zależą od kontekstu**. Przykład: randomizowane badanie METR (2025) z doświadczonymi developerami open-source pracującymi nad *dużymi, dobrze im znanymi* repozytoriami wykazało, że z AI zadania zajmowały średnio **ok. 19% dłużej** — mimo że sami uczestnicy szacowali, że byli szybsi. Autorzy zastrzegają, że wyniku nie należy uogólniać: inne konteksty (nowe projekty, nieznany kod, prostsze zadania, mniej doświadczeni developerzy, nowsze narzędzia) mogą wyglądać inaczej. Kluczowa lekcja: **subiektywne odczucie przyspieszenia jest niewiarygodne**.\n\nJak mierzyć w zespole:\n- **Metryki przepływu i jakości** (DORA/SPACE): lead time for changes, deployment frequency, change failure rate, czas przywrócenia, czas review, liczba bugów i rollbacków — przed/po, najlepiej z grupą porównawczą.\n- **Uważać na metryki próżności**: liczba linii kodu, odsetek zaakceptowanych sugestii — więcej kodu to nie więcej wartości (i więcej do utrzymania).\n- **Efekty drugiego rzędu**: obciążenie reviewerów, dług techniczny, duplikacja, onboarding, rozwój juniorów.\n- **Eksperymenty**: pilotaż w wybranych zespołach/typach zadań, ankiety (developer experience), analiza jakościowa, gdzie AI pomaga (boilerplate, testy, migracje), a gdzie szkodzi.\n\nSeniorska odpowiedź: AI przyspiesza określone klasy zadań, ale wąskim gardłem często staje się weryfikacja i review — inwestuj w testy, CI i jasne kryteria akceptacji.",
+      "followUps": [
+        "Dlaczego liczba zaakceptowanych sugestii to słaba metryka?",
+        "Jak zaprojektowałbyś pilotaż narzędzia AI w organizacji?"
+      ],
+      "links": [
+        {
+          "title": "METR: Early-2025 AI and experienced OS developer productivity",
+          "url": "https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/"
+        }
+      ],
+      "tags": [
+        "productivity",
+        "metrics",
+        "leadership"
+      ]
+    },
+    {
+      "id": "ai-dev-agent-sandboxing",
+      "level": "senior",
+      "question": "Jak bezpiecznie skonfigurować środowisko, w którym agent kodujący działa autonomicznie (np. w CI lub w tle)?",
+      "questionEn": "How do you safely configure an environment where a coding agent runs autonomously (e.g. in CI or in the background)?",
+      "answer": "Autonomiczny agent = kod wykonywany na podstawie decyzji modelu, potencjalnie sterowanego przez treści z repo, issue czy internetu. Projektuję zakładając, że agent może zostać zmanipulowany lub się pomylić:\n\n- **Izolacja**: efemeryczny kontener/VM per zadanie, bez dostępu do sieci wewnętrznej i produkcji; filesystem ograniczony do kopii repozytorium.\n- **Sieć**: domyślnie zablokowana lub allowlista (registry paczek przez proxy, API modelu) — usuwa „nogę” exfiltracji z lethal trifecta.\n- **Sekrety**: brak długotrwałych poświadczeń; krótkotrwałe tokeny o minimalnym zakresie (np. tylko utworzenie brancha i PR, bez merge do main, bez zmian w workflow CI).\n- **Uprawnienia narzędzi**: allowlista komend, blokada destrukcyjnych operacji (`git push --force`, `rm -rf /`), brak instalacji nowych zależności bez weryfikacji.\n- **Ludzka bramka**: wynik to PR, który przechodzi normalne review i CI; branch protection i CODEOWNERS.\n- **Wejścia niezaufane**: ostrożnie z zadaniami tworzonymi z publicznych issue/komentarzy (prompt injection); ograniczenie, kto może uruchomić agenta.\n- **Obserwowalność**: logi wszystkich komend i wywołań narzędzi, limity czasu/kosztu, alerty, możliwość natychmiastowego zatrzymania.\n- **MCP i rozszerzenia**: tylko zaufane, przypięte wersje.",
+      "followUps": [
+        "Dlaczego agent nie powinien mieć uprawnień do modyfikacji workflow CI?",
+        "Jak ograniczyć ryzyko z zadań tworzonych z publicznych issue?"
+      ],
+      "links": [
+        {
+          "title": "Simon Willison: The lethal trifecta for AI agents",
+          "url": "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+        },
+        {
+          "title": "OWASP LLM06:2025 Excessive Agency",
+          "url": "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/"
+        },
+        {
+          "title": "Claude Code: Best practices",
+          "url": "https://code.claude.com/docs/en/best-practices"
+        }
+      ],
+      "tags": [
+        "security",
+        "sandboxing",
+        "ci",
+        "coding-agents"
+      ]
+    }
+  ]
+}
