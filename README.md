@@ -1,31 +1,49 @@
 # tech-interview-kb
 
-Lokalna baza pytań rekrutacyjnych (frontend, backend, architektura z DDD i EIP, AI) z podziałem
-na junior / mid / senior, z odpowiedziami, przykładami i linkami. Śledzi, co już umiesz, i ma fiszki
-z powtórkami (spaced repetition).
+A local knowledge base of tech interview questions covering frontend, backend, architecture (including
+Domain-Driven Design and Enterprise Integration Patterns) and AI, split into junior / mid / senior levels.
+Each question has an answer, examples, follow-up questions and links to sources. The app tracks what you
+already know, keeps your notes and runs spaced-repetition flashcards.
 
-Stos jak w job-radar: Nuxt 4 + Nuxt UI, SQLite (better-sqlite3 + Drizzle), markdown przez `@nuxtjs/mdc`.
+Answers are written in Polish with technical terms in English; every question also has an English version
+for practice.
+
+| Domain | Junior | Mid | Senior | Total |
+|---|---|---|---|---|
+| Frontend | 84 | 133 | 82 | 299 |
+| Backend | 47 | 56 | 37 | 140 |
+| Architecture (incl. DDD, EIP) | 47 | 137 | 100 | 284 |
+| AI | 42 | 57 | 43 | 142 |
+
+Stack: Nuxt 4 + Nuxt UI, SQLite (better-sqlite3 + Drizzle), markdown rendering via `@nuxtjs/mdc`.
 
 ```sh
 npm install
-npm run dev          # http://127.0.0.1:3002 (tylko localhost)
-npm test             # vitest: logika powtórek + walidacja wszystkich plików w content/
+npm run dev          # http://127.0.0.1:3002 (localhost only)
+npm test             # vitest: spaced-repetition logic + validation of every file in content/
 npm run typecheck
-npm run db:generate  # nowa migracja po zmianie server/db/schema.ts
+npm run db:generate  # new migration after changing server/db/schema.ts
 ```
 
-## Treść
-Pytania są w plikach JSON w `content/<dziedzina>/<kategoria>.json`, format opisuje `content/SCHEMA.md`.
-Przy starcie serwera treść trafia do tabeli `questions`. Po edycji plików kliknij **Przeładuj treści**
-albo zrestartuj serwer. Błędne pliki są pomijane i wypisywane w konsoli. `npm test` waliduje wszystkie pliki.
+## Content
+Questions live in JSON files under `content/<domain>/<category>.json`; the format is described in
+`content/SCHEMA.md`. On server start the content is loaded into the `questions` table. After editing the
+files, click **Przeładuj treści** (reload content) or restart the server. Invalid files are skipped and
+reported in the server console, and `npm test` validates all of them.
 
-Postęp (status, notatki, powtórki) jest w `data/interview-prep.db`, w osobnych tabelach `progress` i
-`reviews`, więc zmiana treści go nie kasuje. Postęp jest przypięty do `id` pytania: nie zmieniaj id istniejących pytań.
+Your progress (status, notes, reviews) is stored in `data/interview-prep.db`, in separate `progress` and
+`reviews` tables, so changing the content does not erase it. Progress is keyed by question `id`, so do not
+rename the ids of existing questions.
 
-## Widoki
-- **Przegląd**: postęp per dziedzina i poziom, skróty do kategorii.
-- **Pytania**: lista z filtrami w URL (dziedzina, poziom, status, kategoria, tag, wyszukiwarka) i panel odpowiedzi
-  z notatkami (zapis automatyczny). Klawisze: J/K poruszanie, 1/2/3 nie znam / ogarniam / umiem wyjaśnić,
-  0 reset, E pytanie po angielsku.
-- **Fiszki**: najpierw karty do powtórki, potem nowe (limit na sesję). Spacja pokazuje odpowiedź,
-  1–4 ocena (Nie wiem / Trudne / Dobrze / Łatwe). Ocena ustawia też status pytania. Uproszczony SM-2 w `shared/srs.ts`.
+## Views
+- **Przegląd** (overview): progress per domain and level, shortcuts to categories.
+- **Pytania** (questions): a list with filters kept in the URL (domain, level, status, category, tag, search)
+  and an answer panel with notes that save automatically. Keys: J/K to move, 1/2/3 for
+  don't know / partially / can explain, 0 to reset, E to show the question in English.
+- **Fiszki** (flashcards): due cards first, then new ones (limit per session). Space reveals the answer,
+  1–4 grades it (Again / Hard / Good / Easy). The grade also sets the question's status.
+  Simplified SM-2 in `shared/srs.ts`.
+
+## Note
+The content was gathered and written with the help of AI agents from public sources. Treat it as study
+material and verify version-specific details against the linked documentation.
